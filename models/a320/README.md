@@ -1,22 +1,27 @@
-# A320 CFM56-5B models
+# A320 models
 
-This folder holds the shared neuralfuel models of the A320 with CFM56-5B engines. All numbers below come from the run record (`.run.json`) and the validation report (`.validation.json`) of each model, unless stated otherwise. How to use the models: [`docs/use.md`](../../docs/use.md) and [`examples/`](../../examples/README.md). The inputs, the method and the tests are explained in [`docs/model.md`](../../docs/model.md) and [`docs/validation.md`](../../docs/validation.md).
+This folder holds the shared neuralfuel models of the A320:
+
+- two `recorder` models with CFM56-5B engines, trained on flight-recorder data: `nf-a320-cfm56_5b` and `nf-a320-cfm56_5b-xs`. `load("a320")` takes the standard size. The sections from "Files" to "Limits" describe these models.
+- four `open` models, made without flight-recorder data: `nf-a320-cfm56_5b-open` and `nf-a320-v2500-open`, each in two sizes. `load("a320", tier="open", engine="cfm56_5b")` or `load("a320", tier="open", engine="v2500")` takes them without a warning; `load("a320", engine="v2500")` takes the V2500 model with the `OpenTierWarning`, because the folder has no V2500 recorder model. The section "Open-tier models" describes them; the open tier is explained in [`../README.md`](../README.md).
+
+For the recorder models, all numbers below come from the run record (`.run.json`) and the validation report (`.validation.json`) of each model, unless stated otherwise. How to use the models: [`docs/use.md`](../../docs/use.md) and [`examples/`](../../examples/README.md). The inputs, the method and the tests are explained in [`docs/model.md`](../../docs/model.md) and [`docs/validation.md`](../../docs/validation.md).
 
 ## Files
 
 | file | content | load |
 |---|---|---|
-| `nf-a320-cfm56_5b.pt` | standard size, PyTorch weights with the standardization, the temperature rule, the aircraft settings and the valid envelope | `neuralfuel.model.load("models/a320/nf-a320-cfm56_5b.pt")` |
+| `nf-a320-cfm56_5b.pt` | standard size, PyTorch weights with the standardization, the temperature rule, the aircraft settings and the valid envelope; tier `recorder` (the file has no tier entry) | `neuralfuel.model.load("a320")` |
 | `nf-a320-cfm56_5b.onnx` | the same network as ONNX; the aircraft settings and the envelope are in the metadata | `onnxruntime.InferenceSession("models/a320/nf-a320-cfm56_5b.onnx")`, or CasADi: `neuralfuel.inference.casadi_function("models/a320/nf-a320-cfm56_5b.onnx")` |
 | `nf-a320-cfm56_5b.run.json` | run record: training settings, data counts, envelope, weights hash | JSON |
 | `nf-a320-cfm56_5b.validation.json` | validation report on the test split | JSON |
-| `nf-a320-cfm56_5b-xs.*` | the same four files for the `xs` size | as above |
+| `nf-a320-cfm56_5b-xs.*` | the same four files for the `xs` size | `neuralfuel.model.load("a320", size="xs")` |
 
 ```python
 from neuralfuel.model import load
 from neuralfuel.inference import fuel_flow
 
-model = load("models/a320/nf-a320-cfm56_5b.pt")
+model = load("a320")  # from the repository root; size="xs" for the small size
 fuel_flow(model, mach=0.78, alt_ft=37000, mass_kg=62000, sat_k=225.0)  # kg/h
 ```
 
@@ -217,3 +222,219 @@ OpenAP is a reference, not the truth. A BADA 4 comparison needs a licensed local
 - The models come from one dataset with two aircraft. Other aircraft, engines and operations can differ.
 - The high-Mach behaviour above the data Mach limit (0.786 in level flight) comes from the aerox drag model and the assumption that TSFC does not decrease with Mach (constraint P7), not from data. The same holds for the condition P6 at the MMO.
 - The models are not valid outside the stored envelope. Check states with `predict(model, x, outside=True)` or `neuralfuel.support.in_envelope`.
+
+## Open-tier models
+
+The open-tier models of the A320 have the shape of the fuel flow from physics and the level from fuel totals in public ACARS messages; no flight-recorder data was used. They are valid in climb and cruise, not in descent. With the recorder model in this folder, `load("a320")` and `load("a320", engine="cfm56_5b")` take the recorder model: give `tier="open"` and the engine family. `load("a320", engine="v2500")` takes the V2500 open-tier model with the `OpenTierWarning`. The numbers below come from the files of each model (`.pt`, `.run.json`, `.check.json`), except the evidence and the parts of the accuracy statement, which come from the fit of the level.
+
+### CFM56-5B, open tier
+
+#### Files
+
+| file | content | load |
+|---|---|---|
+| `nf-a320-cfm56_5b-open.pt` | standard size, PyTorch weights with the standardization, the temperature rule, the aircraft settings, the valid envelope, the tier `open`, the accuracy statement and the settings of the grey box | `neuralfuel.model.load("a320", tier="open", engine="cfm56_5b")` |
+| `nf-a320-cfm56_5b-open.onnx` | the same network as ONNX; the settings and the accuracy statement are in the metadata | onnxruntime or `neuralfuel.inference.casadi_function("models/a320/nf-a320-cfm56_5b-open.onnx")` |
+| `nf-a320-cfm56_5b-open.run.json` | run record of the distillation: settings, grey box, envelope, weights hash | JSON |
+| `nf-a320-cfm56_5b-open.check.json` | result of the checks of a model of a new type (`check-model` without `--base`), written by `release-open` | JSON |
+| `nf-a320-cfm56_5b-open-xs.*` | the same four files for the `xs` size | `neuralfuel.model.load("a320", tier="open", engine="cfm56_5b", size="xs")` |
+
+```python
+from neuralfuel.inference import fuel_flow
+from neuralfuel.model import load
+
+model = load("a320", tier="open", engine="cfm56_5b")
+fuel_flow(model, mach=0.783, alt_ft=35000, mass_kg=65000, sat_k=224.8)  # kg/h, ISA +6 K
+```
+
+The state of the example is the median flown cruise state of the evidence (Mach, pressure altitude and mass) at the ISA deviation in the middle of the level-flight range of the envelope; it is inside the valid envelope.
+
+The SHA-256 of the weights (`neuralfuel.model.state_hash`) is in `weights_sha256` of the run record:
+
+| model | weights SHA-256 |
+|---|---|
+| `nf-a320-cfm56_5b-open` | `8ba35ef276cd9d9727f02cf14b1ed99ef1d2e40cc04bd8704a1dcf80685598a0` |
+| `nf-a320-cfm56_5b-open-xs` | `a5003033b625c8a45e6147b10f8d9cf9cf5d68f870d75ae4e802aaf10fc440a2` |
+
+#### Model
+
+| | `nf-a320-cfm56_5b-open` | `nf-a320-cfm56_5b-open-xs` |
+|---|---|---|
+| aircraft type | A320 | A320 |
+| engine family | CFM56-5B | CFM56-5B |
+| network | 3 hidden layers of 64 softplus units | 3 hidden layers of 32 softplus units |
+| weights | 8,769 | 2,337 |
+| temperature rule | fixed, exponent 0.5 | fixed, exponent 0.5 |
+| training | distilled from the grey box, 19,500 update steps, seed 0, validation loss 1.17e-05 | distilled from the grey box, 19,500 update steps, seed 0, validation loss 3.44e-05 |
+
+The grey box (see "Grey box" in [`docs/model.md`](../../docs/model.md)) uses the drag model of aerox 0.5 (the drag of this type is the same in aerox 0.7.1) and the engine constants of the CFM56-5B4 from the ICAO engine databank table of aerox (2 engines). Its fitted level is +20.7 % on these constants (`teacher.level` 0.1881 in the model file).
+
+Aircraft settings: MMO 0.82, VMO 350 kt, mass 42,600 to 78,000 kg, altitude 10,000 to 39,800 ft, wing area 122.0 m². These are the aerox values of the type. The training used the physical constraints P1 to P3, P6 and P7; the drag-rise term P7 uses the drag model of aerox 0.5.
+
+#### Evidence
+
+The level comes from the fuel totals of flights with assumed mass: 15,173 flights of 112 aircraft. The level from the 59 flights with known mass differs by +0.7 points.
+
+#### Accuracy statement
+
+The same for both sizes. The systematic uncertainty is the uncertainty of the fuel-flow level: a bias of the same percentage at every state, which does not average out over many flights. The cruise fuel error is the error of the cruise fuel flow at one state. The meaning of the values is explained in [`../README.md`](../README.md).
+
+| key | value |
+|---|---|
+| `cruise_fuel_error_pct` | 4.0 |
+| `systematic_uncertainty_pct` | 2.9 |
+| `valid_phases` | climb, cruise |
+
+The parts of the systematic uncertainty (%, combined as the root of the sum of squares):
+
+| part | % |
+|---|---|
+| statistical error of the fit | 0.3 |
+| mass of the flights | 0.8 |
+| temperature | 0.1 |
+| fuel totals | 1.2 |
+| engine mix | 0.0 |
+| fleet (operator groups) | 2.5 |
+| half the difference of the two kinds of evidence | 0.0 |
+| total | 2.9 |
+
+The cruise fuel error is 4.0 %: the base value of 3.0 % for a level from flights with assumed mass, plus 1 point because the residuals of the fit change with Mach.
+
+#### Checks
+
+Result of `uv run neuralfuel check-model models/a320/<file>.pt` (the checks of a model of a new type, see "Quality check of a model of a new type" in [`docs/federated.md`](../../docs/federated.md)). The deviation from the grey box is 100 |ln F - ln F_grey box| at 200,000 powered states over the type envelope.
+
+| check | `nf-a320-cfm56_5b-open` | `nf-a320-cfm56_5b-open-xs` |
+|---|---|---|
+| deviation from the grey box, mean (%) | 0.12 | 0.21 |
+| deviation from the grey box, 99 % quantile (%) | 0.57 | 0.87 |
+| largest violation rate of P1 to P3, P6, P7 (%) | 0.00 | 0.07 |
+| change of the cruise fuel level against the grey box (%) | 0.02 | 0.01 |
+| mean change of the Mach sensitivity against the grey box | 0.024 | 0.022 |
+| `check-model` | passed | passed |
+
+#### Valid envelope
+
+The envelope is the same for both sizes. It is the envelope of the assumed operation of the settings file, not of measured flight data (1 % to 99 % quantiles of the states of climb and cruise). It has no descent states.
+
+| variable | climb | level (cruise) |
+|---|---|---|
+| Mach | 0.544 to 0.820 | 0.755 to 0.800 |
+| pressure altitude (ft) | 10,265 to 34,789 | 33,053 to 37,948 |
+| mass (kg) | 58,539 to 72,149 | 58,548 to 72,157 |
+| ISA deviation (K) | 0.8 to 11.7 | 0.8 to 11.7 |
+
+Cruise maxima: W/delta 353.6 t, lift coefficient 0.699.
+
+#### Limits
+
+- This folder also holds the recorder model of the A320 with CFM56-5B engines. At the cruise states of the comparison, the fuel flow of the open-tier model is 0.997 times that of the recorder model (with the level from flights with known mass it would be 1.003). This is the only open-tier model with a comparison against flight-recorder data.
+- Not valid in descent. The grey box has the ICAO idle fuel flow as its floor, which is too low in flight.
+- The shape of the fuel flow (the change with Mach, altitude, mass and energy rate) comes from the grey box: the aerox drag model and one engine law. No flight-recorder data was used. The fuel totals fix only the level.
+- Clean configuration only. The models are not valid outside the stored envelope. Check states with `predict(model, x, outside=True)` or `neuralfuel.support.in_envelope`.
+
+### V2500, open tier
+
+#### Files
+
+| file | content | load |
+|---|---|---|
+| `nf-a320-v2500-open.pt` | standard size, PyTorch weights with the standardization, the temperature rule, the aircraft settings, the valid envelope, the tier `open`, the accuracy statement and the settings of the grey box | `neuralfuel.model.load("a320", tier="open", engine="v2500")` |
+| `nf-a320-v2500-open.onnx` | the same network as ONNX; the settings and the accuracy statement are in the metadata | onnxruntime or `neuralfuel.inference.casadi_function("models/a320/nf-a320-v2500-open.onnx")` |
+| `nf-a320-v2500-open.run.json` | run record of the distillation: settings, grey box, envelope, weights hash | JSON |
+| `nf-a320-v2500-open.check.json` | result of the checks of a model of a new type (`check-model` without `--base`), written by `release-open` | JSON |
+| `nf-a320-v2500-open-xs.*` | the same four files for the `xs` size | `neuralfuel.model.load("a320", tier="open", engine="v2500", size="xs")` |
+
+```python
+from neuralfuel.inference import fuel_flow
+from neuralfuel.model import load
+
+model = load("a320", tier="open", engine="v2500")
+fuel_flow(model, mach=0.783, alt_ft=35000, mass_kg=65000, sat_k=224.8)  # kg/h, ISA +6 K
+```
+
+The state of the example is the median flown cruise state of the evidence (Mach, pressure altitude and mass) at the ISA deviation in the middle of the level-flight range of the envelope; it is inside the valid envelope.
+
+The SHA-256 of the weights (`neuralfuel.model.state_hash`) is in `weights_sha256` of the run record:
+
+| model | weights SHA-256 |
+|---|---|
+| `nf-a320-v2500-open` | `0e61068cc62f2b34dacb03efc13af24764306ccf451dfd7b8cc7c8240f73b402` |
+| `nf-a320-v2500-open-xs` | `c8026f9642ffd11a0526c9c707f10d2bc5c7ae60aa0c276175abc48b8ba52618` |
+
+#### Model
+
+| | `nf-a320-v2500-open` | `nf-a320-v2500-open-xs` |
+|---|---|---|
+| aircraft type | A320 | A320 |
+| engine family | V2500 | V2500 |
+| network | 3 hidden layers of 64 softplus units | 3 hidden layers of 32 softplus units |
+| weights | 8,769 | 2,337 |
+| temperature rule | fixed, exponent 0.5 | fixed, exponent 0.5 |
+| training | distilled from the grey box, 19,500 update steps, seed 0, validation loss 1.08e-05 | distilled from the grey box, 19,500 update steps, seed 0, validation loss 2.51e-05 |
+
+The grey box (see "Grey box" in [`docs/model.md`](../../docs/model.md)) uses the drag model of aerox 0.5 (the drag of this type is the same in aerox 0.7.1) and the engine constants of the V2527-A5 from the ICAO engine databank table of aerox (2 engines). Its fitted level is +18.4 % on these constants (`teacher.level` 0.1687 in the model file).
+
+Aircraft settings: MMO 0.82, VMO 350 kt, mass 42,600 to 78,000 kg, altitude 10,000 to 39,800 ft, wing area 122.0 m². These are the aerox values of the type. The training used the physical constraints P1 to P3, P6 and P7; the drag-rise term P7 uses the drag model of aerox 0.5.
+
+#### Evidence
+
+The level comes from the fuel totals of flights with assumed mass: 7,868 flights of 63 aircraft. No flights with known mass are in the evidence.
+
+#### Accuracy statement
+
+The same for both sizes. The systematic uncertainty is the uncertainty of the fuel-flow level: a bias of the same percentage at every state, which does not average out over many flights. The cruise fuel error is the error of the cruise fuel flow at one state. The meaning of the values is explained in [`../README.md`](../README.md).
+
+| key | value |
+|---|---|
+| `cruise_fuel_error_pct` | 3.5 |
+| `systematic_uncertainty_pct` | 3.8 |
+| `valid_phases` | climb, cruise |
+
+The parts of the systematic uncertainty (%, combined as the root of the sum of squares):
+
+| part | % |
+|---|---|
+| statistical error of the fit | 0.4 |
+| mass of the flights | 1.4 |
+| temperature | 1.7 |
+| fuel totals | 1.2 |
+| engine mix | 0.0 |
+| fleet (operator groups) | 2.8 |
+| half the difference of the two kinds of evidence | 0.0 |
+| total | 3.8 |
+
+The cruise fuel error is 3.5 %: the base value of 3.0 % for a level from flights with assumed mass, plus 0.5 points because most messages have no temperature.
+
+#### Checks
+
+Result of `uv run neuralfuel check-model models/a320/<file>.pt` (the checks of a model of a new type, see "Quality check of a model of a new type" in [`docs/federated.md`](../../docs/federated.md)). The deviation from the grey box is 100 |ln F - ln F_grey box| at 200,000 powered states over the type envelope.
+
+| check | `nf-a320-v2500-open` | `nf-a320-v2500-open-xs` |
+|---|---|---|
+| deviation from the grey box, mean (%) | 0.14 | 0.22 |
+| deviation from the grey box, 99 % quantile (%) | 0.65 | 0.96 |
+| largest violation rate of P1 to P3, P6, P7 (%) | 0.00 | 0.02 |
+| change of the cruise fuel level against the grey box (%) | 0.03 | 0.03 |
+| mean change of the Mach sensitivity against the grey box | 0.008 | 0.009 |
+| `check-model` | passed | passed |
+
+#### Valid envelope
+
+The envelope is the same for both sizes. It is the envelope of the assumed operation of the settings file, not of measured flight data (1 % to 99 % quantiles of the states of climb and cruise). It has no descent states.
+
+| variable | climb | level (cruise) |
+|---|---|---|
+| Mach | 0.544 to 0.820 | 0.727 to 0.801 |
+| pressure altitude (ft) | 10,275 to 35,781 | 32,074 to 38,927 |
+| mass (kg) | 57,549 to 72,138 | 57,558 to 72,147 |
+| ISA deviation (K) | 0.8 to 11.7 | 0.8 to 11.7 |
+
+Cruise maxima: W/delta 370.8 t, lift coefficient 0.788.
+
+#### Limits
+
+- At the cruise states of the comparison, the fuel flow of this model is 0.979 times that of the A320 CFM56-5B recorder model of this folder. The engines differ, so this ratio is not an error of the model.
+- Not valid in descent. The grey box has the ICAO idle fuel flow as its floor, which is too low in flight.
+- The shape of the fuel flow (the change with Mach, altitude, mass and energy rate) comes from the grey box: the aerox drag model and one engine law. No flight-recorder data was used. The fuel totals fix only the level.
+- Clean configuration only. The models are not valid outside the stored envelope. Check states with `predict(model, x, outside=True)` or `neuralfuel.support.in_envelope`.

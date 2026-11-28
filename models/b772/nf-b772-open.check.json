@@ -1,0 +1,146 @@
+{
+ "weights_sha256": "8248d7c8aadd6e08454ed373c0a03f82aa83545ec41e4366585b1227c8ac2b5f",
+ "checks": [
+  {
+   "check": "declared_region",
+   "value": true,
+   "warn": null,
+   "fail": null,
+   "status": "pass",
+   "note": ""
+  },
+  {
+   "check": "finite",
+   "value": true,
+   "warn": null,
+   "fail": null,
+   "status": "pass",
+   "note": ""
+  },
+  {
+   "check": "envelope",
+   "value": true,
+   "warn": null,
+   "fail": null,
+   "status": "pass",
+   "note": ""
+  },
+  {
+   "check": "region_type",
+   "value": 0.0,
+   "warn": null,
+   "fail": 0.05,
+   "status": "pass",
+   "note": "envelope"
+  },
+  {
+   "check": "drag_table",
+   "value": true,
+   "warn": null,
+   "fail": null,
+   "status": "pass",
+   "note": "table of aerox 0.7 reproduced with the installed aerox 0.7.1"
+  },
+  {
+   "check": "constraints",
+   "value": 0.011734531373107808,
+   "warn": 1.0,
+   "fail": 15.85,
+   "status": "pass",
+   "note": "P1 0.00, P2 0.00, P3 0.01, P6 0.00, P7 0.00"
+  },
+  {
+   "check": "teacher_mean",
+   "value": 0.2158436904982516,
+   "warn": 0.5,
+   "fail": 1.0,
+   "status": "pass",
+   "note": "200000 powered states over the type envelope; teacher of aerox 0.7 rebuilt with the installed aerox 0.7.1"
+  },
+  {
+   "check": "teacher_p99",
+   "value": 0.9486020751415052,
+   "warn": 2.0,
+   "fail": 5.0,
+   "status": "pass",
+   "note": "200000 powered states over the type envelope; teacher of aerox 0.7 rebuilt with the installed aerox 0.7.1"
+  },
+  {
+   "check": "fuel_level",
+   "value": 0.01075562250116846,
+   "warn": 0.4046,
+   "fail": 1.102,
+   "status": "pass",
+   "note": "median fuel flow model / teacher 0.9999 at 60 cruise grid states inside the envelope of the model",
+   "states": 60
+  },
+  {
+   "check": "mach_mean",
+   "value": 0.051729767077596765,
+   "warn": 0.08061,
+   "fail": 0.1395,
+   "status": "pass",
+   "note": "mean change +0.0517, 60 states"
+  },
+  {
+   "check": "mach_max",
+   "value": 0.18237622700621592,
+   "warn": 0.2558,
+   "fail": 0.7488,
+   "status": "pass",
+   "note": "largest change +0.1824, 60 states"
+  },
+  {
+   "check": "best_mach",
+   "value": 0.010000000000000009,
+   "warn": 0.01125,
+   "fail": 0.01625,
+   "status": "pass",
+   "note": "19 of 20 points evaluated; left out: 1 with the optimum of the teacher outside the envelope of the model, 0 on a search bound; 0 of the model at the MMO",
+   "points": 19,
+   "evaluated": 20,
+   "excluded": {
+    "no_state_inside_envelope": 46,
+    "reference_outside_envelope": 1,
+    "reference_at_search_bound": 0
+   }
+  }
+ ],
+ "skipped": [
+  {
+   "check": "compatible",
+   "reason": "needs a base model"
+  },
+  {
+   "check": "base",
+   "reason": "needs a base model"
+  },
+  {
+   "check": "protection",
+   "reason": "needs a base model"
+  },
+  {
+   "check": "constraint_delta",
+   "reason": "needs a base model"
+  },
+  {
+   "check": "change_outside_mean",
+   "reason": "needs a base model"
+  },
+  {
+   "check": "change_outside_max",
+   "reason": "needs a base model"
+  },
+  {
+   "check": "outside_states",
+   "reason": "needs a base model"
+  },
+  {
+   "check": "smoothness",
+   "reason": "needs a base model"
+  }
+ ],
+ "finite_outputs": true,
+ "ok": true,
+ "warnings": 0
+}

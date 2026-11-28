@@ -4,12 +4,13 @@ Run every command from the repository root with `uv run neuralfuel COMMAND`. `uv
 
 ## Common rules
 
-- Every command accepts `--json` and then prints exactly one JSON object on stdout, with the fields `command`, `exit_code` and `ok`. This is also true for an error in the command-line arguments (exit code 2, the message in `error`). `train`, `release` and `merge --method combine` then write their progress lines to stderr. The JSON output and every JSON file that the commands write are standard JSON: a missing or non-finite value is `null`, never `NaN` or `Infinity`.
+- Every command accepts `--json` and then prints exactly one JSON object on stdout, with the fields `command`, `exit_code` and `ok`. This is also true for an error in the command-line arguments (exit code 2, the message in `error`). `train`, `release`, `release-open` and `merge --method combine` then write their progress lines to stderr. The JSON output and every JSON file that the commands write are standard JSON: a missing or non-finite value is `null`, never `NaN` or `Infinity`.
 - The commands check the options and the `--set` settings before they start any work: a name that is not a setting, a value of the wrong type (for example text for a number) and a value out of range (for example `--steps 0` or a negative loss weight) give exit code 2.
 - An output file that is one of the input files (for example `export --out` equal to `--model`, `merge --out` equal to the base or a contribution) gives exit code 2 before any file is written. The paths are compared after they are resolved, and existing files are compared as files, so a link to an input file is also refused.
 - The JSON files that the commands read (run records, validation reports, `prep.json`) must be at most 16 MiB and must have an object at the root; otherwise the exit code is 2.
 - An exception raised while the raw file is read or while the adapter converts it gives exit code 2 (exit code 3 for an unexpected error of `profile`, `check`, `prep` or `validate --surveillance`). The message gives the operation, the class of the exception and the function and line in the adapter, for example `adapter 'local/my_fleet.py' failed: ValueError in load, line 31 of the adapter (...)`. It does not give the message of the exception, because that message can hold a value of the data. A `KeyError` for a missing column names the column (`column` field) if the name is a schema column or is written in the adapter file.
 - Without `--json`, a command prints text: on stdout for exit code 0, on stderr otherwise.
+- An option that takes a model (`--model`, `--base`, `--init`, `--against`, and the model of `check-model`) takes the path of a weights file or an ICAO type designator such as `a320`. A type designator loads the model of the models folder with the defaults of `neuralfuel.model.load`: the `recorder` tier (else the `open` tier, with a warning on stderr), the only engine family and the standard size (see "Load a model" in [use.md](use.md)). The models folder is `NEURALFUEL_MODELS`, else `./models`. A type, tier, engine family or size that is not available gives exit code 2. `check-model` reads the run record next to the file of the contribution, so give the contribution as a path.
 - The data commands (`profile`, `check`, `prep`) take the data file as the optional argument `DATA`. Without it, the path comes from the environment variable `NEURALFUEL_DATA` or from `local.toml`. `--adapter` gives the adapter; without it, the adapter comes from `NEURALFUEL_ADAPTER`, from `local.toml` or is `canonical` (see [data.md](data.md)).
 
 Exit codes:
@@ -17,7 +18,7 @@ Exit codes:
 | code | meaning |
 |---|---|
 | 0 | success |
-| 1 | a check failed (including the schema validation in `check`), the privacy test of `contribute` failed, `merge` refused a contribution or could not run the quality check of the merged model, the ONNX file of `export` or `release` differs from PyTorch, or a quality check of `check-model` failed |
+| 1 | a check failed (including the schema validation in `check`), the privacy test of `contribute` failed, `merge` refused a contribution or could not run the quality check of the merged model, the ONNX file of `export`, `release` or `release-open` differs from PyTorch, a quality check of `check-model` or `release-open` failed |
 | 2 | bad input: a missing file, a file that is not a model file, an output path that is an input file, a JSON file that is too large or not an object, an unknown adapter, an error of the adapter, a schema error in `prep`, a missing `prep.json`, a missing run record, a run record of other weights, an unknown setting, a value of the wrong type or out of range, an error in the command-line arguments; the `column` field of the JSON output names the column when there is one |
 | 3 | unexpected error |
 
@@ -30,12 +31,14 @@ Exit codes:
 | [`prep`](#prep) | build 10 s blocks, steady windows and the split |
 | [`train`](#train) | train a model on prepared data |
 | [`release`](#release) | train both sizes (best seed by validation loss), validate and export ONNX |
+| [`release-open`](#release-open) | distil the grey box of a settings file into an open-tier model of both sizes, check and export ONNX |
 | [`validate`](#validate) | validation report (JSON, aggregate numbers only) |
 | [`export`](#export) | export the network to ONNX and compare with PyTorch |
 | [`contribute`](#contribute) | assemble weights, ONNX, run record and report in one folder |
 | [`merge`](#merge) | aggregate contributions that continued from the same base model |
 | [`local-fit`](#local-fit) | fit the private offsets (climb, level, descent) per aircraft; never shared |
-| [`check-model`](#check-model) | quality check of a contribution against its base model (no flight data) |
+| [`check-model`](#check-model) | quality check of a contribution against its base model, or of a model of a new type without a base (no flight data) |
+| [`models`](#models) | list the models of the models folder |
 | [`compare`](#compare) | compare a model with reference fuel models on a grid inside its envelope |
 
 ### profile
@@ -108,7 +111,7 @@ Exit codes: 0, 2 (no prepared data or no `prep.json`, a missing or invalid weigh
 
 `neuralfuel release PREP --out DIR [options] [--json]`
 
-Trains the sizes of `--sizes`, one model per seed, keeps the one with the lowest validation loss per size, validates it on the test split (with the preparation settings of `PREP/prep.json`) and exports it to ONNX. Writes `nf-<type>[-<engine>][-xs]` `.pt`, `.onnx`, `.run.json` and `.validation.json` into `DIR`. The file name and the size label come from the trained network. The validation of `release` does not run the surveillance-input test; `validate --surveillance` on a kept model adds it. Do not write to `models/`. The output has `notes`, with one note for each kept model that was trained without the drag-rise term P7 (with the reason).
+Trains the sizes of `--sizes`, one model per seed, keeps the one with the lowest validation loss per size, validates it on the test split (with the preparation settings of `PREP/prep.json`) and exports it to ONNX. Writes `nf-<type>[-<engine>][-open][-xs]` `.pt`, `.onnx`, `.run.json` and `.validation.json` into `DIR`. It sets the tier and the accuracy statement of each model (see "Tiers" in [model.md](model.md)) in the `.pt` file, the ONNX metadata and the run record; the cruise fuel error of a `recorder` model is the cruise MAPE of its test split. The file name and the size label come from the trained network. The validation of `release` does not run the surveillance-input test; `validate --surveillance` on a kept model adds it. Do not write to `models/`. The output has `notes`, with one note for each kept model that was trained without the drag-rise term P7 (with the reason).
 
 | option | default | meaning |
 |---|---|---|
@@ -126,10 +129,36 @@ Trains the sizes of `--sizes`, one model per seed, keeps the one with the lowest
 | `--device` | `auto` | `auto`, `cpu`, `cuda` or `cuda:N` |
 | `--threads` | 4 | CPU threads |
 | `--set KEY=VALUE` | | other settings as for `train`; `--set hidden=...` and `--set layers=...` are refused |
+| `--tier` | `recorder` | `recorder` (flight-recorder data) or `open` (open data) |
+| `--cruise-fuel-error-pct` | | estimated cruise fuel error in %; default: the cruise MAPE of the test split; required with `--tier open` |
+| `--systematic-uncertainty-pct` | | systematic uncertainty (the uncertainty of the fuel-flow level) in %; required with `--tier open` |
+| `--valid-phases` | `climb,cruise,descent` | comma-separated phases in which the model is valid; `climb,cruise` with `--tier open` |
 
 The help text of `release` describes `--aircraft` as "ignored with --init"; `release` has no `--init`.
 
-Exit codes: 0, 1 (an ONNX file differs from PyTorch by 1e-4 or more in relative fuel flow, or by a value that is not finite), 2 (bad input, an unknown size, `--set hidden` or `--set layers`).
+Exit codes: 0, 1 (an ONNX file differs from PyTorch by 1e-4 or more in relative fuel flow, or by a value that is not finite), 2 (bad input, an unknown size, `--set hidden` or `--set layers`, `--tier open` without `--cruise-fuel-error-pct` and `--systematic-uncertainty-pct`, a negative or non-finite percentage, an unknown or repeated phase in `--valid-phases`).
+
+### release-open
+
+`neuralfuel release-open SETTINGS --out DIR [options] [--json]`
+
+Distils the grey box of the settings file into the sizes of `--sizes`, one network per seed, keeps the one with the lowest validation loss per size (the teacher term on the validation states), runs the checks of a model of a new type (`check-model` without `--base`) and exports it to ONNX. Writes `nf-<type>[-<engine>]-open[-xs]` `.pt`, `.onnx`, `.run.json` and `.check.json` into `DIR`. The models have the tier `open`, the accuracy statement of the settings file and the settings of the grey box (`teacher`). No flight data is read. The settings file and the distillation are described in [training.md](training.md). Do not write to `models/`.
+
+| option | default | meaning |
+|---|---|---|
+| `SETTINGS` | | settings file (TOML): aircraft type, grey box, assumed operation, accuracy statement |
+| `--out` | | folder of the files (required) |
+| `--seeds` | `0` | comma-separated seeds |
+| `--jobs` | `1` | trainings that run at the same time, one process each |
+| `--sizes` | `standard,xs` | comma-separated sizes |
+| `--steps` | 19500 | budget in update steps |
+| `--device` | `auto` | `auto`, `cpu`, `cuda` or `cuda:N` |
+| `--threads` | 4 | CPU threads |
+| `--set KEY=VALUE` | | a field of `TrainConfig` (for example `weight_decay=0.0001` or `loss.n_colloc=4096`), or of `DistilConfig` with the prefix `distil.` (for example `distil.floor_slope=0.5`); `hidden`, `layers` and `aircraft.*` are refused |
+
+The output gives for each kept model the teacher deviation (`teacher_deviation_mean_pct`, `teacher_deviation_p99_pct`), the largest constraint violation rate, whether the checks passed (`check_ok`) and the ONNX difference.
+
+Exit codes: 0, 1 (a check of a kept model failed, or an ONNX file differs from PyTorch by 1e-4 or more in relative fuel flow), 2 (a missing or invalid settings file: an unknown table or key, a missing level, a missing engine constant that aerox does not have, an invalid accuracy statement, a range that is not [low, high], a value of the wrong type (a number given as a string or a bool, an engine name that is not a string, a phase of `operation` that is not a table); a grey box with a fuel flow that is not finite and positive at a state of the distillation pool; an unknown size; `--set hidden`, `layers` or `aircraft.*`; an unknown setting or a value out of range).
 
 ### validate
 
@@ -156,7 +185,7 @@ Exit codes: 0, 2 (no prepared data or no `prep.json`, a missing or invalid weigh
 
 `neuralfuel export --model M --out FILE [--casadi] [--json]`
 
-ONNX export, checked against PyTorch on 1,000 random inputs. For every temperature setting the graph takes the six inputs `x` (n, 6) in the order of the inputs, ln theta included, applies the rule inside and returns `ln_fuel_flow` (n, 1). The aircraft settings are in the metadata entry `neuralfuel_aircraft`, the valid envelope in `neuralfuel_envelope`.
+ONNX export, checked against PyTorch on 1,000 random inputs. For every temperature setting the graph takes the six inputs `x` (n, 6) in the order of the inputs, ln theta included, applies the rule inside and returns `ln_fuel_flow` (n, 1). The aircraft settings are in the metadata entry `neuralfuel_aircraft`, the valid envelope in `neuralfuel_envelope`, the tier in `neuralfuel_tier` and the accuracy statement in `neuralfuel_accuracy` (only for a model that has one).
 
 | option | meaning |
 |---|---|
@@ -225,17 +254,30 @@ Exit codes: 0, 2 (no prepared data or no `prep.json`, a missing or invalid weigh
 
 ### check-model
 
-`neuralfuel check-model M --base S [--run run.json] [--json]`
+`neuralfuel check-model M [--base S] [--run run.json] [--json]`
 
-Quality check of a contribution against its base model, without flight data (see [federated.md](federated.md)).
+With `--base`: quality check of a contribution against its base model, without flight data (see "Quality check of a contribution" in [federated.md](federated.md)). Without `--base`: the checks of a model of a new type, which has no base model (see "Quality check of a model of a new type" in [federated.md](federated.md)); the output lists the skipped checks (`skipped`) with the reason, for example `needs a base model`.
 
 | option | meaning |
 |---|---|
-| `M` | the contribution (`model.pt`) |
-| `--base` | the shared model it continued from (required) |
-| `--run` | run record of the contribution (default: `run.json` next to `M`) |
+| `M` | the contribution or the model of a new type |
+| `--base` | the shared model it continued from; without it, the checks of a model of a new type |
+| `--run` | run record of the model (default: `run.json` next to a file named `model.pt`, else `<stem>.run.json`); required with `--base`, optional without |
 
-Exit codes: 0 no check failed (warnings are allowed), 1 at least one check failed (also `base` for a model file that names another base than its run record, `declared_region` for a run record without `local_envelope`, and `drag_table` for a P7 table of the base that the installed aerox does not reproduce or P7 settings of the contribution that differ from those of the base; `aerox_version` is not compared), 2 (no run record, a run record that is not a JSON object or has a part of another shape, a run record of other weights, a base without aircraft settings or envelope, P7 settings without `table_sha256`, a P7 table grid out of the limits of `neuralfuel.drag`).
+Exit codes: 0 no check failed (warnings are allowed), 1 at least one check failed (also `base` for a model file that names another base than its run record, `declared_region` for a run record without `local_envelope` (with or without `--base`), `finite` for an input scale of 0 or less or for NaN or infinite outputs or derivatives on the check grids, and `drag_table` for a P7 table of the base that the installed aerox does not reproduce or P7 settings of the contribution that differ from those of the base; `aerox_version` is not compared), 2 (with `--base` no run record; a run record that is not a JSON object or has a part of another shape, a run record of other weights, a base without aircraft settings or envelope, P7 settings without `table_sha256`, a P7 table grid out of the limits of `neuralfuel.drag`; without `--base` a run record or a meta entry of the model file that names a base model (`init_weights_sha256`; use `--base`), a model without aircraft settings).
+
+### models
+
+`neuralfuel models [TYPE] [--dir DIR] [--json]`
+
+Lists the models of the models folder: type, engine family, tier, size, accuracy statement (cruise fuel error, systematic uncertainty, valid phases) and file. The values come from the metadata of each file (`neuralfuel.model.list_models`).
+
+| option | default | meaning |
+|---|---|---|
+| `TYPE` | | only the models of this ICAO type designator, for example `a320` |
+| `--dir` | `NEURALFUEL_MODELS`, else `./models` | models folder |
+
+Exit codes: 0 (also for a type without models: the list is empty), 2 (no models folder, a model file that cannot be read).
 
 ### compare
 

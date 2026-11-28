@@ -19,7 +19,7 @@ from neuralfuel.inference import fuel_flow, predict
 from neuralfuel.model import load
 from neuralfuel.support import in_envelope
 
-MODEL = "models/a320/nf-a320-cfm56_5b.pt"
+MODEL = "a320"  # type designator: the model in models/a320/ (neuralfuel.model.load)
 FPM = atmos.FT / 60.0  # m/s per ft/min
 
 

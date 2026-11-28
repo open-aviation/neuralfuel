@@ -28,7 +28,7 @@ from .losses import (
     model_loss_config,
     p6_band,
 )
-from .model import TEMPERATURE_RULES, FuelFlowNet, state_hash
+from .model import TEMPERATURE_RULES, TIERS, FuelFlowNet, state_hash
 from .prep import FEATURES, PrepConfig, derive
 from .privacy import (
     CODE,
@@ -407,6 +407,8 @@ def constraints(
         "mass_monotone": (g[:, 2], cfg.tol_mass_monotone, powered),
         "energy_monotone": (g[:, 3], cfg.tol_energy_monotone, np.ones(len(p), bool)),
     }
+    # a NaN or infinite derivative counts as a violation (a comparison with NaN is
+    # false)
     out = {"grid_points": len(p), "inside_support": int(inside.sum())}
     for reg, sel in [
         ("inside", inside),
@@ -414,7 +416,7 @@ def constraints(
         ("all", np.ones(len(p), bool)),
     ]:
         out[reg] = {
-            f"{k}_violation_pct": 100 * (r[sel & use] < -tol).mean()
+            f"{k}_violation_pct": 100 * (~(r[sel & use] >= -tol)).mean()
             if (sel & use).any()
             else None
             for k, (r, tol, use) in res.items()
@@ -429,7 +431,7 @@ def constraints(
     out["range_boundary"] = {
         "points": len(q),
         "mach": ac.mmo,
-        "violation_pct": 100 * (ac.mmo * gm < lc.p6_min).mean(),
+        "violation_pct": 100 * (~(ac.mmo * gm >= lc.p6_min)).mean(),
         "min_mach_times_dlnF_dM": (ac.mmo * gm).min(),
     }
     if drag:
@@ -484,7 +486,7 @@ def drag_rise_test(model, lc: LossConfig, ac: Aircraft, drag):
         "mach": [drag["mach_min"], drag["mach_max"]],
         "cl_max": drag["cl_max"],
         "tolerance": DRAG_RISE_TOL,
-        "violation_pct": 100 * (margin < -DRAG_RISE_TOL).mean(),
+        "violation_pct": 100 * (~(margin >= -DRAG_RISE_TOL)).mean(),
         "min_margin": margin.min(),
         "table_sha256_match": match,
         "aerox_version": dragmod.aerox_version(),
@@ -949,7 +951,8 @@ def validate(
             "size": size_of(model.hidden, model.layers),
             "aircraft": ac.as_dict(),
             "aircraft_from_file": model.aircraft is not None,
-            "name": model_name(ac.type, ac.engine, model.size)
+            "tier": model.tier,
+            "name": model_name(ac.type, ac.engine, model.size, model.tier)
             if model.size != "custom"
             else None,
         },
@@ -980,9 +983,30 @@ def validate(
         | ({"drag_rise": drag} if drag else {}),
         "prep": asdict(prep_config) if prep_config is not None else None,
     }
+    if getattr(model, "teacher", None) is not None:
+        report["teacher"] = teacher_section(m64, te, ac, loss_cfg)
     if samples is not None:
         report["surveillance"] = surveillance_test(m64, te, samples, cfg, prep_config)
     return clean_json(report)
+
+
+def teacher_section(model, te, ac, lc):
+    """Deviation of a model with teacher settings (neuralfuel.greybox) from the
+    teacher, rebuilt with the installed aerox: at powered states over the type
+    envelope (greybox.deviation_states) and at the evaluated climb and level
+    blocks."""
+    from .greybox import GreyBox, deviation, ln_ff, teacher_deviation
+
+    t = GreyBox(model.teacher, ac)
+    x = te[te.phase.isin(["climb", "level"])][FEATURES].to_numpy(dtype=float)
+    return {
+        "teacher_aerox_version": model.teacher["aerox_version"],
+        "aerox_version": dragmod.aerox_version(),
+        "envelope_powered": teacher_deviation(model, t, ac, lc),
+        "evaluated_climb_level": deviation(ln_ff(model, x), ln_ff(t, x))
+        if len(x)
+        else None,
+    }
 
 
 _ACC = dict.fromkeys(("n", "MAPE_pct", "rRMSE_pct", "bias_pct"), NUM)
@@ -1046,7 +1070,8 @@ REPORT = {
             "engine": CODE_OR_EMPTY,
         },
         "aircraft_from_file": NUM,
-        "name": Text(r"nf(-[a-z0-9_]{1,16}){1,2}(-xs)?"),
+        "tier": enum(*TIERS),
+        "name": Text(r"nf(-[a-z0-9_]{1,16}){1,2}(-open)?(-xs)?"),
     },
     "evaluated_splits": [enum(*SPLITS)],
     "accuracy": dict.fromkeys((*_PHASES, "cruise"), _ACC),
@@ -1175,6 +1200,14 @@ REPORT = {
     "config": settings_spec(ValidationConfig),
     "constraint_settings": CONSTRAINTS,
     "prep": settings_spec(PrepConfig),
+    "teacher": {
+        "teacher_aerox_version": VERSION,
+        "aerox_version": VERSION,
+        **dict.fromkeys(
+            ("envelope_powered", "evaluated_climb_level"),
+            dict.fromkeys(("states", "mean_pct", "p99_pct"), NUM),
+        ),
+    },
     "surveillance": {
         "variant": number_text(SURVEILLANCE_VARIANT),
         "blocks": NUM,

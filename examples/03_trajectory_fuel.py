@@ -28,7 +28,7 @@ from neuralfuel import atmos
 from neuralfuel.inference import predict, surveillance_inputs
 from neuralfuel.model import load
 
-MODEL = "models/a320/nf-a320-cfm56_5b.pt"
+MODEL = "a320"  # type designator: the model in models/a320/ (neuralfuel.model.load)
 MASS0_KG = 66000.0  # assumed mass at the first state (after take-off, clean)
 DT_ISA = 10.0  # K, temperature of the whole flight
 HEADWIND_KT = 30.0  # constant wind along the track

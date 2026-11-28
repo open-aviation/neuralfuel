@@ -2,7 +2,7 @@
 
 neuralfuel trains, validates and shares small neural-network models of aircraft fuel flow. A model gives the total fuel flow of one aircraft type from Mach, pressure altitude, mass, two energy-rate inputs and the static air temperature. It is trained on flight data with accurate airspeed, mass and fuel flow, with physical constraints. Quick access recorder (QAR) data is one example of suitable data; any source with these quantities at 1 Hz can be used through an adapter.
 
-The training is federated. A user continues the training of a public shared model on local data and shares only the model and aggregate records. A maintainer combines the contributions of several users into the next shared model without flight data. The shared models are in [`models/`](../models/README.md).
+The training is federated. A user continues the training of a public shared model on local data and shares only the model and aggregate records. A maintainer combines the contributions of several users into the next shared model without flight data. The shared models are in [`models/`](../models/README.md): `recorder` models of the A320, trained on flight-recorder data, and `open` models of 16 types, made from physics and fuel totals in public ACARS messages (valid in climb and cruise).
 
 ## Who it is for
 
@@ -15,11 +15,11 @@ The training is federated. A user continues the training of a public shared mode
 | page | content |
 |---|---|
 | [quickstart.md](quickstart.md) | install, the synthetic quick start, run times |
-| [model.md](model.md) | inputs and output, network and sizes, file names, temperature rule, loss and constraints, the rules of the method, limits |
+| [model.md](model.md) | inputs and output, network and sizes, tiers, the grey box, file names, temperature rule, loss and constraints, the rules of the method, limits |
 | [data.md](data.md) | suitable data, the schema, adapters, the checks, privacy rules |
-| [training.md](training.md) | prepare, train from scratch and continued, settings, run record, both sizes, `release` |
+| [training.md](training.md) | prepare, train from scratch and continued, settings, run record, both sizes, `release`, open-tier models from a grey box, `release-open` |
 | [validation.md](validation.md) | every test of the validation report and how to read it |
-| [federated.md](federated.md) | user and maintainer workflow, protection against forgetting, aggregation, quality check, comparison with reference models, private local correction |
+| [federated.md](federated.md) | user and maintainer workflow, protection against forgetting, aggregation, quality check, checks of a model of a new type, contributions to an open-tier model, comparison with reference models, private local correction |
 | [use.md](use.md) | Python, ONNX, CasADi, inputs from ADS-B or Mode S data, the valid envelope |
 | [cli.md](cli.md) | every command with its options and exit codes |
 | [../examples/README.md](../examples/README.md) | runnable example scripts |
@@ -30,7 +30,7 @@ A user of a shared model:
 
 1. [quickstart.md](quickstart.md), section "Install".
 2. [use.md](use.md) and the examples 1 to 5 and 9 in [`examples/`](../examples/README.md).
-3. [model.md](model.md) for the inputs and the limits, and the model card [`models/a320/README.md`](../models/a320/README.md).
+3. [model.md](model.md) for the inputs and the limits, the table of the models [`models/README.md`](../models/README.md) and the model card of the type, for example [`models/a320/README.md`](../models/a320/README.md).
 
 A user who trains and contributes:
 

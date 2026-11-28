@@ -1,6 +1,6 @@
 [project]
 name = "neuralfuel"
-version = "0.1.0"
+version = "0.1"
 description = "Federated learning of neural aircraft fuel-flow models: train on local flight data with fuel records, share only the model"
 readme = "README.md"
 license = "GPL-3.0-only"
@@ -21,7 +21,7 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
 dependencies = [
-    "aerox>=0.5",
+    "aerox>=0.7.1",
     "numpy>=2.5.5",
     "onnx>=1.23.2",
     "onnxruntime>=1.32.0",

@@ -51,7 +51,7 @@ def test_shared_model(path):
 
 def test_merged_release_layout(tmp_path):
     """A merged model is published with its .merge.json and without .run.json."""
-    base = load(MODELS[0])
+    base = load(MODELS[0].parents[1] / "a320" / "nf-a320-cfm56_5b.pt")
     kid = copy.deepcopy(base)
     with torch.no_grad():
         kid.net[-1].bias.add_(1e-4)

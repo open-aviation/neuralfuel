@@ -37,7 +37,7 @@ from neuralfuel.local import (
 from neuralfuel.model import load
 from neuralfuel.prep import FEATURES, prepare
 
-MODEL = "models/a320/nf-a320-cfm56_5b.pt"
+MODEL = "a320"  # type designator: the model in models/a320/ (neuralfuel.model.load)
 FUEL_B = 1.03  # aircraft B burns 3 % more fuel (a choice of this example)
 
 

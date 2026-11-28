@@ -4,7 +4,7 @@
 uv run neuralfuel validate work/prep --model work/run/model.pt --out work/run/validation.json
 ```
 
-`validate` (Python: `neuralfuel.validate.validate`) writes one JSON file with aggregate numbers only. Unless stated otherwise, a test uses the blocks and steady windows of the evaluated splits (`--splits`, default: the test split). The settings of the tests are in `ValidationConfig` (`src/neuralfuel/validate.py`) and are copied into the report (`config`). `validate` takes the block length and the window length of the tests from the preparation settings in `prep.json` (copied into the report as `prep`), and the constraint settings from the model file (copied as `constraint_settings`; the defaults of `LossConfig` for a file without them). The split names are `train`, `val` and `test`; another name is bad input. The format of the report (the allowed keys) is `REPORT` in `src/neuralfuel/validate.py`. The validation reports of the shared models are in `models/a320/` and summarized in the model card [`models/a320/README.md`](../models/a320/README.md).
+`validate` (Python: `neuralfuel.validate.validate`) writes one JSON file with aggregate numbers only. Unless stated otherwise, a test uses the blocks and steady windows of the evaluated splits (`--splits`, default: the test split). The settings of the tests are in `ValidationConfig` (`src/neuralfuel/validate.py`) and are copied into the report (`config`). `validate` takes the block length and the window length of the tests from the preparation settings in `prep.json` (copied into the report as `prep`), and the constraint settings from the model file (copied as `constraint_settings`; the defaults of `LossConfig` for a file without them). The split names are `train`, `val` and `test`; another name is bad input. The format of the report (the allowed keys) is `REPORT` in `src/neuralfuel/validate.py`. The validation reports of the shared recorder models are in `models/a320/` and summarized in the model card [`models/a320/README.md`](../models/a320/README.md).
 
 The report contains no flight identifiers, dates, positions or aircraft labels. `contribute` scans the report and the run record for such fields and stops if it finds one.
 
@@ -12,7 +12,7 @@ The report contains no flight identifiers, dates, positions or aircraft labels. 
 
 | key | content |
 |---|---|
-| `model` | weights hash, number of weights, inputs, temperature rule and exponent, size, aircraft settings, file name |
+| `model` | weights hash, number of weights, inputs, temperature rule and exponent, size, aircraft settings, tier, file name |
 | `evaluated_splits` | the splits of the blocks and windows below (`contribute` needs `["test"]`) |
 | `accuracy` | accuracy per phase |
 | `trip_fuel` | trip fuel error per flight |
@@ -27,6 +27,7 @@ The report contains no flight identifiers, dates, positions or aircraft labels. 
 | `noise_sensitivity` | change of the prediction for input noise |
 | `envelope` | the valid envelope and the share of evaluated blocks outside it |
 | `coverage` | ranges and histograms of the evaluated and the training data |
+| `teacher` | only for a model with teacher settings: deviation from the grey-box teacher |
 | `surveillance` | optional: accuracy with Mode S quality inputs |
 | `config`, `constraint_settings`, `prep` | the settings of the tests, of the constraints and of the preparation |
 | `config` | the settings of the tests |
@@ -58,6 +59,8 @@ The report contains no flight identifiers, dates, positions or aircraft labels. 
 **Valid envelope** (`envelope`). The valid envelope of the model (see [use.md](use.md)), its source (the model file, or the training split of the validated data for a file without one) and the share of the evaluated blocks outside it, per phase (`evaluated_outside_pct`). The ranges are 1 % to 99 % quantiles, so several per cent of the training blocks themselves are outside.
 
 **Coverage** (`coverage`). For the evaluated data and for the training data: the numbers of blocks, flights, windows, blocks per phase and cruise blocks, and the range, quantiles (0, 1, 50, 99, 100 %) and histogram counts of Mach, altitude, mass, ISA deviation and energy rate.
+
+**Teacher deviation** (`teacher`, only for a model with teacher settings, for example an open-tier model from `release-open`). The grey box is rebuilt from the teacher settings of the model file with the installed aerox (`aerox_version`; the version of the model file is `teacher_aerox_version`). The section gives the number of states, the mean and the 99 % quantile of 100 \|ln F - ln F_teacher\| (%) at 200,000 still-air states over the type envelope with eps from -0.005 to 0.08 (`envelope_powered`) and at the evaluated climb and level blocks (`evaluated_climb_level`). The validation of the grey box itself has the deviation 0.
 
 **Surveillance-input test** (`surveillance`, optional: `--surveillance`, or `samples=` in Python). The 1 Hz samples of the evaluated flights are rebuilt at Mode S quality: Mach rounded to 0.004, pressure altitude rounded to 25 ft, groundspeed rounded to 1 kt, temperature unchanged. The energy inputs come from the rounded altitude and groundspeed through the Savitzky-Golay filter of `surveillance_inputs`, and the inputs are averaged over the same 10 s blocks. The test reports the accuracy per phase with these inputs and with the recorded inputs on the same blocks. The schema has no wind, so an airspeed from groundspeed and wind (ADS-B) is not tested. `--surveillance` reads the 1 Hz samples through the adapter (`--data`, `--adapter`, `NEURALFUEL_DATA` or `local.toml`).
 

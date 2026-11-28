@@ -118,11 +118,11 @@ The merged model has no validation report from data.
 
 ## Quality check of a contribution
 
-`neuralfuel check-model` (Python: `neuralfuel.quality.check_model`) compares a contribution with its base model, without flight data. It needs the run record of the contribution: `--run`, or `run.json` next to `model.pt`. A run record of other weights is bad input (exit code 2). The run record is checked with the same check as in `contribute` and `merge` (`neuralfuel.aggregate.record_problems`): the weights hash of the run record and of the meta entry of the model file, the base hash of both, the declared region of a continued model, the block and window counts of the run record against the declared region, and the envelope of the model against the union of the base envelope and the declared region. For each check it gives a value, a warning limit, a failure limit and pass, warn or fail. All limits are in `LIMITS` in `src/neuralfuel/quality.py`. A value above the failure limit fails, a value above the warning limit warns. A measured value that is not finite (NaN or infinite) fails. A check without a value, because the quantity could not be measured (for example no state of the grid inside the base envelope), warns. Exit code 1 means at least one check failed.
+`neuralfuel check-model --base` (Python: `neuralfuel.quality.check_model`) compares a contribution with its base model, without flight data. Without `--base`, `check-model` runs the checks of a model of a new type (see "Quality check of a model of a new type" below). It needs the run record of the contribution: `--run`, or `run.json` next to `model.pt`. A run record of other weights is bad input (exit code 2). The run record is checked with the same check as in `contribute` and `merge` (`neuralfuel.aggregate.record_problems`): the weights hash of the run record and of the meta entry of the model file, the base hash of both, the declared region of a continued model, the block and window counts of the run record against the declared region, and the envelope of the model against the union of the base envelope and the declared region. For each check it gives a value, a warning limit, a failure limit and pass, warn or fail. All limits are in `LIMITS` in `src/neuralfuel/quality.py`. A value above the failure limit fails, a value above the warning limit warns. A measured value that is not finite (NaN or infinite) fails. A check without a value, because the quantity could not be measured (for example no state of the grid inside the base envelope), warns. Exit code 1 means at least one check failed.
 
 | check | value (unit) |
 |---|---|
-| `finite` | yes if all parameters and outputs are finite |
+| `finite` | yes if all parameters and outputs are finite and the input scales (`x_std`) are positive |
 | `compatible` | yes if the architecture, inputs, temperature rule, aircraft settings and standardization are equal to the base; the note lists the differences |
 | `base` | yes if the run record names the base model (`init_weights_sha256`) and the meta entry of the model file names the same base; a model from scratch fails |
 | `declared_region` | yes if the run record has the declared region (`local_envelope`), its counts agree with the run record and the envelope of the model is the union of the base envelope and the declared region; a run record without the declared region fails |
@@ -135,12 +135,12 @@ The merged model has no validation report from data.
 | `outside_states` | number of test states inside the base envelope and outside the declared region; below 1,000 (`MIN_OUTSIDE_STATES`) it warns, because the two checks above then say little |
 | `mach_mean` | \|mean(Δs)\|: the absolute value of the mean of the signed change Δs of the cruise Mach sensitivity s = d ln F / dM inside the base envelope (1 per Mach); changes of opposite sign cancel; the note gives the signed mean |
 | `mach_max` | max \|Δs\|: the largest absolute change of s on the same states (1 per Mach); the note gives its sign |
-| `best_mach` | largest absolute change of the Mach of maximum specific air range (Mach) |
+| `best_mach` | largest absolute change of the Mach of maximum specific air range at the cruise grid points whose state at MMO - 0.06 is inside the base envelope (Mach); `points` gives the number of points |
 | `smoothness` | ratio of the mean Hessian norm of ln F, contribution / base, inside the base envelope (ratio) |
 
 Details of each check (`src/neuralfuel/quality.py`):
 
-- `fuel_level`, `mach_mean`, `mach_max` and `best_mach` use a cruise grid made from the aircraft settings: Mach from MMO - 0.12 to MMO - 0.02 in steps of 0.01, altitudes from 10,800 ft to 800 ft below the maximum altitude in steps of 1,000 ft, and 6 masses from 15 % to 91 % of the mass range, at the ISA deviation in the middle of the level-flight range of the base envelope. For the stored aircraft settings of the shared A320 models this is Mach 0.70 to 0.80, 29,000 to 39,000 ft and 47.9 to 74.8 t. `best_mach` uses the grid points whose state at MMO - 0.06 is inside the base envelope.
+- `fuel_level`, `mach_mean`, `mach_max` and `best_mach` use a cruise grid made from the aircraft settings: Mach from MMO - 0.12 to MMO - 0.02 in steps of 0.01, altitudes from 10,800 ft to 800 ft below the maximum altitude in steps of 1,000 ft, and 6 masses from 15 % to 91 % of the mass range, at the ISA deviation in the middle of the level-flight range of the base envelope. For the stored aircraft settings of the shared A320 CFM56-5B models this is Mach 0.70 to 0.80, 29,000 to 39,000 ft and 47.9 to 74.8 t. `best_mach` searches the Mach of maximum specific air range from MMO - 0.22 to the MMO in steps of 0.001 at the (altitude, mass) points of the grid whose state at MMO - 0.06 is inside the base envelope. It uses all these points, also where the optimum of the base or of the contribution is outside the envelope: the limits were measured on this set, and a move of the optimum across the envelope edge can be a real regression. The note gives the number of points and the number of points where the optimum of the contribution is at the MMO. Without such a point the check is not measured: no value, a warning.
 - `region_type` draws 2,000 states from the declared region. A mass below 0.9 times the lowest or above 1.1 times the highest mass of the type, or a Mach above MMO + 0.02, counts as outside the type.
 - `change_outside_*` use 65,536 collocation states over the aircraft envelope and 32,768 states drawn inside the envelope of the base.
 - `constraint_delta` and `smoothness` use the constraint grid of the validation report (see [validation.md](validation.md)).
@@ -163,6 +163,44 @@ Do not submit a contribution that fails. If you think a failure is wrong, descri
 
 This is a quality check for honest mistakes: wrong units, missing protection, diverged training. It is not a security barrier. It cannot detect training on inaccurate airspeed, and it cannot detect a false statement of the data region. The maintainers review each pull request and also compare the model with reference models.
 
+## Quality check of a model of a new type
+
+A model of a new type has no base model: a model trained from scratch, or an open-tier model distilled from a grey box (`release-open`, see [training.md](training.md)). `check-model` without `--base` (Python: `neuralfuel.quality.check_new`) runs the checks that need no base:
+
+```sh
+uv run neuralfuel check-model work/open/nf-a320-cfm56_5b-open.pt
+```
+
+The run record is optional: `--run`, or `run.json` next to a file named `model.pt`, else `<stem>.run.json`. A run record of other weights, and a run record or a meta entry of the model file that names a base model (`init_weights_sha256`: a contribution), are bad input (exit code 2), also without a run record: check a contribution against its base with `--base`. Exit code 1 means a check failed. A violation rate counts a NaN or infinite derivative as a violation.
+
+| check | value (unit) |
+|---|---|
+| `declared_region` | only with a run record: yes if the run record belongs to the model, has the declared region (`local_envelope`) and the envelope of the model is the declared region; a run record without the declared region fails |
+| `finite` | yes if all parameters are finite, the input scales (`x_std`) are positive, and the outputs and derivatives are finite on the constraint grid and (with teacher settings) on the cruise grid; `finite_outputs` in the output is false for NaN or infinite outputs or derivatives |
+| `envelope` | yes if the model has a complete valid envelope |
+| `region_type` | share of the valid envelope with a mass outside the range of the type or a Mach above the MMO (fraction), as for a contribution |
+| `drag_table` | only for a model with P7 settings: yes if the installed aerox rebuilds the stored drag-slope table of P7 (`table_sha256`); the note names the aerox versions |
+| `constraints` | largest violation rate of P1, P2, P3, P6 and P7 on the constraint grid of the validation, with the constraint settings of the model (%); the note gives each rate |
+| `teacher_mean`, `teacher_p99` | only for a model with teacher settings: mean and 99 % quantile of 100 \|ln F - ln F_teacher\| at 200,000 still-air states over the type envelope with eps from -0.005 to 0.08 (%); the grey box is rebuilt from the teacher settings with the installed aerox |
+| `fuel_level`, `mach_mean`, `mach_max`, `best_mach` | only for a model with teacher settings: as for a contribution, with the grey box in place of the base and the envelope of the model in place of the base envelope; `best_mach` is different, see below |
+
+`best_mach` of a model of a new type does not use the probe at MMO - 0.06; it selects the points by the support of the optimum of the grey box. It evaluates the (altitude, mass) points of the cruise grid with a state of level flight inside the envelope of the model at a Mach of the search (`evaluated`). It uses the evaluated points where the best-range Mach of the grey box is inside the envelope (the state of level flight at that Mach) and not on a bound of the search (`points`). `excluded` gives the points left out, by reason: `no_state_inside_envelope`, `reference_outside_envelope` and `reference_at_search_bound`; `points` and the three numbers add up to the 66 points of the grid. With fewer than 5 points used (`MIN_BEST_MACH_POINTS`, fewer than the 6 masses of one altitude of the grid) the check is not measured: no value, a warning. With fewer than half of the evaluated points used (`MIN_BEST_MACH_SHARE`), a value below the warning limit warns, because the value then says little. The limits are those of a contribution.
+
+The output names each check that was skipped and the reason: `compatible`, `base`, `protection`, `constraint_delta`, `change_outside_mean`, `change_outside_max`, `outside_states` and `smoothness` need a base model; the teacher checks need teacher settings in the model file; `declared_region` needs the run record. `release-open` runs these checks on each model it writes and stores the result in `<name>.check.json`.
+
+The limits of `constraints` are 1 % (warning) and 15.85 % (failure, 1.25 times the largest rate of the shared A320 recorder models: P3 of the standard size, 12.68 %). The limits of `teacher_mean` are 0.5 % and 1 %, those of `teacher_p99` 2 % and 5 %; for the A320 the distillation gives a mean of 0.17 % (standard size) and 0.27 to 0.39 % (xs size). The other limits are those of `LIMITS`.
+
+## Contributions to an open-tier model
+
+A model of the `open` tier can be a base model like any other: a user continues the training on local recorder data with `train --init`, and the maintainer checks the contribution with `check-model --base` and merges it with `merge`. The rule for the tier is:
+
+- A model continued from an open-tier base stays in the `open` tier. It keeps the accuracy statement of the base (cruise fuel error, systematic uncertainty and valid phases) and the teacher settings of the base.
+- A merged model keeps the tier, the accuracy statement and the teacher settings of the base.
+
+The accuracy statement of an open-tier model describes the grey box and its fitted level. A contribution can improve the model where it has data, but the numbers of the statement are not measured again for the continued model, so they stay those of the base. A model of the `recorder` tier comes only from training from scratch on recorder data (`train`, `release`).
+
+The checks of a contribution against an open-tier base are those of any base. `fuel_level` uses the limits measured on the A320 recorder contributions (failure above 1.1 %): a contribution that moves the cruise fuel level of an open-tier base by more fails this check, also when the change is inside the systematic uncertainty of the base.
+
 ## Comparison with reference models
 
 `neuralfuel compare --model M` (Python: `neuralfuel.reference.compare`) evaluates the model and a reference fuel model on a fixed grid of states inside the envelope of the model: steady cruise (Mach x altitude x mass), climb and descent (at the middle vertical speed of the phase). It reports the fuel-flow ratio model / reference per phase (median, 5 % and 95 % quantiles), the cruise Mach sensitivity d ln F / dM of both (median over the grid, and the median of the pointwise ratios model / reference), and the Mach of maximum specific air range of both at three altitudes and three masses. The search runs from MMO - 0.22 to the MMO, also outside the envelope of the model. A best-range Mach at the upper bound of the search (the MMO) is marked with `*` (`model_at_upper_bound`, `reference_at_upper_bound` in the JSON output), at the lower bound with `_` (`model_at_lower_bound`, `reference_at_lower_bound`), and outside the valid envelope of the model with `!` (`model_outside_envelope`, `reference_outside_envelope`: the state of level flight at that Mach, altitude, mass and ISA deviation). A marked Mach is a limit of the search or an extrapolation of the model, not an optimum inside the envelope.
@@ -173,7 +211,7 @@ The reference sees the pressure, the static temperature, the Mach and the flight
 - `--reference bada:NAME`: BADA 4 through the OpenAP add-on, for a user with a BADA licence. The path of the local BADA 4 table folder comes from the environment variable `NEURALFUEL_BADA` or from `bada_path` in the `[reference]` table of `local.toml`. No BADA data ships with the package. The output then has ratios only, no absolute BADA value. Never write BADA values or coefficients to a tracked file.
 - `--against previous/model.pt`: another neuralfuel model, for example the previous shared model. Its name in the output is `model:<file stem>-<first 8 characters of the weights hash>`, so two files with the same name stay apart; the output holds no file paths.
 
-A reference is a plain function `ref(mach, alt_ft, mass_kg, dT_isa_k, vs_fpm) -> kg/h` (`neuralfuel.reference`), so other references can be added. The comparison of the shared A320 models with OpenAP is in the model card. A small comparison on a grid of your choice: [`examples/09_compare_openap.py`](../examples/09_compare_openap.py).
+A reference is a plain function `ref(mach, alt_ft, mass_kg, dT_isa_k, vs_fpm) -> kg/h` (`neuralfuel.reference`), so other references can be added. The comparison of the shared A320 recorder models with OpenAP is in the model card. A small comparison on a grid of your choice: [`examples/09_compare_openap.py`](../examples/09_compare_openap.py).
 
 ## Private local correction
 

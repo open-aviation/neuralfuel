@@ -80,7 +80,7 @@ If you are not sure about a file, leave it out and ask in the pull request.
 
 Each check gives a value, a warning limit, a failure limit and a status. The table in "Quality check of a contribution" in [`docs/federated.md`](docs/federated.md) gives the unit and the details of each check. In short:
 
-- `finite` (yes or no): all parameters and outputs are finite.
+- `finite` (yes or no): all parameters and outputs are finite, and the input scales are positive.
 - `compatible` (yes or no): same architecture, inputs, temperature rule, aircraft settings and standardization as the base.
 - `base` (yes or no): the run record names the base model.
 - `protection` (teacher weight): the protection against forgetting was on; 0 fails.
@@ -91,7 +91,7 @@ Each check gives a value, a warning limit, a failure limit and a status. The tab
 - `change_outside_mean`, `change_outside_max` (%): change of fuel flow outside your data region.
 - `outside_states` (number): test states outside your data region; few states make the two checks above weak and give a warning.
 - `mach_mean`, `mach_max` (1 per Mach): change of the cruise Mach sensitivity d ln F / dM.
-- `best_mach` (Mach): change of the Mach of maximum specific air range.
+- `best_mach` (Mach): change of the Mach of maximum specific air range at the cruise points inside the base envelope; the row gives the number of points.
 - `smoothness` (ratio): roughness of the contribution relative to the base.
 
 What to do:

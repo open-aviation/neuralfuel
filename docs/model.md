@@ -41,13 +41,56 @@ The network is a multilayer perceptron with 3 hidden layers of softplus units. E
 
 The standardization constants of inputs and output are fixed from the training data and stored in the model, together with the temperature rule, the exponent, the aircraft-type settings, the constraint settings of the training and the valid envelope, so the weights file is self-contained. `neuralfuel.model.load` refuses a file above 64 MiB and an architecture with more than 8 layers or more than 1,024 units per layer before it builds the network.
 
-`load` reads only files of the format `neuralfuel-weights-1` and refuses a file of another format.
+`load` reads only files of the format `neuralfuel-weights-1` and refuses a file of another format. It takes the path of a model file or an ICAO type designator (see [use.md](use.md)).
+
+## Tiers
+
+Each model file has a tier and an accuracy statement (`tier` and `accuracy` in `neuralfuel.model`). The ONNX export copies both into its metadata.
+
+| tier | source | valid phases |
+|---|---|---|
+| `recorder` | flight-recorder data with accurate fuel flow, airspeed, temperature and mass | climb, cruise, descent |
+| `open` | open data: fuel totals of whole flights and a physics shape of the fuel flow | climb and cruise; not descent |
+
+A file without a tier is a `recorder` model; the shared A320 recorder models are such files. The shared models of both tiers, with their accuracy statements, are listed in [`models/README.md`](../models/README.md). The accuracy statement is null or holds:
+
+| key | meaning |
+|---|---|
+| `cruise_fuel_error_pct` | cruise fuel error: estimated error of the cruise fuel flow at one state, in % (a `recorder` model from `release`: the cruise MAPE of the test split) |
+| `systematic_uncertainty_pct` | systematic uncertainty: estimated uncertainty of the fuel-flow level, in %, or null |
+| `valid_phases` | the phases in which the model is valid, from `climb`, `cruise` and `descent` |
+
+The two numbers of an `open` model have different meanings. An `open` model has a shape and a level. The shape is how the fuel flow changes with Mach, altitude, mass and energy rate; it comes from physics. The level is one scale factor for all states; it is fitted to the fuel totals in public ACARS messages.
+
+- The systematic uncertainty is the estimated uncertainty of this scale factor. It is a bias: an error of the level changes the fuel flow by the same percentage at every state, in climb and in cruise, and so also the trip fuel. It does not average out over many flights. It does not include errors of the shape, for example a wrong response to Mach. The model card of each shared model describes the known errors of its shape.
+- The cruise fuel error is the estimated error of the cruise fuel flow at one state. It includes the scatter between aircraft and between states, which partly averages out over many flights.
+
+For the shared open-tier models, both numbers are partly assumptions. The base values of the cruise fuel error (2.5 % for flights with known mass, 3.0 % for flights with assumed mass) come from a test on A320 recorder data that was reduced to reports like those in the messages, and are assumed to apply to the other types. The term for the fleet fallback value of the mass, the term for an unknown engine and the added points of the cruise rule are assumed values. The only test against recorder data is the A320 with CFM56-5B engines, where the level of the open-tier model agrees with the recorder model within 0.3 %. The parts of both numbers are in [`models/README.md`](../models/README.md).
+
+An `open` model must have an accuracy statement. `save` and `load` refuse a tier outside the two names, a key outside the table, a number that is not finite or is negative, a bool in place of a number, and a phase name outside the three. `train` gives a new model the tier `recorder` and no accuracy statement; a model trained further with `--init`, and a merged model, keep the tier and the statement of the given model. `release` sets both (see [training.md](training.md)).
+
+An `open` model made by `release-open` is distilled from a grey box (see below and [training.md](training.md)). It also holds the settings of the grey box (`teacher` in `neuralfuel.model`, the ONNX metadata entry `neuralfuel_teacher`), so that its deviation from the grey box can be checked later. `save` and `load` refuse teacher settings with another key set, a value of another type, a number that is not finite, or an engine constant, a drag scale or a number of engines that is not positive. A model trained further from it, and a merged model, keep the teacher settings.
+
+## Grey box
+
+The grey box (`neuralfuel.greybox.GreyBox`) is a fuel model with few parameters and public physics. It takes the six inputs of the network and evaluates in torch, so the validation and the quality check run on it. The required thrust is
+
+    T = k_D D + m g eps,  D = 0.5 gamma p0 delta M² S CD(CL, M, h)
+
+with CD the closed-form drag model of aerox for the type (with wave drag), CL the lift coefficient of level flight with the aerox wing area S and h the ISA pressure altitude. The engine law is in corrected form (Tc = T / delta, Fc = F / (delta sqrt(theta))):
+
+    Tp     = s softplus(Tc / s),  s = 0.02 T_ref
+    Fc_pow = c0 exp(level) Tp (M / M_ref)^b (Tp / T_ref)^q
+    Fc     = (Fc_pow^4 + F_idle^4)^(1/4)
+    ln F   = ln delta + 0.5 ln theta + ln Fc
+
+c0 is the TSFC of one engine at its cruise point divided by the square root of theta at the cruise altitude, T_ref is the number of engines times the cruise thrust of one engine divided by delta at the cruise altitude, M_ref is the cruise Mach and F_idle is the number of engines times the idle fuel flow of one engine. These constants come from the ICAO engine databank table of aerox (`neuralfuel.greybox.engine_constants`), or the caller gives them. The parameters are the level (ln of a factor on c0), the Mach exponent b (default 0.47), the thrust exponent q (default 0) and the drag scale k_D (default 1). The level is fitted outside the package, for example to sparse fuel totals from open data; the package takes it as a number. The state is powered where Fc_pow is above F_idle. The idle floor is the ICAO idle fuel flow, which is too low in flight, so the grey box is not valid in descent.
 
 A network made in code (for example `FuelFlowNet.from_data`) and not trained with `train` has no valid envelope and no constraint settings, and has no aircraft-type settings unless they are given. Its saved file loads without them. `validate` then needs `--aircraft` (and `--engine`), and the validation uses the default constraint settings.
 
 ## File names
 
-A model file is named `nf-<type>[-<engine family>][-xs].pt`, all in lower case, and the ONNX file has the same stem with `.onnx`. Examples: `nf-a320-cfm56_5b.pt` (A320 with CFM56-5B engines, standard size), `nf-a320-cfm56_5b-xs.pt` (small size). A name without an engine family, such as `nf-a320.pt`, is the generic model of the type, trained on data of all its engine variants. `neuralfuel.aircraft.model_name` builds the name.
+A model file is named `nf-<type>[-<engine family>][-open][-xs].pt`, all in lower case, and the ONNX file has the same stem with `.onnx`. Examples: `nf-a320-cfm56_5b.pt` (A320 with CFM56-5B engines, standard size), `nf-a320-cfm56_5b-xs.pt` (small size), `nf-a320-cfm56_5b-open.pt` (a model of the `open` tier). A name without an engine family, such as `nf-a320.pt`, is the generic model of the type, trained on data of all its engine variants. `neuralfuel.aircraft.model_name` builds the name. The name is a convention: `load` and `list_models` take the type, the engine family, the tier and the size from the metadata of the file.
 
 ## Aircraft-type settings
 
@@ -63,7 +106,7 @@ For a type that the [aerox](https://pypi.org/project/aerox/) library has, the de
 | `alt_ft` | (10,000 ft, `ceiling`) |
 | `wing_area_m2` | `wing.area` |
 
-The lower altitude of 10,000 ft (`ALT_LOW_FT` in `neuralfuel.aircraft`) is a modelling choice of neuralfuel: the lower bound of the collocation states. It is not a property of the aircraft. Below 10,000 ft, ATC restrictions such as the speed limit set the flown states, so the constraints are not applied there; the model still gives predictions there from the data. For the A320 with CFM56-5B engines, aerox gives MMO 0.82, VMO 350 kt, mass 42,600 to 78,000 kg, ceiling 39,800 ft and wing area 122.0 m². The shared A320 models in `models/a320/` hold these values.
+The lower altitude of 10,000 ft (`ALT_LOW_FT` in `neuralfuel.aircraft`) is a modelling choice of neuralfuel: the lower bound of the collocation states. It is not a property of the aircraft. Below 10,000 ft, ATC restrictions such as the speed limit set the flown states, so the constraints are not applied there; the model still gives predictions there from the data. For the A320 with CFM56-5B engines, aerox gives MMO 0.82, VMO 350 kt, mass 42,600 to 78,000 kg, ceiling 39,800 ft and wing area 122.0 m². The shared A320 CFM56-5B models in `models/a320/` hold these values.
 
 A value that aerox does not have, and every value of a type that aerox does not have, is missing. Give it with `--set` to `train` or `release`; `train` stops with an error while an envelope value is missing. A value given with `--set` overrides the aerox value. For example, for a type that aerox does not have: `--aircraft x1 --set aircraft.mmo=0.82 --set aircraft.vmo_kt=340 --set aircraft.mass_kg=[42000,79000] --set aircraft.alt_ft=[10000,41000] --set aircraft.wing_area_m2=124.6`.
 
@@ -131,6 +174,7 @@ The results depend on these rules:
 
 - Clean configuration only: flaps and slats retracted, speed brake retracted, landing gear up. The models do not cover take-off, approach and landing configurations.
 - A model is not valid outside its valid envelope, the region of its training data (see [use.md](use.md)). Outside, the model still returns a value.
-- The temperature exponent 0.5 is fixed, not learned. For the shared A320 models it is provisional (see the model card).
-- The shared A320 models come from one dataset with two aircraft. Other aircraft, engines and operations can differ. The descent error is much higher than in climb and level flight. The accuracy, the envelope and the comparison with OpenAP are in [`models/a320/README.md`](../models/a320/README.md).
+- The temperature exponent 0.5 is fixed, not learned. For the shared A320 recorder models it is provisional (see the model card).
+- A model of the `open` tier is not valid in descent. Its accuracy statement gives the estimated cruise fuel error and the systematic uncertainty (the uncertainty of the fuel-flow level). A model distilled from a grey box has the shape of the grey box: its accuracy is that of the grey box and of its fitted level. The limits of each shared open-tier model are in its model card (see [`models/README.md`](../models/README.md)).
+- The shared A320 recorder models come from one dataset with two aircraft. Other aircraft, engines and operations can differ. The descent error is much higher than in climb and level flight. The accuracy, the envelope and the comparison with OpenAP are in [`models/a320/README.md`](../models/a320/README.md).
 - The limits of the federation tests are in [federated.md](federated.md).

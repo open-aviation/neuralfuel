@@ -212,13 +212,14 @@ def load_prepared(d):
 
 
 def load_weights(path):
+    """The model of a weights file or of an ICAO type designator (neuralfuel.model.
+    load with the defaults: recorder tier first, the only engine family, the
+    standard size)."""
     from .model import load
 
-    if not Path(path).exists():
-        raise InputError(f"weights file not found: {path}")
     try:
         return load(path)
-    except ValueError as e:
+    except (FileNotFoundError, ValueError) as e:
         raise InputError(str(e)) from e
 
 
@@ -492,8 +493,39 @@ def _release_run(blocks, windows, cfg, prep_cfg):
     return train(blocks, windows, cfg, log=lambda *a: None, prep_config=prep_cfg)
 
 
+def release_tier(args):
+    """(tier, cruise fuel error in % or None, systematic uncertainty in % or None, valid
+    phases) of the options of 'release'; InputError for a value out of range, and for
+    the tier 'open' without its two numbers."""
+    import math
+
+    from .model import PHASES
+
+    default = "climb,cruise" if args.tier == "open" else ",".join(PHASES)
+    phases = (args.valid_phases or default).split(",")
+    if len(set(phases)) != len(phases) or not set(phases) <= set(PHASES):
+        raise InputError(
+            f"--valid-phases: distinct comma-separated names of {', '.join(PHASES)}, "
+            f"got '{args.valid_phases}'"
+        )
+    phases = [p for p in PHASES if p in phases]
+    pcts = (args.cruise_fuel_error_pct, args.systematic_uncertainty_pct)
+    for name, v in zip(
+        ("--cruise-fuel-error-pct", "--systematic-uncertainty-pct"), pcts, strict=True
+    ):
+        if v is not None and not (math.isfinite(v) and v >= 0):
+            raise InputError(f"{name} must be a finite number of 0 or more")
+    if args.tier == "open" and None in pcts:
+        raise InputError(
+            "--tier open needs --cruise-fuel-error-pct and --systematic-uncertainty-pct"
+        )
+    return args.tier, *pcts, phases
+
+
 def cmd_release(args):
     """Train both sizes (best seed by validation loss), validate and export."""
+    import math
+
     from .aircraft import SIZES, model_name
     from .inference import export_onnx, onnx_agrees
     from .model import save
@@ -519,6 +551,7 @@ def cmd_release(args):
                 "release takes the network size from --sizes; --set hidden and --set "
                 "layers are not allowed"
             )
+    tier, cruise_pct, systematic_pct, phases = release_tier(args)
     tasks = [(size, seed) for size in sizes for seed in seeds]
     cfgs = [train_config(args, seed=seed, size=size) for size, seed in tasks]
     out_dir = Path(args.out)
@@ -555,8 +588,21 @@ def cmd_release(args):
                 f"the trained network ({model.layers} x {model.hidden}) is not the "
                 f"size '{size}'"
             )
+        model.tier = tier
+        rep = validate(model, blocks, windows, splits=["test"], prep_config=prep_cfg)
+        cruise = cruise_pct
+        if cruise is None:  # the recorder tier: the cruise MAPE of the test split
+            cruise = rep["accuracy"]["cruise"]["MAPE_pct"]
+        model.accuracy = None
+        if cruise is not None and math.isfinite(cruise):
+            model.accuracy = {
+                "cruise_fuel_error_pct": float(cruise),
+                "systematic_uncertainty_pct": systematic_pct,
+                "valid_phases": phases,
+            }
+        rec["tier"], rec["accuracy"] = model.tier, model.accuracy
         ac = model.aircraft
-        name = model_name(ac.type, ac.engine, model.size)
+        name = model_name(ac.type, ac.engine, model.size, model.tier)
         files = {
             "weights": out_dir / f"{name}.pt",
             "run_record": out_dir / f"{name}.run.json",
@@ -565,7 +611,6 @@ def cmd_release(args):
         }
         save(model, files["weights"], meta={"weights_sha256": rec["weights_sha256"]})
         files["run_record"].write_text(dumps(rec))
-        rep = validate(model, blocks, windows, splits=["test"], prep_config=prep_cfg)
         files["report"].write_text(dumps(rep))
         info = export_onnx(model, files["onnx"])
         res[size] = {
@@ -576,6 +621,8 @@ def cmd_release(args):
             "n_params": rec["n_params"],
             "test_MAPE_all_pct": rep["accuracy"]["all"]["MAPE_pct"],
             "test_MAPE_cruise_pct": rep["accuracy"]["cruise"]["MAPE_pct"],
+            "tier": model.tier,
+            "accuracy": model.accuracy,
             "onnx_max_rel_diff_ff": info["max_rel_diff_ff"],
             "files": {k: str(v) for k, v in files.items()},
         }
@@ -588,6 +635,166 @@ def cmd_release(args):
         )
     text += [f"note: {n}" for n in notes]
     ok = all(onnx_agrees(r["onnx_max_rel_diff_ff"]) for r in res.values())
+    return (
+        (EXIT_OK if ok else EXIT_FAIL),
+        {"models": res, "notes": notes},
+        "\n".join(text),
+    )
+
+
+def _distil_run(teacher, ac, blocks, windows, accuracy, cfg, dcfg):
+    """One training of 'release-open' in a worker process (no log lines)."""
+    from .greybox import GreyBox
+    from .train import distil
+
+    t = GreyBox(teacher, ac)
+    return distil(t, blocks, windows, accuracy, cfg, dcfg, log=lambda *a: None)
+
+
+def cmd_release_open(args):
+    """Distil the grey box of a settings file into both sizes, check and export."""
+    from .aircraft import SIZES, model_name
+    from .greybox import GreyBox, operation_blocks, read_settings
+    from .inference import export_onnx, onnx_agrees
+    from .model import save
+    from .privacy import dumps
+    from .quality import check_new
+    from .train import (
+        DistilConfig,
+        check_config,
+        check_distil_config,
+        distil,
+        distil_config,
+    )
+
+    try:
+        st = read_settings(args.settings)
+    except (OSError, ValueError) as e:
+        raise InputError(f"{args.settings}: {e}") from e
+    try:
+        seeds = [int(x) for x in args.seeds.split(",")]
+    except ValueError as e:
+        raise InputError(
+            f"--seeds: comma-separated integers, got '{args.seeds}'"
+        ) from e
+    sizes = args.sizes.split(",")
+    for size in sizes:
+        if size not in SIZES:
+            raise InputError(f"unknown size '{size}'; known: {', '.join(SIZES)}")
+    for name in ("jobs", "steps", "threads"):
+        positive("--" + name, getattr(args, name))
+    sets, dsets = [], []
+    for kv in args.set or []:
+        key = kv.split("=", 1)[0]
+        if key in ("hidden", "layers") or key.startswith("aircraft."):
+            raise InputError(
+                "release-open takes the network size from --sizes and the aircraft "
+                "settings from the settings file; --set hidden, layers and aircraft.* "
+                "are not allowed"
+            )
+        if key.startswith("distil."):
+            dsets.append(kv[len("distil.") :])
+        else:
+            sets.append(kv)
+    ac = st["aircraft"]
+    dcfg = DistilConfig()
+    set_fields(dcfg, dsets)
+    tasks = [(size, seed) for size in sizes for seed in seeds]
+    cfgs = []
+    for size, seed in tasks:
+        cfg = distil_config(seed=seed, device=args.device, threads=args.threads)
+        cfg.hidden, cfg.layers = SIZES[size]
+        cfg.aircraft = ac
+        if args.steps is not None:
+            cfg.max_steps = args.steps
+        set_fields(cfg, sets)
+        try:
+            check_config(cfg)
+            check_distil_config(dcfg)
+        except ValueError as e:
+            raise InputError(str(e)) from e
+        cfgs.append(cfg)
+    log = train_log(args)
+    try:
+        teacher = GreyBox(st["teacher"], ac)
+        blocks, windows = operation_blocks(st["operation"], teacher, ac)
+    except ValueError as e:
+        raise InputError(f"{args.settings}: {e}") from e
+    out_dir = Path(args.out)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    acc = st["accuracy"]
+    try:
+        if args.jobs == 1:
+            done = []
+            for (size, seed), cfg in zip(tasks, cfgs, strict=True):
+                log(f"size {size}, seed {seed}")
+                done.append(distil(teacher, blocks, windows, acc, cfg, dcfg, log=log))
+        else:  # independent trainings: one process for each, args.jobs at a time
+            import multiprocessing as mp
+            from concurrent.futures import ProcessPoolExecutor
+
+            log(f"{len(tasks)} trainings in {min(args.jobs, len(tasks))} processes")
+            ctx = mp.get_context("spawn")
+            with ProcessPoolExecutor(args.jobs, mp_context=ctx) as ex:
+                futs = [
+                    ex.submit(
+                        _distil_run, st["teacher"], ac, blocks, windows, acc, c, dcfg
+                    )
+                    for c in cfgs
+                ]
+                done = [f.result() for f in futs]
+    except ValueError as e:
+        raise InputError(str(e)) from e
+    res, text, notes, ok = {}, [], [], True
+    for size in sizes:
+        runs = [r for (sz, _), r in zip(tasks, done, strict=True) if sz == size]
+        model, rec = min(runs, key=lambda r: r[1]["val_loss"])
+        rec["seed_val_losses"] = {
+            str(r[1]["config"]["seed"]): r[1]["val_loss"] for r in runs
+        }
+        name = model_name(ac.type, ac.engine, model.size, model.tier)
+        files = {
+            "weights": out_dir / f"{name}.pt",
+            "run_record": out_dir / f"{name}.run.json",
+            "check": out_dir / f"{name}.check.json",
+            "onnx": out_dir / f"{name}.onnx",
+        }
+        save(model, files["weights"], meta={"weights_sha256": rec["weights_sha256"]})
+        files["run_record"].write_text(dumps(rec))
+        info = export_onnx(model, files["onnx"])
+        log(f"{name}: checks of a model of a new type")
+        chk = check_new(model, rec)
+        files["check"].write_text(dumps(chk))
+        ok = ok and chk["ok"] and onnx_agrees(info["max_rel_diff_ff"])
+        rows = {r["check"]: r for r in chk["checks"]}
+        dev = [rows.get(k, {}).get("value") for k in ("teacher_mean", "teacher_p99")]
+        res[size] = {
+            "name": name,
+            "seed": rec["config"]["seed"],
+            "val_loss": rec["val_loss"],
+            "seed_val_losses": rec["seed_val_losses"],
+            "n_params": rec["n_params"],
+            "teacher_deviation_mean_pct": dev[0],
+            "teacher_deviation_p99_pct": dev[1],
+            "constraints_max_violation_pct": rows["constraints"]["value"],
+            "check_ok": chk["ok"],
+            "tier": model.tier,
+            "accuracy": model.accuracy,
+            "onnx_max_rel_diff_ff": info["max_rel_diff_ff"],
+            "files": {k: str(v) for k, v in files.items()},
+        }
+        if rec.get("drag_rise_note"):
+            notes.append(f"{name}: drag-rise term P7 off: {rec['drag_rise_note']}")
+        failed = [r["check"] for r in chk["checks"] if r["status"] == "fail"]
+        text.append(
+            f"{name}: seed {res[size]['seed']}, val loss {rec['val_loss']:.3e}, "
+            f"teacher deviation mean {fmt_number(dev[0])} %, p99 "
+            f"{fmt_number(dev[1])} %, largest constraint violation "
+            f"{rows['constraints']['value']:.2f} %, checks "
+            + ("passed" if chk["ok"] else f"FAILED ({', '.join(failed)})")
+            + f", ONNX max rel. diff {info['max_rel_diff_ff']:.1e}"
+        )
+    text += [f"note: {n}" for n in notes]
     return (
         (EXIT_OK if ok else EXIT_FAIL),
         {"models": res, "notes": notes},
@@ -961,25 +1168,33 @@ def cmd_local_fit(args):
 
 def cmd_check_model(args):
     from .model import read_meta
-    from .quality import check_model
+    from .quality import check_model, check_new
 
     contrib = load_weights(args.model)
-    base = load_weights(args.base)
+    base = load_weights(args.base) if args.base else None
     if args.run:
         if not Path(args.run).exists():
             raise InputError(f"run record not found: {args.run}")
         rec = read_run_record(args.run)
     else:
         rec = contribution_files(args.model)[1]
-        if rec is None:
+        if rec is None and base is not None:
             raise InputError(
                 "no run record: give --run run.json (the run record of the "
                 "contribution)"
             )
     try:
-        res = check_model(contrib, base, rec, meta=read_meta(args.model))
+        if base is None:  # a model of a new type: the checks without a base
+            res = check_new(contrib, rec, meta=read_meta(args.model))
+        else:
+            res = check_model(contrib, base, rec, meta=read_meta(args.model))
     except ValueError as e:
         raise InputError(str(e)) from e
+    return (EXIT_OK if res["ok"] else EXIT_FAIL), res, "\n".join(check_text(res))
+
+
+def check_text(res) -> list:
+    """Text lines of a result of check_model or check_new."""
 
     def num(v):
         if v is None:
@@ -999,13 +1214,47 @@ def cmd_check_model(args):
         if r["note"]:
             line += f"  ({r['note']})"
         text.append(line)
+    reasons = {}
+    for r in res.get("skipped", []):
+        reasons.setdefault(r["reason"], []).append(r["check"])
+    text += [f"skipped, {k}: {', '.join(v)}" for k, v in reasons.items()]
     text.append(
         "quality check passed"
         + (f" with {res['warnings']} warnings" if res.get("warnings") else "")
         if res["ok"]
         else "QUALITY CHECK FAILED"
     )
-    return (EXIT_OK if res["ok"] else EXIT_FAIL), res, "\n".join(text)
+    return text
+
+
+def cmd_models(args):
+    from .model import list_models, models_dir
+
+    try:
+        infos = list_models(args.dir, args.type)
+    except (FileNotFoundError, ValueError) as e:
+        raise InputError(str(e)) from e
+
+    def pct(v):
+        return "-" if v is None else f"{v:.2f}"
+
+    text = [
+        f"{'type':6s} {'engine':12s} {'tier':8s} {'size':8s} "
+        f"{'cruise fuel error %':>19s} {'systematic uncertainty %':>24s}  "
+        f"{'valid phases':22s} file"
+    ]
+    for i in infos:
+        a = i["accuracy"] or {}
+        text.append(
+            f"{i['type']:6s} {i['engine'] or '-':12s} {i['tier']:8s} {i['size']:8s} "
+            f"{pct(a.get('cruise_fuel_error_pct')):>19s} "
+            f"{pct(a.get('systematic_uncertainty_pct')):>24s}  "
+            f"{','.join(a.get('valid_phases') or ['-']):22s} {i['path']}"
+        )
+    if not infos:
+        text = ["no models"]
+    out = {"models_dir": str(models_dir(args.dir)), "models": infos}
+    return EXIT_OK, out, "\n".join(text)
 
 
 def reference_for(spec, model):
@@ -1213,6 +1462,58 @@ def parser():
     s.add_argument(
         "--sizes", default="standard,xs", help="comma-separated sizes (standard,xs)"
     )
+    s.add_argument(
+        "--tier",
+        default="recorder",
+        choices=["recorder", "open"],
+        help="recorder (flight-recorder data, default) or open (open data)",
+    )
+    s.add_argument(
+        "--cruise-fuel-error-pct",
+        type=float,
+        help="estimated cruise fuel error in %% (default: the cruise MAPE of "
+        "the test split; required with --tier open)",
+    )
+    s.add_argument(
+        "--systematic-uncertainty-pct",
+        type=float,
+        help="systematic uncertainty (uncertainty of the fuel-flow level) in %% "
+        "(required with --tier open)",
+    )
+    s.add_argument(
+        "--valid-phases",
+        help="comma-separated phases in which the model is valid (default "
+        "climb,cruise,descent; climb,cruise with --tier open)",
+    )
+    s = add(
+        "release-open",
+        cmd_release_open,
+        "distil the grey box of a settings file into an open-tier model of both "
+        "sizes, check and export ONNX",
+    )
+    s.add_argument("settings", help="settings file (TOML) of the open-tier model")
+    s.add_argument("--out", required=True, help="folder for the nf-*-open files")
+    s.add_argument("--seeds", default="0", help="comma-separated seeds (default 0)")
+    s.add_argument(
+        "--jobs",
+        type=int,
+        default=1,
+        help="trainings that run at the same time, one process each (default 1)",
+    )
+    s.add_argument(
+        "--sizes", default="standard,xs", help="comma-separated sizes (standard,xs)"
+    )
+    s.add_argument("--steps", type=int, help="budget in update steps (default 19500)")
+    s.add_argument("--device", default="auto", help="auto, cpu, cuda or cuda:N")
+    s.add_argument("--threads", type=int, default=4, help="CPU threads")
+    s.add_argument(
+        "--set",
+        action="append",
+        metavar="KEY=VALUE",
+        help="other settings of TrainConfig (for example lr=0.001 or "
+        "weight_decay=0.0001) or of DistilConfig with the prefix distil. (for "
+        "example distil.floor_slope=0.5)",
+    )
     s = add(
         "validate", cmd_validate, "validation report (JSON, aggregate numbers only)"
     )
@@ -1299,13 +1600,24 @@ def parser():
     s = add(
         "check-model",
         cmd_check_model,
-        "quality check of a contribution against its base model (no flight data)",
+        "quality check of a contribution against its base model, or of a model of "
+        "a new type without a base (no flight data)",
     )
     s.add_argument("model", help="the contribution (model.pt)")
-    s.add_argument("--base", required=True, help="the shared model it continued from")
+    s.add_argument(
+        "--base",
+        help="the shared model it continued from; without it, the checks of a model "
+        "of a new type (no base model)",
+    )
     s.add_argument(
         "--run",
-        help="run record of the contribution (default: run.json next to model.pt)",
+        help="run record of the contribution (default: run.json next to model.pt, "
+        "else <stem>.run.json)",
+    )
+    s = add("models", cmd_models, "list the models of the models folder")
+    s.add_argument("type", nargs="?", help="ICAO type designator, for example a320")
+    s.add_argument(
+        "--dir", help="models folder (default: NEURALFUEL_MODELS, else ./models)"
     )
     s = add(
         "compare",

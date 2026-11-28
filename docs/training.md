@@ -21,7 +21,7 @@ uv run neuralfuel train work/prep --out work/run --seed 0 --aircraft a320 --engi
 
 `--size xs` trains the small size (3 hidden layers of 32). The default aircraft settings come from the aerox library. For a type that aerox does not have, or a value that aerox does not have, give the aircraft settings with `--set`; a value given with `--set` also overrides the aerox value (see "Aircraft-type settings" in [model.md](model.md)). `aircraft.wing_area_m2` is optional; without it the envelope has no lift coefficient.
 
-A model from scratch has no base model, so `check-model` does not apply to it (its `base` check fails).
+A model from scratch has no base model. `check-model` without `--base` runs the checks of a model of a new type on it (see "Quality check of a model of a new type" in [federated.md](federated.md)).
 
 ## Continue from a shared model
 
@@ -119,6 +119,14 @@ uv run neuralfuel release work/prep --out work/models --aircraft a320 --engine c
 
 For each size (`--sizes`, default `standard,xs`) it trains one model per seed, keeps the one with the lowest validation loss, validates it on the test split and exports it to ONNX. The size comes only from `--sizes`: `--set hidden=...` and `--set layers=...` are refused, and the file name and the size label come from the trained network. It writes `nf-a320-cfm56_5b.pt`, `.onnx`, `.run.json` and `.validation.json`, and the same four files for `nf-a320-cfm56_5b-xs`. The run record also holds the validation loss of each seed (`seed_val_losses`). Do not write to `models/`: that folder holds the shared models.
 
+`release` also sets the tier and the accuracy statement of each model (see "Tiers" in [model.md](model.md)). By default the tier is `recorder`, the cruise fuel error is the cruise MAPE of the test split, the systematic uncertainty is not given and the model is valid in climb, cruise and descent. For a model made from open data, give the tier and its numbers:
+
+```sh
+uv run neuralfuel release work/prep --out work/models --aircraft a320 --engine cfm56_5b --tier open --cruise-fuel-error-pct 3 --systematic-uncertainty-pct 2
+```
+
+The files are then named `nf-a320-cfm56_5b-open` and `nf-a320-cfm56_5b-open-xs`, and the models are valid in climb and cruise (`--valid-phases` changes this).
+
 ### Speed
 
 One training is one process. On a CPU it gains from up to about 8 threads (`--threads`, default 4). Measured for 1,000 update steps on the A320 dataset: 64 s with 1 thread, 26 s with 4, 21 s with 8, 22 s with 16, and 10 s on a GPU.
@@ -127,6 +135,108 @@ The trainings of `release` are independent. `--jobs N` runs N of them at the sam
 
 ```sh
 uv run neuralfuel release work/prep --out work/models --aircraft a320 --engine cfm56_5b --seeds 0,1,2 --jobs 6
+```
+
+## Open-tier model from a grey box: release-open
+
+A model of the `open` tier is made without flight data in two steps. Outside the package, the level of a grey-box fuel model is fitted to sparse fuel totals from open data. The package then distils the grey box into the network:
+
+```sh
+uv run neuralfuel release-open a320-open.toml --out work/open --seeds 0,1,2
+```
+
+`release-open` reads the settings file, distils the grey box into both sizes (`--sizes`, default `standard,xs`), one network per seed, keeps the one with the lowest validation loss per size, runs the checks of a model of a new type (see [federated.md](federated.md)) and exports it to ONNX. It writes `nf-<type>[-<engine family>]-open[-xs]` `.pt`, `.onnx`, `.run.json` and `.check.json` (the result of the checks). Do not write to `models/`.
+
+### Settings file
+
+The settings file is TOML with four tables:
+
+```toml
+[aircraft]
+type = "a320"
+engine = "cfm56_5b"
+
+[teacher]
+engine = "CFM56-5B4"
+level = 0.2168
+mach_exp = 0.47
+thrust_exp = 0.0
+drag_scale = 1.0
+
+[operation]
+mass_kg = [50000, 72000]
+dT_isa_k = [-5, 20]
+climb = { alt_ft = [10000, 37000], cas_kt = 300, sin_gamma = [0.01, 0.07] }
+descent = { alt_ft = [10000, 37000], cas_kt = 290, sin_gamma = [-0.07, -0.01] }
+cruise = { alt_ft = [31000, 39000], mach = [0.74, 0.80], cl = [0.35, 0.70] }
+
+[accuracy]
+cruise_fuel_error_pct = 3.0
+systematic_uncertainty_pct = 2.0
+valid_phases = ["climb", "cruise"]
+```
+
+| table | key | meaning |
+|---|---|---|
+| `aircraft` | `type`, `engine` | aircraft type and engine family; the aircraft settings come from aerox (see "Aircraft-type settings" in [model.md](model.md)) |
+| `aircraft` | `mmo`, `vmo_kt`, `mass_kg`, `alt_ft`, `wing_area_m2` | optional values that override the aerox values |
+| `teacher` | `level` | the fitted level of the grey box (required) |
+| `teacher` | `engine` | name of the engine in the ICAO engine databank table of aerox; gives the engine constants |
+| `teacher` | `mach_exp`, `thrust_exp`, `drag_scale` | parameters of the grey box (defaults 0.47, 0, 1) |
+| `teacher` | `n_engines`, `tsfc_cruise`, `cruise_thrust_n`, `cruise_mach`, `cruise_alt_ft`, `idle_ff_kgs` | engine constants that override the aerox values; required where aerox does not have them |
+| `operation` | `mass_kg`, `dT_isa_k` | mass and ISA-deviation ranges of the assumed operation |
+| `operation` | `climb`, `descent` | altitude range, CAS (defaults 300 and 290 kt) and sin_gamma range (defaults 0.01 to 0.07 and -0.07 to -0.01); `descent` is optional |
+| `operation` | `cruise` | altitude, Mach and lift-coefficient ranges of the cruise states |
+| `accuracy` | `cruise_fuel_error_pct`, `systematic_uncertainty_pct`, `valid_phases` | the accuracy statement (see "Tiers" in [model.md](model.md)); `valid_phases` defaults to climb and cruise |
+
+A value of the wrong type is bad input (exit code 2) with a message that names the key: a number given as a string or as `true` or `false`, an engine name that is not a string, and a phase of `operation` that is not a table.
+
+The grey box is described in "Grey box" in [model.md](model.md). The assumed operation replaces the training data: 60,000 states of climb, descent and cruise (`neuralfuel.greybox.operation_blocks`) give the valid envelope, the lift-coefficient bound of P7 and the standardization constants of the network. Their fuel flow is that of the grey box; they are not a data term.
+
+### Distillation
+
+The distillation (`neuralfuel.train.distil`) has no data term. Per update step the loss is:
+
+- the teacher term: the mean squared difference of ln fuel flow between the network and the grey box on 16,384 states of a fixed pool, only at states where the grey box is powered (its powered branch is above its idle floor);
+- the floor term: mean of max(0, f_floor - f)² on 4,096 of the other pool states, with f_floor the idle floor of the grey box and a slope of 0.5 in eps below `loss.eps_powered`, so that a network on the floor still has f_eps > 0;
+- the constraint terms P1 to P3, P6 and P7 with the weights of `loss`, multiplied by 333 (P1, P2, P6, P7) and by 3,000 (P3), and with training margins: f_ln m >= 0.05 (P2), f_eps >= 0.2 (P3), M f_M >= p6_min + 0.2 (P6) and f_M >= g + 0.1 (P7). The stored constraint settings keep the limits of `LossConfig`.
+
+The pool holds 2^21 states, fixed for the run: 40 % collocation states over the type envelope with eps from -0.08 to 0.15, 20 % the same from 1,000 ft to the lowest altitude of the type with Mach from 0.25, and 40 % inside the valid envelope, in equal parts per phase. The energy rate of the collocation states is split at random into sin_gamma and acc_in (acc_in uniform from -0.03 to 0.03), because the grey box depends only on their sum. The optimizer is AdamW with the learning rate 0.002, the cosine schedule of `train` and the weight decay 1e-4. The budget is 19,500 update steps; the network of the last step is kept. The validation loss is the teacher term on 65,536 other states drawn in the same way.
+
+Before the pool is split into the two terms, the outputs of the teacher are checked on the whole pool and on the validation states: a fuel flow that is not finite and positive (ln F NaN or infinite, also in the powered branch or the floor of `parts`) at any state stops the distillation with exit code 2 and the number of these states. A teacher without `parts` is then powered at every state.
+
+The settings of the distillation are in `DistilConfig` (`src/neuralfuel/train.py`). Give them with `--set distil.KEY=VALUE`; other `--set` values go to `TrainConfig` (for example `--set weight_decay=0.0001`). `--set hidden`, `--set layers` and `--set aircraft.*` are refused.
+
+| setting | default | meaning |
+|---|---|---|
+| `distil.teacher`, `distil.floor` | 1, 1 | weights of the teacher and the floor terms |
+| `distil.floor_slope` | 0.5 | slope of the floor in eps below `loss.eps_powered` |
+| `distil.constraint_scale` | 333 | factor on the weights of P1, P2, P6 and P7 |
+| `distil.energy_scale` | 3000 | factor on the weight of P3 |
+| `distil.margin_mass`, `distil.margin_energy`, `distil.margin_range`, `distil.margin_drag_rise` | 0.05, 0.2, 0.2, 0.1 | training margins of P2, P3, P6 and P7 |
+| `distil.pool` | 2097152 | states of the pool |
+| `distil.teacher_batch`, `distil.floor_batch` | 16384, 4096 | states per step of the two terms |
+| `distil.pool_eps`, `distil.pool_acc_in` | [-0.08, 0.15], 0.03 | energy rate and acc_in of the collocation parts of the pool |
+| `distil.low_alt_ft`, `distil.low_mach_min` | 1000, 0.25 | lowest altitude and Mach of the low-altitude part |
+| `distil.n_val` | 65536 | validation states |
+
+On the A320 with CFM56-5B engines, with a grey-box level fitted to fuel totals, the standard size deviates from the grey box by 0.17 % on average and by 0.67 % at the 99 % quantile at powered states over the type envelope; the xs size by 0.27 to 0.39 % and 1.1 to 1.8 % (three seeds). Both have no violation of P1, P2, P6 and P7 on the constraint grid. One distillation takes about 5 minutes on a GPU.
+
+### Model and run record
+
+The model has the tier `open`, the accuracy statement of the settings file and the settings of the grey box (`teacher`, also in the ONNX metadata entry `neuralfuel_teacher`). The run record holds them too, and in addition `distillation` (the settings of `DistilConfig`), `pool` (the numbers of pool states at the teacher term, at the floor and of the validation) and `init` `distilled from a teacher`. Its `local_envelope` and `envelope` are the envelope of the assumed operation. The grey box is not valid in descent (its idle floor is the ICAO idle fuel flow, which is too low in flight), so `valid_phases` holds climb and cruise by default.
+
+### Python
+
+```python
+from neuralfuel import greybox
+from neuralfuel.train import DistilConfig, distil, distil_config
+
+st = greybox.read_settings("a320-open.toml")
+teacher = greybox.GreyBox(st["teacher"], st["aircraft"])
+blocks, windows = greybox.operation_blocks(st["operation"], teacher, st["aircraft"])
+cfg = distil_config(aircraft=st["aircraft"])
+model, rec = distil(teacher, blocks, windows, st["accuracy"], cfg, DistilConfig())
 ```
 
 ## Python

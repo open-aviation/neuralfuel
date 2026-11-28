@@ -25,6 +25,31 @@ None, and `aircraft` None unless it is given; `save` and `load` keep these None
 values. Without `constraints`, the validation and the quality check use the defaults
 of LossConfig.
 
+Each model also has a tier and an accuracy statement (`tier`, `accuracy`):
+
+  recorder  trained on flight-recorder data (the default; a file without `tier` is a
+            recorder model)
+  open      made from open data (fuel totals and a physics shape); it needs an
+            accuracy statement
+
+The accuracy statement is None or a dict with the keys of ACCURACY: the estimated
+cruise fuel error in per cent (the error of the cruise fuel flow at one state), the
+systematic uncertainty in per cent (the uncertainty of the fuel-flow level, one factor
+for all states; or None) and the phases in which the model is valid (a list from
+PHASES).
+
+A network distilled from a grey box (neuralfuel.train.distil) also holds the settings
+of that teacher (`teacher`, neuralfuel.greybox.TEACHER); other models have None. A
+model trained further from it keeps them, as it keeps the tier and the accuracy
+statement.
+
+`load` takes the path of a model file, or an ICAO type designator that it looks up in
+the models folder (`models_dir`): the folder `models/<type>/` holds the model files
+of the type. The tier, the engine family and the size come from the metadata of each
+file, not from its name; `list_models` lists them. With `tier=None`, `load` takes the
+recorder model and, if the type has only an open-tier model, takes that one and gives
+an OpenTierWarning once per file.
+
 `load` reads only files of WEIGHTS_FORMAT. It refuses a file larger than
 MAX_FILE_BYTES and an architecture outside MAX_LAYERS and MAX_HIDDEN before it builds
 the network.
@@ -32,14 +57,21 @@ the network.
 
 import hashlib
 import io
+import math
 import os
+import re
+import warnings
+from pathlib import Path
 
 import numpy as np
 import torch
 from torch import nn
 
-from .aircraft import Aircraft, from_dict, size_of
+from . import OpenTierWarning
+from .aircraft import SIZES, Aircraft, from_dict, size_of
+from .greybox import teacher_problems
 from .prep import FEATURES
+from .privacy import NUM, enum
 
 WEIGHTS_FORMAT = "neuralfuel-weights-1"
 TEMPERATURE_RULES = ("fixed", "learn", "free")
@@ -48,6 +80,17 @@ MAX_LAYERS, MAX_HIDDEN = 8, 1024
 # a spread of an input below this share of its magnitude is a constant input
 CONSTANT_RTOL = 1e-9
 assert FEATURES[-1] == "ln_theta"
+TIERS = ("recorder", "open")
+PHASES = ("climb", "cruise", "descent")
+# the accuracy statement (format of neuralfuel.privacy.allowed; accuracy_problems
+# checks the types strictly)
+ACCURACY = {
+    "cruise_fuel_error_pct": NUM,
+    "systematic_uncertainty_pct": NUM,
+    "valid_phases": [enum(*PHASES)],
+}
+MODELS_ENV = "NEURALFUEL_MODELS"  # environment variable of the models folder
+REPOSITORY = "https://github.com/open-aviation/neuralfuel"
 
 
 class FuelFlowNet(nn.Module):
@@ -73,6 +116,9 @@ class FuelFlowNet(nn.Module):
         self.aircraft = aircraft
         self.envelope = None  # valid envelope (dict, neuralfuel.support) or None
         self.constraints = None  # constraint settings (dict) of the training or None
+        self.tier = "recorder"  # one of TIERS
+        self.accuracy = None  # accuracy statement (dict, ACCURACY) or None
+        self.teacher = None  # settings of the grey-box teacher (neuralfuel.greybox)
         if temperature not in TEMPERATURE_RULES:
             raise ValueError(
                 f"temperature must be one of {TEMPERATURE_RULES}, got '{temperature}'"
@@ -161,9 +207,56 @@ class FuelFlowNet(nn.Module):
         )
 
 
+def accuracy_problems(tier, accuracy) -> list:
+    """What is wrong with a tier and an accuracy statement (empty if nothing): the
+    tier one of TIERS; the statement None (not for 'open') or a dict with exactly the
+    keys of ACCURACY, a finite cruise fuel error of 0 or more, a systematic
+    uncertainty that is None or a finite number of 0 or more, and a non-empty list of
+    distinct PHASES."""
+
+    def pct(v):
+        return (
+            isinstance(v, (int, float))
+            and not isinstance(v, bool)
+            and math.isfinite(v)
+            and v >= 0
+        )
+
+    if tier not in TIERS:
+        return [f"tier must be one of {TIERS}, got {tier!r}"]
+    if accuracy is None:
+        return ["an open-tier model needs an accuracy statement"] * (tier == "open")
+    if not isinstance(accuracy, dict) or set(accuracy) != set(ACCURACY):
+        return [f"the accuracy statement must be a dict with the keys {list(ACCURACY)}"]
+    out = []
+    if not pct(accuracy["cruise_fuel_error_pct"]):
+        out.append("cruise_fuel_error_pct must be a finite number of 0 or more")
+    su = accuracy["systematic_uncertainty_pct"]
+    if su is not None and not pct(su):
+        out.append(
+            "systematic_uncertainty_pct must be None or a finite number of 0 or more"
+        )
+    ph = accuracy["valid_phases"]
+    if not (
+        isinstance(ph, list)
+        and ph
+        and all(isinstance(v, str) and v in PHASES for v in ph)
+        and len(set(ph)) == len(ph)
+    ):
+        out.append(f"valid_phases must be a non-empty list of distinct {PHASES}")
+    return out
+
+
 def save(model: FuelFlowNet, path, meta=None):
-    """Weights file: architecture, input names, temperature rule, aircraft settings
-    and the state (with standardization)."""
+    """Weights file: architecture, input names, temperature rule, aircraft settings,
+    tier, accuracy statement, teacher settings and the state (with standardization).
+    ValueError for a tier or accuracy statement that accuracy_problems refuses and for
+    teacher settings that neuralfuel.greybox.teacher_problems refuses."""
+    problems = accuracy_problems(model.tier, model.accuracy)
+    if model.teacher is not None:
+        problems += teacher_problems(model.teacher)
+    if problems:
+        raise ValueError("; ".join(problems))
     torch.save(
         {
             "format": WEIGHTS_FORMAT,
@@ -175,6 +268,9 @@ def save(model: FuelFlowNet, path, meta=None):
             "aircraft": model.aircraft.as_dict() if model.aircraft else None,
             "envelope": model.envelope,
             "constraints": model.constraints,
+            "tier": model.tier,
+            "accuracy": model.accuracy,
+            "teacher": model.teacher,
             "state": {k: v.detach().cpu() for k, v in model.state_dict().items()},
             "meta": meta or {},
         },
@@ -184,7 +280,8 @@ def save(model: FuelFlowNet, path, meta=None):
 
 def _read(path) -> dict:
     """The checkpoint dict of a weights file; ValueError for a file that is too large
-    or not a weights file."""
+    or not a weights file, of another format or with an invalid tier or accuracy
+    statement."""
     if os.path.getsize(path) > MAX_FILE_BYTES:
         raise ValueError(f"{path}: larger than {MAX_FILE_BYTES} bytes")
     try:
@@ -193,14 +290,19 @@ def _read(path) -> dict:
         raise ValueError(f"{path}: not a {WEIGHTS_FORMAT} file ({e})") from e
     if not isinstance(ck, dict):
         raise ValueError(f"{path}: not a {WEIGHTS_FORMAT} file")  # noqa: TRY004
-    return ck
-
-
-def load(path, device="cpu") -> FuelFlowNet:
-    ck = _read(path)
     fmt = ck.get("format")
     if fmt != WEIGHTS_FORMAT:
         raise ValueError(f"{path}: format '{fmt}' is not {WEIGHTS_FORMAT}")
+    problems = accuracy_problems(ck.get("tier", "recorder"), ck.get("accuracy"))
+    if ck.get("teacher") is not None:
+        problems += teacher_problems(ck["teacher"])
+    if problems:
+        raise ValueError(f"{path}: " + "; ".join(problems))
+    return ck
+
+
+def _load_file(path, device="cpu") -> FuelFlowNet:
+    ck = _read(path)
     rule = ck.get("temperature")
     if list(ck.get("features") or []) != list(FEATURES):
         raise ValueError(f"{path}: inputs {ck.get('features')} differ from {FEATURES}")
@@ -228,7 +330,207 @@ def load(path, device="cpu") -> FuelFlowNet:
         raise ValueError(f"{path}: invalid {WEIGHTS_FORMAT} file ({e})") from e
     model.envelope = ck.get("envelope")
     model.constraints = ck.get("constraints")
+    model.tier = ck.get("tier", "recorder")
+    model.accuracy = ck.get("accuracy")
+    model.teacher = ck.get("teacher")
     return model.to(device).eval()
+
+
+def models_dir(models=None) -> Path:
+    """The models folder: `models` if given, else the environment variable
+    NEURALFUEL_MODELS, else the folder 'models' in the current working directory."""
+    return Path(models or os.environ.get(MODELS_ENV) or "models")
+
+
+def read_info(path) -> dict:
+    """Type, engine family, tier, size and accuracy statement of a model file (from
+    its metadata), and its path; type and engine are None for a file without aircraft
+    settings. Does not build the network."""
+    ck = _read(path)
+    ac = ck.get("aircraft")
+    hidden, layers = ck.get("hidden"), ck.get("layers")
+    try:
+        t, e = (ac["type"], ac.get("engine") or "") if ac is not None else (None, None)
+    except (KeyError, TypeError, AttributeError) as err:
+        raise ValueError(f"{path}: invalid aircraft settings ({err})") from err
+    return {
+        "type": t,
+        "engine": e,
+        "tier": ck.get("tier", "recorder"),
+        "size": size_of(hidden, layers),
+        "accuracy": ck.get("accuracy"),
+        "path": str(path),
+    }
+
+
+def _no_models(folder) -> FileNotFoundError:
+    return FileNotFoundError(
+        f"no models folder {folder}: the shared models are in the repository, not in "
+        f"the installed package. Clone {REPOSITORY} and run from its root, or give "
+        f"the folder with models=... or the environment variable {MODELS_ENV}"
+    )
+
+
+def list_models(models=None, type_=None) -> list:
+    """read_info of every model file models/<type>/*.pt in the models folder
+    (models_dir), sorted by type, engine, tier and size; only the type `type_`
+    (case-insensitive) if it is given. Files without aircraft settings and files of
+    another type than `type_` are left out. FileNotFoundError without the folder."""
+    folder = models_dir(models)
+    if not folder.is_dir():
+        raise _no_models(folder)
+    t = type_.lower() if type_ else "*"
+    out = [read_info(p) for p in sorted(folder.glob(f"{t}/*.pt"))]
+    out = [i for i in out if i["type"] is not None and (not type_ or i["type"] == t)]
+    sizes = (*SIZES, "custom")
+    return sorted(
+        out,
+        key=lambda i: (
+            i["type"],
+            i["engine"],
+            TIERS.index(i["tier"]),
+            sizes.index(i["size"]),
+        ),
+    )
+
+
+def _describe(infos) -> str:
+    return ", ".join(
+        f"{i['engine'] or '(all engines)'} {i['tier']} {i['size']}" for i in infos
+    )
+
+
+_WARNED = set()  # files of an OpenTierWarning
+
+
+def open_tier_warning(info) -> str:
+    """The text of the OpenTierWarning of the model file `info` (read_info)."""
+    acc = info["accuracy"]
+    su = acc["systematic_uncertainty_pct"]
+    invalid = [p for p in PHASES if p not in acc["valid_phases"]]
+    return (
+        f"only an open-tier model is available for {info['type'].upper()}"
+        + (f" {info['engine']}" if info["engine"] else "")
+        + f" ({Path(info['path']).name}): estimated cruise fuel error "
+        f"{acc['cruise_fuel_error_pct']:g} %, systematic uncertainty "
+        + (f"{su:g} %" if su is not None else "not given")
+        + f", valid phases: {', '.join(acc['valid_phases'])}"
+        + (f"; not valid: {', '.join(invalid)}" if invalid else "")
+        + ". Give tier='open' to load it without this warning."
+    )
+
+
+def find(name, tier=None, engine=None, size=None, models=None) -> dict:
+    """read_info of the model file that `load` takes for the type designator `name`
+    (see load); ValueError if the tier, the engine family or the size is not
+    available or the choice is ambiguous, FileNotFoundError without the models
+    folder or without a model of the type."""
+    folder = models_dir(models)
+    if not folder.is_dir():
+        raise _no_models(folder)
+    t = name.lower()
+    infos = list_models(folder, t)
+    if not infos:
+        types = sorted({i["type"] for i in list_models(folder)})
+        raise FileNotFoundError(
+            f"no model of type {t.upper()} in {folder}; available types: "
+            + (", ".join(types) or "none")
+        )
+    if tier is not None and tier not in TIERS:
+        raise ValueError(f"tier must be one of {TIERS} or None, got {tier!r}")
+    size = size or "standard"
+    found = infos
+    if engine is not None:
+        found = [i for i in found if i["engine"] == engine.lower()]
+        if not found:
+            raise ValueError(
+                f"no {t.upper()} model with engine '{engine.lower()}'; available: "
+                + _describe(infos)
+            )
+    if tier is None:
+        tier = "recorder" if any(i["tier"] == "recorder" for i in found) else "open"
+    found = [i for i in found if i["tier"] == tier]
+    if not found:
+        raise ValueError(
+            f"no {t.upper()} model of tier '{tier}'"
+            + (f" with engine '{engine.lower()}'" if engine is not None else "")
+            + "; available: "
+            + _describe(infos)
+        )
+    sized = [i for i in found if i["size"] == size]
+    if not sized:
+        eng = engine.lower() if engine is not None else found[0]["engine"]
+        raise ValueError(
+            f"no {t.upper()} model of size '{size}' and tier '{tier}'"
+            + (
+                f" with engine '{eng}'"
+                if len({i["engine"] for i in found}) == 1
+                else ""
+            )
+            + "; available: "
+            + _describe(infos)
+        )
+    found = sized
+    if engine is None:  # the engine families of the chosen tier and size
+        engines = sorted({i["engine"] for i in found})
+        if len(engines) > 1:
+            raise ValueError(
+                f"{t.upper()} has {tier} {size} models of several engine families ("
+                + ", ".join(e or "(all engines)" for e in engines)
+                + "); give engine=...; available: "
+                + _describe(infos)
+            )
+    if len(found) > 1:
+        raise ValueError(
+            "several model files with the same type, engine, tier and size: "
+            + ", ".join(i["path"] for i in found)
+        )
+    return found[0]
+
+
+def load(
+    name, tier=None, engine=None, size=None, models=None, device="cpu"
+) -> FuelFlowNet:
+    """A model from a file path or an ICAO type designator.
+
+    name: the path of an existing model file, or a type designator such as "a320"
+    (case-insensitive, letters, digits and '_'). Another name that is not an
+    existing file raises FileNotFoundError.
+
+    For a path, tier, engine and size are checks: a given value that differs from
+    the metadata of the file raises ValueError.
+
+    For a type designator, the model is chosen among the files models/<type>/*.pt of
+    the models folder (models_dir: `models`, else NEURALFUEL_MODELS, else ./models)
+    by their metadata:
+      tier    None: the recorder model, else the open-tier model with an
+              OpenTierWarning once per file; 'recorder' or 'open': only this tier
+      engine  None: the only engine family of the chosen tier (ValueError if there
+              are several); a code such as 'cfm56_5b', or '' for the model of all
+              engines of the type
+      size    None or 'standard', or 'xs'
+    A tier, engine or size that the type does not have raises ValueError with the
+    list of the available models; there is no fallback.
+    """
+    p = Path(name)
+    if p.is_file():
+        info = read_info(p)
+        want = {"tier": tier, "engine": engine, "size": size}
+        for k, v in want.items():
+            if v is not None and str(v).lower() != (info[k] or ""):
+                raise ValueError(f"{p}: {k} is '{info[k]}', not '{v}'")
+        return _load_file(p, device)
+    if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_]{1,16}", name):
+        raise FileNotFoundError(f"weights file not found: {name}")
+    info = find(name, tier, engine, size, models)
+    if tier is None and info["tier"] == "open":
+        key = str(Path(info["path"]).resolve())
+        if key not in _WARNED:
+            # marked after warn returns: a filter that makes the warning an error
+            # raises at each load
+            warnings.warn(open_tier_warning(info), OpenTierWarning, stacklevel=2)
+            _WARNED.add(key)
+    return _load_file(info["path"], device)
 
 
 def read_meta(path) -> dict:

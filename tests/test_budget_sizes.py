@@ -316,6 +316,18 @@ def test_release_cli(capsys, syn_prepared, tmp_path):
         rep = json.loads((tmp_path / "models" / f"{stem}.validation.json").read_text())
         assert rec["weights_sha256"] == rep["model"]["weights_sha256"] == state_hash(m)
         assert rec["size"] == size and rep["model"]["name"] == stem
+        # the recorder tier, with the cruise MAPE of the test split
+        assert m.tier == rec["tier"] == rep["model"]["tier"] == "recorder"
+        cruise = rep["accuracy"]["cruise"]["MAPE_pct"]
+        assert (
+            m.accuracy
+            == rec["accuracy"]
+            == {
+                "cruise_fuel_error_pct": cruise,
+                "systematic_uncertainty_pct": None,
+                "valid_phases": ["climb", "cruise", "descent"],
+            }
+        )
     code, out = run_cli(
         capsys,
         "train",

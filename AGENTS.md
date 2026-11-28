@@ -96,7 +96,9 @@ Run every command from the repository root with `uv run`. Add `--json` when you 
    uv run neuralfuel release work/prep --out work/models --aircraft a320 --engine cfm56_5b --seeds 0,1,2 --json
    ```
 
-   A model from scratch has no base model, so `check-model` does not apply to it (its `base` check fails).
+   A model from scratch has no base model. `check-model` without `--base` runs the checks of a model of a new type on it (`uv run neuralfuel check-model work/run/model.pt --json`); the output lists the checks that need a base model as skipped.
+
+   **Path C, open-tier model without flight data.** This path is for a maintainer, not for a user with flight data. A grey box with a level fitted to sparse fuel totals from open data is distilled into the network with `uv run neuralfuel release-open SETTINGS.toml --out work/open --json`. The settings file is described in `docs/training.md`, section "Open-tier model from a grey box: release-open". Never write its output to `models/` unless the maintainer asks for it.
 
 8. Validate on the test split.
 

@@ -280,9 +280,12 @@ def export_onnx(model: FuelFlowNet, path, casadi=False, opset=17, n_check=1000, 
     ONNX input 'x' (n, 6) float32 in the order of FEATURES, ln theta included, for
     every temperature setting; output 'ln_fuel_flow' (n, 1), ln of fuel flow in kg/h.
     For 'fixed' and 'learn' the graph computes c ln theta inside (c is a constant of
-    the graph). The graph has no Squeeze node. The aircraft settings of the model are
-    stored as the metadata entry 'neuralfuel_aircraft' (JSON), the valid envelope
-    (neuralfuel.support) as 'neuralfuel_envelope' (JSON) if the model has one.
+    the graph). The graph has no Squeeze node. The metadata entries hold JSON: the
+    aircraft settings of the model in 'neuralfuel_aircraft', the valid envelope
+    (neuralfuel.support) in 'neuralfuel_envelope' if the model has one, the tier
+    (neuralfuel.model) in 'neuralfuel_tier', the accuracy statement in
+    'neuralfuel_accuracy' and the settings of the grey-box teacher
+    (neuralfuel.greybox) in 'neuralfuel_teacher' if the model has them.
     casadi=True also writes Softplus as Log(1 + Exp(x)), which the CasADi ONNX importer
     can read. This form is smooth for an optimizer, but exp overflows in float32 for a
     large pre-activation: casadi=True raises ValueError (before it writes a file) when
@@ -329,13 +332,16 @@ def export_onnx(model: FuelFlowNet, path, casadi=False, opset=17, n_check=1000, 
     m = onnx.load(str(path))
     if casadi:
         m = _softplus_to_log1pexp(m)
-    props = {}
+    props = {"neuralfuel_tier": dumps(model.tier, indent=None)}
     if model.aircraft is not None:
         props["neuralfuel_aircraft"] = dumps(model.aircraft.as_dict(), indent=None)
     if model.envelope is not None:
         props["neuralfuel_envelope"] = dumps(model.envelope, indent=None)
-    if props:
-        onnx.helper.set_model_props(m, props)
+    if model.accuracy is not None:
+        props["neuralfuel_accuracy"] = dumps(model.accuracy, indent=None)
+    if getattr(model, "teacher", None) is not None:
+        props["neuralfuel_teacher"] = dumps(model.teacher, indent=None)
+    onnx.helper.set_model_props(m, props)
     onnx.save(m, str(path))
     onnx.checker.check_model(m)
     sess = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
@@ -356,16 +362,19 @@ def export_onnx(model: FuelFlowNet, path, casadi=False, opset=17, n_check=1000, 
 
 
 def onnx_metadata(path) -> dict:
-    """The aircraft settings and the valid envelope stored in an exported ONNX file
-    (None for an entry that the file does not have)."""
+    """The aircraft settings, the valid envelope, the tier, the accuracy statement and
+    the teacher settings stored in an exported ONNX file (None for an entry that the
+    file does not have; the tier of a file without one is 'recorder')."""
     import onnx
 
     m = onnx.load(str(path), load_external_data=False)
     props = {p.key: p.value for p in m.metadata_props}
-    return {
+    out = {
         k: json.loads(props[f"neuralfuel_{k}"]) if f"neuralfuel_{k}" in props else None
-        for k in ("aircraft", "envelope")
+        for k in ("aircraft", "envelope", "tier", "accuracy", "teacher")
     }
+    out["tier"] = out["tier"] or "recorder"
+    return out
 
 
 def external_tensors(graph) -> list:

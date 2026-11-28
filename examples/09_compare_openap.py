@@ -23,7 +23,7 @@ from neuralfuel.inference import predict
 from neuralfuel.model import load
 from neuralfuel.reference import model_inputs, openap_reference
 
-MODEL = "models/a320/nf-a320-cfm56_5b.pt"
+MODEL = "a320"  # type designator: the model in models/a320/ (neuralfuel.model.load)
 DT_ISA = 10.0  # K
 
 

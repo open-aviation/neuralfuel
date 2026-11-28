@@ -15,7 +15,7 @@ from neuralfuel import atmos
 from neuralfuel.inference import fuel_flow, predict
 from neuralfuel.model import load
 
-model = load("models/a320/nf-a320-cfm56_5b.pt")
+model = load("a320")  # or the path "models/a320/nf-a320-cfm56_5b.pt"
 fuel_flow(model, mach=0.78, alt_ft=37000, mass_kg=62000, sat_k=225.0)  # kg/h, cruise
 fuel_flow(
     model, mach=0.70, alt_ft=25000, mass_kg=65000, sat_k=250.0, sin_gamma=0.05
@@ -30,6 +30,45 @@ ff, outside = predict(model, x, outside=True)  # kg/h, True outside the envelope
 ```
 
 `predict` also takes a DataFrame with the input columns. Example: [`examples/01_predict.py`](../examples/01_predict.py).
+
+## Load a model
+
+`neuralfuel.model.load(name, tier=None, engine=None, size=None, models=None, device="cpu")` takes the path of a model file or an ICAO type designator.
+
+- A path of an existing file loads that file. `tier`, `engine` and `size` are then checks: a given value that differs from the file raises `ValueError`.
+- Another name is a type designator, case-insensitive (`"a320"`, `"A320"`). `load` reads the metadata of the files `<models folder>/<type>/*.pt` and chooses one by it, not by the file name.
+
+The models folder is the argument `models`, else the environment variable `NEURALFUEL_MODELS`, else the folder `models` in the current working directory. The models are in the repository, not in the installed package: without the folder, `load` raises `FileNotFoundError` and says to clone the repository.
+
+The choice by type:
+
+| argument | `None` | a value |
+|---|---|---|
+| `tier` | the `recorder` model; if the type (with `engine` given: that engine family) has none, the `open` model with an `OpenTierWarning` | `"recorder"` or `"open"`, no warning |
+| `engine` | the only engine family of the chosen tier and size; `ValueError` if there are several | an engine family such as `"cfm56_5b"`, or `""` for the model of all engines of the type |
+| `size` | `"standard"` | `"standard"` or `"xs"` |
+
+`load` chooses in this order: the engine family (if given), the tier, the size, then the engine family among the models of that tier and size.
+
+A tier, engine family or size that the type does not have raises `ValueError` with the list of the available models. `load` does not fall back to another tier, engine family or size.
+
+`neuralfuel.OpenTierWarning` is a `UserWarning`. `load` gives it once per model file (if a warnings filter turns it into an error, each such `load` raises it), with the estimated cruise fuel error, the systematic uncertainty (the uncertainty of the fuel-flow level) and the valid phases from the file (see "Tiers" in [model.md](model.md)):
+
+```text
+only an open-tier model is available for TYPE ENGINE (FILE): estimated cruise fuel error X %, systematic uncertainty Y %, valid phases: climb, cruise; not valid: descent. Give tier='open' to load it without this warning.
+```
+
+`model.tier` and `model.accuracy` hold the tier and the accuracy statement of a loaded model. `neuralfuel.model.list_models(models=None, type_=None)` lists the type, engine family, tier, size, accuracy statement and path of every model in the folder; `uv run neuralfuel models` prints the same list.
+
+```python
+from neuralfuel.model import list_models
+
+xs = load("a320", engine="cfm56_5b", size="xs")  # the recorder model
+v2500 = load("a320", tier="open", engine="v2500")  # an open-tier model, no warning
+[(m["engine"], m["tier"], m["size"]) for m in list_models(type_="a320")]
+```
+
+The models folder of the repository has `recorder` models of the A320 with CFM56-5B engines and `open` models of 16 types: A319, A320 (CFM56-5B and V2500), A20N (LEAP-1A and PW1100G), A321, A21N, A332, A333, A359, B737, B738, B739, B744, B772, B77W, B789 and B78X. All have the sizes standard and xs. The A320 folder has both tiers, so `load("a320")` and `load("a320", engine="cfm56_5b")` take the recorder model; the CFM56-5B open-tier model needs `tier="open"`. The folder has no V2500 recorder model, so `load("a320", engine="v2500")` takes the V2500 open-tier model with the `OpenTierWarning`. The A20N has two engine families, so `load("a20n")` raises `ValueError`: give `engine="leap_1a"` or `engine="pw1100g"`. For the other types `load("<type>")` takes the open-tier model of the only engine family and gives the `OpenTierWarning`. The accuracy statement and the limits of each model are in [`models/README.md`](../models/README.md) and in the model card of its folder.
 
 ## Cruise performance
 
@@ -77,7 +116,7 @@ Do not train on surveillance-quality inputs. The surveillance-input test of the 
 
 ## ONNX
 
-The `.onnx` file takes the input `x`, float32 of shape (n, 6), in the order of the inputs, ln theta included, for every temperature rule. It returns `ln_fuel_flow`, shape (n, 1), ln of the fuel flow in kg/h. The graph applies the temperature rule inside and has no Squeeze node. The metadata entry `neuralfuel_aircraft` holds the aircraft settings (JSON), `neuralfuel_envelope` the valid envelope (JSON). At 37,000 ft pressure altitude the ISA pressure ratio delta is 0.2138 (`neuralfuel.atmos.isa_delta(37000)`).
+The `.onnx` file takes the input `x`, float32 of shape (n, 6), in the order of the inputs, ln theta included, for every temperature rule. It returns `ln_fuel_flow`, shape (n, 1), ln of the fuel flow in kg/h. The graph applies the temperature rule inside and has no Squeeze node. The metadata entries hold JSON: `neuralfuel_aircraft` the aircraft settings, `neuralfuel_envelope` the valid envelope, `neuralfuel_tier` the tier and `neuralfuel_accuracy` the accuracy statement (only for a model that has one). A file without `neuralfuel_tier` is a `recorder` model. At 37,000 ft pressure altitude the ISA pressure ratio delta is 0.2138 (`neuralfuel.atmos.isa_delta(37000)`).
 
 ```python
 import json
@@ -98,11 +137,11 @@ aircraft = json.loads(meta["neuralfuel_aircraft"])
 envelope = json.loads(meta["neuralfuel_envelope"])
 ```
 
-With neuralfuel installed, `neuralfuel.inference.onnx_metadata(path)` returns both entries. A script with only `onnxruntime` and `numpy`, without torch and neuralfuel, including the ISA pressure ratio and the envelope test: [`examples/04_onnx_without_torch.py`](../examples/04_onnx_without_torch.py).
+With neuralfuel installed, `neuralfuel.inference.onnx_metadata(path)` returns the four entries (`tier` is `recorder` for a file without it). A script with only `onnxruntime` and `numpy`, without torch and neuralfuel, including the ISA pressure ratio and the envelope test: [`examples/04_onnx_without_torch.py`](../examples/04_onnx_without_torch.py).
 
 ## CasADi
 
-`neuralfuel.inference.casadi_function(onnx_file)` imports the exported ONNX file into CasADi as a symbolic function of the six inputs (1, 6) to ln of fuel flow (1, 1). It reads the file without external data and raises ValueError for a graph with tensors in an external file, before CasADi reads the graph; the files of `export_onnx` are self-contained. The CasADi importer has no Softplus and no Squeeze operator: the export has no Squeeze node, and the function rewrites Softplus as log(1 + exp(x)) before the import. `export --casadi` writes this form into the file for other importers without Softplus; `casadi_function` does not need it. The form is smooth for an optimizer, but exp overflows in float32 above about 88.7: the export with `--casadi` is refused when the largest hidden pre-activation at states inside the envelope is above 80 (`MAX_PREACTIVATION`). The shared A320 models stay below 45. The batch dimension is 1; use `Function.map` for many states. `expand=True` converts the graph to scalar expressions (SX); for these dense layers the matrix graph (MX, the default) evaluated faster in the tests of the package.
+`neuralfuel.inference.casadi_function(onnx_file)` imports the exported ONNX file into CasADi as a symbolic function of the six inputs (1, 6) to ln of fuel flow (1, 1). It reads the file without external data and raises ValueError for a graph with tensors in an external file, before CasADi reads the graph; the files of `export_onnx` are self-contained. The CasADi importer has no Softplus and no Squeeze operator: the export has no Squeeze node, and the function rewrites Softplus as log(1 + exp(x)) before the import. `export --casadi` writes this form into the file for other importers without Softplus; `casadi_function` does not need it. The form is smooth for an optimizer, but exp overflows in float32 above about 88.7: the export with `--casadi` is refused when the largest hidden pre-activation at states inside the envelope is above 80 (`MAX_PREACTIVATION`). The shared A320 recorder models stay below 45. The batch dimension is 1; use `Function.map` for many states. `expand=True` converts the graph to scalar expressions (SX); for these dense layers the matrix graph (MX, the default) evaluated faster in the tests of the package.
 
 CasADi is not a dependency of the package; it is in the optional dependency group `casadi` (`uv sync --group casadi`).
 

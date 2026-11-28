@@ -31,7 +31,7 @@ from neuralfuel import atmos
 from neuralfuel.inference import predict
 from neuralfuel.model import load
 
-MODEL = "models/a320/nf-a320-cfm56_5b.pt"
+MODEL = "a320"  # type designator: the model in models/a320/ (neuralfuel.model.load)
 DT_ISA = 10.0  # K
 MACH = np.round(np.arange(0.60, 0.8201, 0.002), 3)  # up to the MMO of the A320
 ALTS = (31000.0, 35000.0, 37000.0)

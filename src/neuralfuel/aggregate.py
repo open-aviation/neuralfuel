@@ -117,7 +117,7 @@ def record_problems(model, rec, base=None, meta=None, need_base=True) -> dict:
                neuralfuel.model.read_meta) where it has one, differ from the model
       base     rec names no base model (only with need_base), or names another base
                than `base` (with base), or the meta entry names another base than rec
-      region   a continued model without the declared region (local_envelope); block
+      region   a run record without the declared region (local_envelope); block
                and window counts of rec that differ from the declared region; an
                envelope of the model that is not the union of the envelope of the base
                and the declared region (with base), or not the envelope of rec
@@ -148,11 +148,7 @@ def record_problems(model, rec, base=None, meta=None, need_base=True) -> dict:
         )
     local = rec.get("local_envelope")
     if local is None:
-        if init is not None:
-            out["region"].append(
-                "the run record of a continued model has no declared region "
-                "(local_envelope)"
-            )
+        out["region"].append("the run record has no declared region (local_envelope)")
         return out
     counts = (
         ("n_train_blocks", local.get("phases", {}).get("all", {}).get("blocks")),

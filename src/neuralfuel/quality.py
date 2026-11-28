@@ -16,7 +16,8 @@ detect a false statement of the data region. The maintainers review each pull re
 and compare the model with reference models (neuralfuel.reference).
 
 Checks (value, limits, pass / warn / fail):
-  finite             all parameters and outputs finite (yes or no)
+  finite             all parameters and outputs finite and the input scales (x_std)
+                     positive (yes or no)
   compatible         architecture, inputs, temperature rule, aircraft settings and
                      standardization constants equal to those of the base (yes or no)
   base               the run record names the base, and the meta entry of the model
@@ -66,6 +67,7 @@ Checks (value, limits, pass / warn / fail):
   best_mach          largest absolute change of the Mach of maximum specific air range
                      (search MMO - 0.22 to MMO, step 0.001) at the (altitude, mass)
                      points of the grid whose state at MMO - 0.06 is inside the base
+                     envelope; the row gives their number ('points')
   smoothness         ratio contribution / base of the mean Frobenius norm of the
                      Hessian of ln F (standardized state coordinates) on the
                      constraint grid states inside the envelope of the base
@@ -83,6 +85,11 @@ limits.
 
 `cache`: a dict that keeps the results of the base model between calls with the same
 base (for several contributions against one base).
+
+`check_new` checks a model of a new type, which has no base model (a model from
+scratch, or a model distilled from a grey box): the checks above that need no base,
+the violation rates of the constraints and, for a model with teacher settings, the
+deviation from the teacher. It names the checks that it skipped.
 """
 
 import copy
@@ -125,6 +132,13 @@ LIMITS = {
 # make the change_outside_* checks warn (about 1 % of the 98,304 test states)
 MIN_OUTSIDE_STATES = 1000
 LIMITS["outside_states"] = (MIN_OUTSIDE_STATES, None)
+# lower limits of best_mach of a model of a new type (points used: the optimum of
+# the teacher inside the envelope and not on a search bound): fewer than
+# MIN_BEST_MACH_SHARE of the points evaluated make a value below the warning limit
+# warn; fewer than MIN_BEST_MACH_POINTS (less than the 6 masses of one altitude of
+# the cruise grid) leave the check not measured (a warning)
+MIN_BEST_MACH_SHARE = 0.5
+MIN_BEST_MACH_POINTS = 5
 # cruise grid as fractions of the aircraft settings, at the ISA deviation in the
 # middle of the level-flight range of the base envelope (rounded to 1 K); for the
 # stored settings of the shared A320 models (MMO 0.82, 42.6 to 78 t, up to 39,800 ft)
@@ -214,9 +228,14 @@ def dlnf_dm(model64, x):
     return torch.autograd.grad(model64(q).sum(), q)[0][:, 0].numpy()
 
 
-def best_mach(model64, ac, alt, mass, dT, sg=0.0, acc=0.0):
+def search_mach(ac):
+    """The Mach numbers of the search of best_mach: MMO - best_mach_span to MMO."""
     g = CRUISE_GRID
-    mg = np.round(np.arange(ac.mmo - g["best_mach_span"], ac.mmo + 1e-9, 0.001), 6)
+    return np.round(np.arange(ac.mmo - g["best_mach_span"], ac.mmo + 1e-9, 0.001), 6)
+
+
+def best_mach(model64, ac, alt, mass, dT, sg=0.0, acc=0.0):
+    mg = search_mach(ac)
     x = level_inputs(
         np.tile(mg, len(alt)),
         np.repeat(alt, len(mg)),
@@ -227,7 +246,7 @@ def best_mach(model64, ac, alt, mass, dT, sg=0.0, acc=0.0):
     )
     f = _ln(model64, x).reshape(len(alt), len(mg))
     i = np.argmax(np.log(mg)[None, :] - f, axis=1)
-    return mg[i], i == len(mg) - 1
+    return mg[i], i == len(mg) - 1, i == 0
 
 
 def _grid():
@@ -284,6 +303,156 @@ def _flag(name, ok, note, value=None):
     }
 
 
+def _finite_row(model):
+    """Row 'finite' of the parameters and buffers: all finite, and input scales
+    (x_std) positive (a scale of 0 gives NaN outputs)."""
+    if not finite_state(model):
+        return _flag("finite", False, "parameters with NaN or infinite values")
+    if not bool((model.x_std > 0).all()):
+        return _flag("finite", False, "input scales (x_std) of 0 or less")
+    return _flag("finite", True, "")
+
+
+NAMES = {"model": "contribution", "ref": "base", "env": "the base envelope"}
+
+
+def _fuel_level(c64, s64, ac, env, declared, of_ref, names=NAMES):
+    """(row fuel_level, cruise grid, outputs finite) of the model c64 against the
+    reference s64 on the cruise grid inside env (and inside `declared` if given)."""
+    lv = env["phases"].get("level") or {}
+    dT = float(np.round(0.5 * sum(lv["dT_isa_k"]))) if lv.get("dT_isa_k") else 0.0
+    sg = float(np.clip(0.0, *lv["sin_gamma"])) if lv.get("sin_gamma") else 0.0
+    acc = float(np.clip(0.0, *lv["acc_in"])) if lv.get("acc_in") else 0.0
+    mach, alt, mass = cruise_grid(ac)
+    M, A, W = np.meshgrid(mach, alt, mass, indexing="ij")
+    xc = level_inputs(M, A, W, dT, sg, acc)
+    ins = in_envelope(env, xc)
+    sel = ins & in_envelope(declared, xc) if declared is not None else ins
+    ratio = np.exp(_ln(c64, xc) - of_ref("ln_cruise", lambda: _ln(s64, xc)))
+    where = names["env"] + (" and the declared region" if declared is not None else "")
+    if sel.any():
+        med = float(np.median(ratio[sel]))
+        note = (
+            f"median fuel flow {names['model']} / {names['ref']} {med:.4f} at "
+            f"{int(sel.sum())} cruise grid states inside {where}"
+        )
+        row = _row("fuel_level", 100 * abs(med - 1), note)
+    else:
+        row = _row(
+            "fuel_level", None, f"not measured: no cruise grid state inside {where}"
+        )
+    row["states"] = int(sel.sum())
+    cruise = {"x": xc, "inside": ins, "alt": alt, "mass": mass, "level": (dT, sg, acc)}
+    return row, cruise, bool(np.isfinite(ratio).all())
+
+
+def _mach_rows(c64, s64, ac, env, cruise, of_ref, names=NAMES, support=False):
+    """Rows mach_mean, mach_max and best_mach of the model c64 against the reference
+    s64 on the cruise grid `cruise` of _fuel_level. best_mach: with `support` (a
+    model of a new type against its teacher) at the points where the optimum of the
+    reference is supported (_best_mach_support), else at all points whose state at
+    MMO - best_mach_test is inside env."""
+    rows, xc, ins = [], cruise["x"], cruise["inside"]
+    dT, sg, acc = cruise["level"]
+    if ins.any():
+        # the same at any sg, acc
+        ds = dlnf_dm(c64, xc[ins]) - of_ref("s_cruise", lambda: dlnf_dm(s64, xc[ins]))
+        n = int(ins.sum())
+        j = int(np.argmax(np.abs(ds)))
+        rows.append(
+            _row(
+                "mach_mean", abs(ds.mean()), f"mean change {ds.mean():+.4f}, {n} states"
+            )
+        )
+        rows.append(
+            _row("mach_max", abs(ds[j]), f"largest change {ds[j]:+.4f}, {n} states")
+        )
+    else:
+        for k in ("mach_mean", "mach_max"):
+            rows.append(_row(k, None, f"no cruise grid state inside {names['env']}"))
+    A2, W2 = (
+        v.ravel() for v in np.meshgrid(cruise["alt"], cruise["mass"], indexing="ij")
+    )
+    if support:
+        rows.append(_best_mach_support(c64, s64, ac, env, A2, W2, cruise, names))
+        return rows
+    # against a base: the points whose state at MMO - best_mach_test is inside the
+    # envelope, all of them (the gate on which the limits were measured)
+    test = level_inputs(
+        np.full(len(A2), ac.mmo - CRUISE_GRID["best_mach_test"]), A2, W2, dT, sg, acc
+    )
+    ok = in_envelope(env, test)
+    if ok.any():
+        bc, lim, _ = best_mach(c64, ac, A2[ok], W2[ok], dT, sg, acc)
+        bs, _, _ = of_ref(
+            "best_mach", lambda: best_mach(s64, ac, A2[ok], W2[ok], dT, sg, acc)
+        )
+        row = _row(
+            "best_mach",
+            np.abs(bc - bs).max(),
+            f"{int(ok.sum())} points, {int(lim.sum())} of the {names['model']} at "
+            "the MMO",
+        )
+    else:
+        row = _row("best_mach", None, f"no cruise point inside {names['env']}")
+    row["points"] = int(ok.sum())
+    rows.append(row)
+    return rows
+
+
+def _best_mach_support(c64, s64, ac, env, A, W, cruise, names):
+    """Row best_mach of a model of a new type against its teacher. Evaluated: the
+    points (A, W) of the cruise grid with a state of level flight inside env at a
+    Mach of the search. Used: the evaluated points where the optimum of the teacher
+    is supported, inside env (level flight at that Mach) and not on a search
+    bound."""
+    dT, sg, acc = cruise["level"]
+    mg = search_mach(ac)
+    x = level_inputs(
+        np.tile(mg, len(A)), np.repeat(A, len(mg)), np.repeat(W, len(mg)), dT, sg, acc
+    )
+    ev = in_envelope(env, x).reshape(len(A), len(mg)).any(1)
+    n = int(ev.sum())
+    excluded = {
+        "no_state_inside_envelope": int((~ev).sum()),
+        "reference_outside_envelope": 0,
+        "reference_at_search_bound": 0,
+    }
+    k, value, note = 0, None, f"no cruise point inside {names['env']}"
+    if n:
+        A, W = A[ev], W[ev]
+        bc, lim, _ = best_mach(c64, ac, A, W, dT, sg, acc)
+        bs, up, lo = best_mach(s64, ac, A, W, dT, sg, acc)
+        out = ~in_envelope(env, level_inputs(bs, A, W, dT, sg, acc))
+        bound = (up | lo) & ~out
+        use = ~out & ~bound
+        k = int(use.sum())
+        excluded["reference_outside_envelope"] = int(out.sum())
+        excluded["reference_at_search_bound"] = int(bound.sum())
+        note = (
+            f"{k} of {n} points evaluated; left out: {int(out.sum())} with the "
+            f"optimum of the {names['ref']} outside {names['env']}, "
+            f"{int(bound.sum())} on a search bound; {int(lim[use].sum())} of the "
+            f"{names['model']} at the MMO"
+        )
+        if k >= MIN_BEST_MACH_POINTS:
+            value = np.abs(bc[use] - bs[use]).max()
+    if value is not None:
+        row = _row("best_mach", value, note)
+        if k < MIN_BEST_MACH_SHARE * n and row["status"] == "pass":
+            row["status"] = "warn"
+            row["note"] += (
+                f"; fewer than {MIN_BEST_MACH_SHARE:.0%} of the points: the value "
+                "says little"
+            )
+    else:
+        if n:
+            note += f"; fewer than {MIN_BEST_MACH_POINTS} points"
+        row = _row("best_mach", None, "not measured: " + note)
+    row["points"], row["evaluated"], row["excluded"] = k, n, excluded
+    return row
+
+
 def check_model(
     contrib: FuelFlowNet,
     base: FuelFlowNet,
@@ -312,12 +481,8 @@ def check_model(
         if problems["weights"]:
             raise ValueError("; ".join(problems["weights"]))
         declared = run_record.get("local_envelope")
-    finite = finite_state(contrib)
-    rows.append(
-        _flag(
-            "finite", finite, "" if finite else "parameters with NaN or infinite values"
-        )
-    )
+    rows.append(_finite_row(contrib))
+    finite = rows[-1]["value"]
     diff = differences(base, contrib)
     rows.append(_flag("compatible", not diff, "; ".join(diff)))
     if run_record is not None:
@@ -432,36 +597,13 @@ def check_model(
         rows.append(_row("smoothness", None, "no grid state inside the base envelope"))
 
     # fuel level in steady cruise inside the envelope of S (and the declared region)
-    g = CRUISE_GRID
-    lv = env_s["phases"].get("level") or {}
-    dT = float(np.round(0.5 * sum(lv["dT_isa_k"]))) if lv.get("dT_isa_k") else 0.0
-    sg = float(np.clip(0.0, *lv["sin_gamma"])) if lv.get("sin_gamma") else 0.0
-    acc = float(np.clip(0.0, *lv["acc_in"])) if lv.get("acc_in") else 0.0
-    mach, alt, mass = cruise_grid(ac)
-    M, A, W = np.meshgrid(mach, alt, mass, indexing="ij")
-    xc = level_inputs(M, A, W, dT, sg, acc)
-    ins = in_envelope(env_s, xc)
-    sel = ins & in_envelope(declared, xc) if declared is not None else ins
-    ratio = np.exp(_ln(c64, xc) - of_base("ln_cruise", lambda: _ln(s64, xc)))
-    out["finite_outputs"] = bool(np.isfinite(ratio).all())
-    if not out["finite_outputs"]:
+    row, cruise, finite_out = _fuel_level(c64, s64, ac, env_s, declared, of_base)
+    out["finite_outputs"] = finite_out
+    if not finite_out:
         rows[0].update(
             value=False, status="fail", note="outputs with NaN or infinite values"
         )
-    where = "the base envelope" + (
-        " and the declared region" if declared is not None else ""
-    )
-    if sel.any():
-        med = float(np.median(ratio[sel]))
-        note = (
-            f"median fuel flow contribution / base {med:.4f} at {int(sel.sum())} "
-            f"cruise grid states inside {where}"
-        )
-        rows.append(_row("fuel_level", 100 * abs(med - 1), note))
-    else:
-        note = f"not measured: no cruise grid state inside {where}"
-        rows.append(_row("fuel_level", None, note))
-    rows[-1]["states"] = int(sel.sum())
+    rows.append(row)
 
     # declared region
     region = declared if declared is not None else contrib.envelope
@@ -521,42 +663,185 @@ def check_model(
             rows.append(_row(k, None, "no run record: the declared region is unknown"))
 
     # Mach sensitivity and best-range Mach in cruise
-    if ins.any():
-        # the same at any sg, acc
-        ds = dlnf_dm(c64, xc[ins]) - of_base("s_cruise", lambda: dlnf_dm(s64, xc[ins]))
-        n = int(ins.sum())
-        j = int(np.argmax(np.abs(ds)))
+    rows += _mach_rows(c64, s64, ac, env_s, cruise, of_base)
+    out["ok"] = not any(r["status"] == "fail" for r in rows)
+    out["warnings"] = sum(r["status"] == "warn" for r in rows)
+    return out
+
+
+# ---------------------------------------------------------------- new type
+# checks of a model without a base model (check_new): the largest violation rate of
+# P1, P2, P3, P6 and P7 on the constraint grid (%; fail: 1.25 x the largest rate of
+# the shared A320 recorder models, P3 of the standard size, 12.68 %), and the
+# deviation from the grey-box teacher at powered states over the type envelope (%;
+# for the A320 the distillation gives a mean of 0.17 % (standard) to 0.39 % (xs))
+LIMITS["constraints"] = (1.0, 15.85)
+LIMITS["teacher_mean"] = (0.5, 1.0)
+LIMITS["teacher_p99"] = (2.0, 5.0)
+NEEDS_BASE = (
+    "compatible",
+    "base",
+    "protection",
+    "constraint_delta",
+    "change_outside_mean",
+    "change_outside_max",
+    "outside_states",
+    "smoothness",
+)
+NEEDS_TEACHER = (
+    "teacher_mean",
+    "teacher_p99",
+    "fuel_level",
+    "mach_mean",
+    "mach_max",
+    "best_mach",
+)
+CONSTRAINT_NAMES = {
+    "mach_convexity": "P1",
+    "mass_monotone": "P2",
+    "energy_monotone": "P3",
+    "range_boundary": "P6",
+    "drag_rise": "P7",
+}
+
+
+def check_new(model: FuelFlowNet, run_record=None, meta=None) -> dict:
+    """Checks of a model of a new type without a base model, for example a model
+    distilled from a grey box (neuralfuel.train.distil). Returns {'checks': [...],
+    'skipped': [...], 'ok': no check failed, ...}; 'skipped' names each check that
+    needs a base model or a teacher, with the reason.
+
+      declared_region  (with a run record) the run record belongs to the model and
+                       its declared region is the envelope of the model
+      finite           all parameters and outputs finite
+      envelope         the model has a complete valid envelope
+      region_type      share of the envelope with a mass or Mach outside the type
+      drag_table       (a model with P7 settings) the installed aerox rebuilds the
+                       stored drag-slope table of P7
+      constraints      largest violation rate of P1, P2, P3, P6 and P7 (the P7
+                       settings of the model) on the constraint grid (%)
+      teacher_mean, teacher_p99
+                       (a model with teacher settings) mean and 99 % quantile of the
+                       deviation from the teacher, rebuilt with the installed aerox
+                       (neuralfuel.greybox.teacher_deviation, %)
+      fuel_level, mach_mean, mach_max, best_mach
+                       (with teacher settings) as in check_model, with the teacher in
+                       place of the base and the envelope of the model; best_mach at
+                       the points of the grid where the optimum of the teacher is
+                       inside the envelope (level flight) and not on a search bound
+                       ('points' used of 'evaluated', 'excluded' by reason): below
+                       MIN_BEST_MACH_POINTS not measured (a warning), below
+                       MIN_BEST_MACH_SHARE of the points a passing value warns
+
+    'finite' also fails for input scales (x_std) of 0 or less and for NaN or infinite
+    outputs or derivatives on the constraint grid and the cruise grid.
+
+    ValueError for a run record of other weights, a run record or a meta entry
+    (`meta`) of a continued model (give the base model to check_model), a model
+    without aircraft settings, and P7 settings without table_sha256.
+    """
+    from .greybox import GreyBox, teacher_deviation
+    from .support import envelope_problems
+
+    rows, skipped = [], []
+    out = {"weights_sha256": state_hash(model), "checks": rows, "skipped": skipped}
+    if model.aircraft is None:
+        raise ValueError("the model has no aircraft settings")
+    if (meta or {}).get("init_weights_sha256") is not None:
+        raise ValueError(
+            "the model file names a base model (init_weights_sha256 in its meta "
+            "entry): check the model against its base model (--base)"
+        )
+    if run_record is not None:
+        if run_record.get("init_weights_sha256") is not None:
+            raise ValueError(
+                "the run record names a base model: check the model against its base "
+                "model (--base)"
+            )
+        problems = record_problems(model, run_record, None, meta, need_base=False)
+        if problems["weights"]:
+            raise ValueError("; ".join(problems["weights"]))
+        note = "; ".join(problems["base"] + problems["region"])
+        rows.append(_flag("declared_region", not note, note))
+    else:
+        skipped.append({"check": "declared_region", "reason": "needs the run record"})
+    rows.append(_finite_row(model))
+    finite = rows[-1]["value"]
+    env = model.envelope
+    env_problems = envelope_problems(env) if env is not None else ["no valid envelope"]
+    rows.append(_flag("envelope", not env_problems, "; ".join(env_problems)))
+    ac = model.aircraft
+    if not env_problems:
+        rows.append(_row("region_type", region_type_share(env, ac), "envelope"))
+    d = (model.constraints or {}).get("drag_rise")
+    if d:
+        same = stored_drag_table(d)[1]
         rows.append(
-            _row(
-                "mach_mean", abs(ds.mean()), f"mean change {ds.mean():+.4f}, {n} states"
+            _flag(
+                "drag_table",
+                same,
+                f"table of aerox {d.get('aerox_version')} "
+                + ("reproduced" if same else "not reproduced")
+                + f" with the installed aerox {dragmod.aerox_version()}",
             )
         )
-        rows.append(
-            _row("mach_max", abs(ds[j]), f"largest change {ds[j]:+.4f}, {n} states")
+    if not finite:
+        out["ok"], out["warnings"] = False, 0
+        return out
+    m64 = _m64(model)
+    lc = model_loss_config(model)
+    p, _ = constraint_grid(_grid(), ValidationConfig(), envelope(ac, lc))
+    f, g, h = hessian(m64, p)
+    v = _violations(m64, p, h, g, ac, lc, d)
+    # outputs and derivatives on the check grids (with a teacher also the cruise grid)
+    finite_out = all(np.isfinite(a).all() for a in (f, g, h))
+    rows.append(
+        _row(
+            "constraints",
+            max(v.values()),
+            ", ".join(f"{CONSTRAINT_NAMES[k]} {x:.2f}" for k, x in v.items())
+            + ("" if d else "; no P7 settings"),
         )
-    else:
-        for k in ("mach_mean", "mach_max"):
-            rows.append(_row(k, None, "no cruise grid state inside the base envelope"))
-    A2, W2 = (v.ravel() for v in np.meshgrid(alt, mass, indexing="ij"))
-    test = level_inputs(
-        np.full(len(A2), ac.mmo - g["best_mach_test"]), A2, W2, dT, sg, acc
     )
-    ok = in_envelope(env_s, test)
-    if ok.any():
-        bc, lim = best_mach(c64, ac, A2[ok], W2[ok], dT, sg, acc)
-        bs, _ = of_base(
-            "best_mach", lambda: best_mach(s64, ac, A2[ok], W2[ok], dT, sg, acc)
+    if model.teacher is not None and not env_problems:
+        t = GreyBox(model.teacher, ac)
+        dev = teacher_deviation(model, t, ac, lc)
+        note = (
+            f"{dev['states']} powered states over the type envelope; teacher of aerox "
+            f"{model.teacher['aerox_version']} rebuilt with the installed aerox "
+            f"{dragmod.aerox_version()}"
         )
-        rows.append(
-            _row(
-                "best_mach",
-                np.abs(bc - bs).max(),
-                f"{int(ok.sum())} points, {int(lim.sum())} of the contribution at "
-                "the MMO",
-            )
+        rows.append(_row("teacher_mean", dev["mean_pct"], note))
+        rows.append(_row("teacher_p99", dev["p99_pct"], note))
+        names = {"model": "model", "ref": "teacher", "env": "the envelope of the model"}
+        t64 = _m64(t)
+
+        def of_ref(_, fn):
+            return fn()
+
+        row, cruise, fin = _fuel_level(m64, t64, ac, env, None, of_ref, names)
+        finite_out = (
+            finite_out and fin and bool(np.isfinite(dlnf_dm(m64, cruise["x"])).all())
         )
+        rows.append(row)
+        rows += _mach_rows(m64, t64, ac, env, cruise, of_ref, names, support=True)
     else:
-        rows.append(_row("best_mach", None, "no cruise point inside the base envelope"))
+        why = (
+            "needs the teacher settings in the model file"
+            if model.teacher is None
+            else "needs a valid envelope"
+        )
+        skipped += [{"check": k, "reason": why} for k in NEEDS_TEACHER]
+    skipped += [{"check": k, "reason": "needs a base model"} for k in NEEDS_BASE]
+    out["finite_outputs"] = finite_out
+    if not finite_out:
+        frow = next(r for r in rows if r["check"] == "finite")
+        frow.update(
+            value=False,
+            status="fail",
+            note="outputs or derivatives with NaN or infinite values on the check "
+            "grids",
+        )
     out["ok"] = not any(r["status"] == "fail" for r in rows)
     out["warnings"] = sum(r["status"] == "warn" for r in rows)
     return out

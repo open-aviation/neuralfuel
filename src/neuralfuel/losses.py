@@ -239,8 +239,10 @@ def sample_collocation(
     )
 
 
-def shape_penalties(model, p, cfg: LossConfig):
-    """P1 to P3 at the states p; only the terms with weight > 0."""
+def shape_penalties(model, p, cfg: LossConfig, margin_mass=0.0, margin_energy=0.0):
+    """P1 to P3 at the states p; only the terms with weight > 0. A margin (training
+    only, neuralfuel.train.distil) moves the limit of P2 to f_ln m >= margin_mass and
+    of P3 to f_eps >= margin_energy."""
     active = [k for k in SHAPE_TERMS if getattr(cfg, k) > 0]
     p = p.detach().requires_grad_(True)
     f = model.ln_ff_state(p)
@@ -252,16 +254,20 @@ def shape_penalties(model, p, cfg: LossConfig):
         v = F.relu(-(fmm + g[:, 0] ** 2) * cfg.scale_mach**2)[powered]
         out["mach_convexity"] = (v**2).mean() if v.numel() else g.sum() * 0
     if "mass_monotone" in active:
-        v = F.relu(-g[:, 2])[powered]
+        v = F.relu(margin_mass - g[:, 2])[powered]
         out["mass_monotone"] = (v**2).mean() if v.numel() else g.sum() * 0
     if "energy_monotone" in active:
-        out["energy_monotone"] = (F.relu(-g[:, 3] * cfg.scale_eps) ** 2).mean()
+        v = F.relu((margin_energy - g[:, 3]) * cfg.scale_eps)
+        out["energy_monotone"] = (v**2).mean()
     return out
 
 
-def range_boundary_penalty(model, n, gen, device, cfg: LossConfig, ac: Aircraft):
-    """P6: hinge on M f_M >= p6_min at M = MMO, eps = 0, random altitude in the P6
-    band and random mass and ISA deviation in the envelope."""
+def range_boundary_penalty(
+    model, n, gen, device, cfg: LossConfig, ac: Aircraft, margin=0.0
+):
+    """P6: hinge on M f_M >= p6_min + margin at M = MMO, eps = 0, random altitude in
+    the P6 band and random mass and ISA deviation in the envelope (margin: training
+    only)."""
     env = envelope(ac, cfg)
     lo, hi = p6_band(ac, cfg)
     u = torch.rand(n, 3, generator=gen, device=device)
@@ -276,7 +282,7 @@ def range_boundary_penalty(model, n, gen, device, cfg: LossConfig, ac: Aircraft)
         isa_temperature_t(alt) + dt,
     ).requires_grad_(True)
     g = torch.autograd.grad(model.ln_ff_state(p).sum(), p, create_graph=True)[0]
-    return (F.relu(cfg.p6_min - ac.mmo * g[:, 0]) ** 2).mean()
+    return (F.relu(cfg.p6_min + margin - ac.mmo * g[:, 0]) ** 2).mean()
 
 
 def drag_rise_setup(ac: Aircraft, cfg: LossConfig, envelope_=None, stored=None):
@@ -348,14 +354,15 @@ def drag_rise_states(n, gen, device, ac: Aircraft, cfg: LossConfig, cl_max):
     )
 
 
-def drag_rise_penalty(model, p, table, settings, wing_area_m2):
-    """P7 at the states p: mean of max(0, g - f_M)^2, g from the table."""
+def drag_rise_penalty(model, p, table, settings, wing_area_m2, margin=0.0):
+    """P7 at the states p: mean of max(0, g + margin - f_M)^2, g from the table
+    (margin: training only)."""
     p = p.detach().requires_grad_(True)
     fm = torch.autograd.grad(model.ln_ff_state(p).sum(), p, create_graph=True)[0][:, 0]
     with torch.no_grad():
         cl = drag.level_cl(p[:, 0], p[:, 1], p[:, 2], wing_area_m2)
         g = drag.lookup(table, settings["table"], p[:, 0], cl, p[:, 1])
-    return (F.relu(g - fm) ** 2).mean()
+    return (F.relu(g + margin - fm) ** 2).mean()
 
 
 def still_air_inputs(p):

@@ -15,16 +15,16 @@ resolution-markers = [
 
 [[package]]
 name = "aerox"
-version = "0.5"
+version = "0.7.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
     { name = "pyyaml" },
     { name = "scipy" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b5/b4/6ac98fc16f8f854b5cc5a79f47ea39465c028cdec4dda1447ddc21ac311c/aerox-0.5.tar.gz", hash = "sha256:ad513ca0bbdcde02677e476a4d0c6382e5cc74bd310a2ec4da42ec1d25d001cc", size = 2001054, upload-time = "2026-11-25T08:17:30.79Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/63/ff/0f4586010e7716ad024d5518f09f059c3e60d7c5b62e2b217ee5077a7cdd/aerox-0.7.1.tar.gz", hash = "sha256:94fc2ebc93fb7abfe16be44b8d4a4841e51dcf37d7307fc53f47cf7d36df7745", size = 2057710, upload-time = "2026-11-28T15:26:01.873Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/01/43/3c5545bf2040d163b50cca96a9100cda5b1abed48b8e7d1f7facd58398eb/aerox-0.5-py3-none-any.whl", hash = "sha256:c185643f76cea14e49a244b8f00b09d87c57f39d15f1c62642655ad882c1e13d", size = 1677563, upload-time = "2026-11-25T08:17:29.258Z" },
+    { url = "https://files.pythonhosted.org/packages/c8/9b/f9ea31c7e16a78b52b9cc412bf17e385fc6ef10a9792e0af1219af7268c4/aerox-0.7.1-py3-none-any.whl", hash = "sha256:6870de3f85018c485d1cdc12f05144c839c61872865d44005a8cf2ddd92cd958", size = 1745357, upload-time = "2026-11-28T15:26:00.061Z" },
 ]
 
 [[package]]
@@ -714,7 +714,7 @@ reference = [
 
 [package.metadata]
 requires-dist = [
-    { name = "aerox", specifier = ">=0.5" },
+    { name = "aerox", specifier = ">=0.7.1" },
     { name = "numpy", specifier = ">=2.5.5" },
     { name = "onnx", specifier = ">=1.23.2" },
     { name = "onnxruntime", specifier = ">=1.32.0" },

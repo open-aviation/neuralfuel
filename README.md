@@ -8,10 +8,6 @@ The models calculate the total fuel flow from Mach number, pressure altitude, ma
 
 ![The six inputs, the network, the fixed temperature rule and the physical constraints of the model](docs/img/model.png)
 
-A user can continue the training of a public shared model on local data and share only the model weights, the run record and an aggregate validation report; the raw data stays with the user. neuralfuel combines the contributions of users into the next shared model without revealing any flight data. The workflow and the quality check of a contribution are described in [docs/federated.md](docs/federated.md).
-
-![One federated round: users train on private data and share only the model weights, the run record and the validation report](docs/img/federated_round.png)
-
 ## Install
 
 ```sh
@@ -91,6 +87,10 @@ The model is smooth and obeys the physical constraints, so it can also give perf
 ![Specific air range of the shared A320 model against Mach](docs/img/sar_mach.png)
 
 ## Contributing to the federated model training
+
+A user can continue the training of a public shared model on local data and share only the model weights, the run record and an aggregate validation report; the raw data stays with the user. neuralfuel combines the contributions of users into the next shared model without revealing any flight data. The workflow and the quality check of a contribution are described in [docs/federated.md](docs/federated.md).
+
+![One federated round: users train on private data and share only the model weights, the run record and the validation report](docs/img/federated_round.png)
 
 To contribute a model trained on your own data, see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 

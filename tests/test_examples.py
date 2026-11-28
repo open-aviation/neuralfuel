@@ -36,7 +36,7 @@ def run(args, **kw):
 
 
 def test_examples_exist():
-    assert len(EXAMPLES) == 9
+    assert len(EXAMPLES) == 10
     assert set(SETTINGS) <= {p.stem for p in EXAMPLES}
 
 
@@ -59,6 +59,27 @@ def test_cruise_example_plots(tmp_path):
         "sar_mach.png",
         "best_altitude.png",
     }
+
+
+def test_open_tier_example_plots(tmp_path):
+    if importlib.util.find_spec("matplotlib") is None:
+        pytest.skip("matplotlib is not installed")
+    r = run(
+        ["-W", "error::UserWarning", "examples/10_open_tier.py", "--plot"]
+        + ["--out-dir", str(tmp_path)]
+    )
+    assert r.returncode == 0, r.stderr[-2000:]
+    assert "OpenTierWarning" not in r.stderr
+    assert {p.name for p in tmp_path.glob("*.png")} == {"open_tier.png"}
+
+
+@pytest.mark.parametrize("name", ["model", "federated_round"])
+def test_diagram_scripts(tmp_path, name):
+    if importlib.util.find_spec("matplotlib") is None:
+        pytest.skip("matplotlib is not installed")
+    r = run([f"docs/figures/{name}.py", "--out-dir", str(tmp_path)])
+    assert r.returncode == 0, r.stderr[-2000:]
+    assert {p.name for p in tmp_path.glob("*.png")} == {f"{name}.png"}
 
 
 def test_onnx_example_without_torch():

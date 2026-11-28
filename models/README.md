@@ -50,7 +50,7 @@ Some parts of these numbers are assumptions, not measurements:
 
 - The base values of the cruise fuel error (2.5 % and 3.0 %) come from a test on A320 recorder data that was reduced to reports like those in the messages. The rule assumes that these values also apply to the other types.
 - The term for the fleet fallback value of the mass, the term for an unknown engine and the added points of the cruise rule are assumed values.
-- The only test against recorder data is the A320 with CFM56-5B engines. There, the level of the open-tier model agrees with the recorder model within 0.3 %.
+- The only test against recorder data is the A320 with CFM56-5B engines. There, the fuel flow of the open-tier model is 0.3 % lower than that of the recorder model on average over the cruise states inside both valid envelopes, and from 1.9 % lower to 0.4 % higher state by state.
 
 The evidence of a level is of two kinds:
 

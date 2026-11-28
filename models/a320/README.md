@@ -329,6 +329,7 @@ Cruise maxima: W/delta 353.6 t, lift coefficient 0.699.
 #### Limits
 
 - This folder also holds the recorder model of the A320 with CFM56-5B engines. At the cruise states of the comparison, the fuel flow of the open-tier model is 0.997 times that of the recorder model (with the level from flights with known mass it would be 1.003). This is the only open-tier model with a comparison against flight-recorder data.
+- State by state, at 44 cruise states inside both valid envelopes (level flight, ISA +6 K), the fuel flow of the open-tier model differs from that of the recorder model by -0.3 % on average and from +0.4 % to -1.9 %. The open-tier model is lower at the lower altitudes: the mean difference over the masses is -1.2 % at 33,500 ft, -0.4 % at 35,000 ft and +0.3 % at 37,500 ft. All states are inside the systematic uncertainty of ±2.9 % ([`examples/10_open_tier.py`](../../examples/10_open_tier.py)).
 - Not valid in descent. The grey box has the ICAO idle fuel flow as its floor, which is too low in flight.
 - The shape of the fuel flow (the change with Mach, altitude, mass and energy rate) comes from the grey box: the aerox drag model and one engine law. No flight-recorder data was used. The fuel totals fix only the level.
 - Clean configuration only. The models are not valid outside the stored envelope. Check states with `predict(model, x, outside=True)` or `neuralfuel.support.in_envelope`.

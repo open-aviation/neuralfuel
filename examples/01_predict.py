@@ -1,5 +1,5 @@
 # Run: uv run examples/01_predict.py
-"""Fuel flow of the shared A320 model at single flight states.
+"""Fuel flow of the A320 recorder model at single flight states.
 
 Shows how to build the six model inputs from altitude, Mach, mass and temperature,
 how climb and descent enter through sin_gamma and acc_in, and what the library

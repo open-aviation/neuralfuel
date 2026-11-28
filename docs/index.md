@@ -29,7 +29,7 @@ The training is federated. A user continues the training of a public shared mode
 A user of a shared model:
 
 1. [quickstart.md](quickstart.md), section "Install".
-2. [use.md](use.md) and the examples 1 to 5 and 9 in [`examples/`](../examples/README.md).
+2. [use.md](use.md) and the examples 1 to 5, 9 and 10 in [`examples/`](../examples/README.md).
 3. [model.md](model.md) for the inputs and the limits, the table of the models [`models/README.md`](../models/README.md) and the model card of the type, for example [`models/a320/README.md`](../models/a320/README.md).
 
 A user who trains and contributes:

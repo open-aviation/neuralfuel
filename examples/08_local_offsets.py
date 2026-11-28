@@ -1,14 +1,14 @@
 # Run: uv run examples/08_local_offsets.py
 """Private local offsets: a per-aircraft, per-phase correction of a model.
 
-The script applies the shared A320 model to synthetic data of two aircraft, A and B.
+The script applies the A320 recorder model to synthetic data of two aircraft, A and B.
 Aircraft B burns 3 % more fuel than A (the synthetic fuel flow of B is multiplied by
 1.03 in this script). The script fits three offsets in ln fuel flow per aircraft
 (climb, level, descent) on the training split, applies them in a prediction and
 shows the bias on the test split before and after.
 
 The synthetic data is not real flight data, and its physics differs from the A320,
-so the bias of the shared model here says nothing about real aircraft. The offsets
+so the bias of the recorder model here says nothing about real aircraft. The offsets
 are private: they go to their own file and never into a model, a run record, a
 contribution or a validation report.
 

@@ -70,11 +70,13 @@ v2500 = load("a320", tier="open", engine="v2500")  # an open-tier model, no warn
 
 The models folder of the repository has `recorder` models of the A320 with CFM56-5B engines and `open` models of 16 types: A319, A320 (CFM56-5B and V2500), A20N (LEAP-1A and PW1100G), A321, A21N, A332, A333, A359, B737, B738, B739, B744, B772, B77W, B789 and B78X. All have the sizes standard and xs. The A320 folder has both tiers, so `load("a320")` and `load("a320", engine="cfm56_5b")` take the recorder model; the CFM56-5B open-tier model needs `tier="open"`. The folder has no V2500 recorder model, so `load("a320", engine="v2500")` takes the V2500 open-tier model with the `OpenTierWarning`. The A20N has two engine families, so `load("a20n")` raises `ValueError`: give `engine="leap_1a"` or `engine="pw1100g"`. For the other types `load("<type>")` takes the open-tier model of the only engine family and gives the `OpenTierWarning`. The accuracy statement and the limits of each model are in [`models/README.md`](../models/README.md) and in the model card of its folder.
 
+[`examples/10_open_tier.py`](../examples/10_open_tier.py) loads four open-tier models with `tier="open"` and prints their cruise fuel flow, their Mach range inside the valid envelope and their accuracy statement. Then it compares the A320 CFM56-5B open-tier model with the A320 CFM56-5B recorder model at the cruise states inside both valid envelopes (figure `docs/img/open_tier.png`).
+
 ## Cruise performance
 
-Specific air range (SAR) is true airspeed / fuel flow. [`examples/02_cruise_performance.py`](../examples/02_cruise_performance.py) computes it against Mach for the shared A320 model at three masses and three altitudes, and the altitude of the largest SAR against mass. It uses level flight at ISA +10 K; with the fixed temperature rule, SAR at a fixed Mach does not depend on the temperature.
+Specific air range (SAR) is true airspeed / fuel flow. [`examples/02_cruise_performance.py`](../examples/02_cruise_performance.py) computes it against Mach for the A320 recorder model at three masses and three altitudes, and the altitude of the largest SAR against mass. It uses level flight at ISA +10 K; with the fixed temperature rule, SAR at a fixed Mach does not depend on the temperature.
 
-![Specific air range against Mach of the shared A320 model at 31,000, 35,000 and 37,000 ft for 56, 62 and 68 t](img/sar_mach.png)
+![Specific air range against Mach of the A320 recorder model at 31,000, 35,000 and 37,000 ft for 56, 62 and 68 t, with the largest specific air range of each curve marked and the parts outside the valid envelope dotted](img/sar_mach.png)
 
 Solid lines are inside the valid envelope, dotted lines outside. At 37,000 ft and 68 t no state is inside: W/delta is 318.0 t, above the 99 % quantile of the level-flight blocks (317.4 t).
 
@@ -208,4 +210,4 @@ Example with two aircraft: [`examples/08_local_offsets.py`](../examples/08_local
 
 ## Comparison with OpenAP
 
-[`examples/09_compare_openap.py`](../examples/09_compare_openap.py) compares the shared A320 model with the OpenAP fuel model on a small grid (dependency group `reference`). The full comparison is `neuralfuel compare` (see [federated.md](federated.md) and [cli.md](cli.md)).
+[`examples/09_compare_openap.py`](../examples/09_compare_openap.py) compares the A320 recorder model with the OpenAP fuel model on a small grid (dependency group `reference`). The full comparison is `neuralfuel compare` (see [federated.md](federated.md) and [cli.md](cli.md)).

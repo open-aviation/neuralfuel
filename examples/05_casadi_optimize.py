@@ -1,5 +1,5 @@
 # Run: uv run --group casadi examples/05_casadi_optimize.py
-r"""Import the shared A320 model into CasADi and solve a small optimization.
+r"""Import the A320 recorder model into CasADi and solve a small optimization.
 
 The ONNX model becomes a symbolic CasADi function (neuralfuel.inference.
 casadi_function). The script finds the Mach and the pressure altitude of maximum

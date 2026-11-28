@@ -1,6 +1,6 @@
 # Run: uv run examples/02_cruise_performance.py
 # Figures: uv run --group examples examples/02_cruise_performance.py --plot
-"""Specific air range of the shared A320 model in steady cruise.
+"""Specific air range of the A320 recorder model in steady cruise.
 
 Specific air range (SAR) is the distance flown through the air per fuel mass:
 true airspeed / fuel flow, here in NM per 1000 kg. The script computes SAR against
@@ -8,7 +8,7 @@ Mach at several masses and altitudes, the Mach of maximum SAR (best-range Mach),
 the altitude of maximum SAR against mass. Only states inside the valid envelope of
 the model count for the best altitude.
 
-With the fixed temperature rule of the shared model, fuel flow and true airspeed
+With the fixed temperature rule of the recorder model, fuel flow and true airspeed
 both scale with the square root of theta at a fixed Mach, so SAR and the best-range
 Mach do not depend on the temperature. The script uses ISA +10 K, inside the
 temperature range of the envelope.
@@ -167,7 +167,7 @@ def plot(curves, rows, envelope, out_dir):
         axes[-1].legend(loc="lower right", handlelength=1.5)
         titles(
             axes[0],
-            "Specific air range of the shared A320 model against Mach",
+            "Specific air range of the A320 recorder model against Mach",
             f"Level flight, ISA {DT_ISA:+.0f} K. Solid: inside the valid envelope; "
             "dotted: outside; circle: largest SAR on the curve.",
             above=18,
@@ -187,14 +187,14 @@ def plot(curves, rows, envelope, out_dir):
             color=COLORS[1],
             lw=1.5,
             ls=(0, (4, 3)),
-            label=f"W/delta = {lv['wd_t'][1]:.1f} t (envelope limit)",
+            label=f"Envelope limit, W/\u03b4 = {lv['wd_t'][1]:.0f} t",
         )
         ax.axhline(
             lv["alt_ft"][1],
             color=COLORS[2],
             lw=1.5,
             ls=(0, (1, 2)),
-            label=f"{lv['alt_ft'][1]:,.0f} ft (envelope limit)",
+            label=f"Envelope limit, {lv['alt_ft'][1]:,.0f} ft",
         )
         ax.plot(
             [r[0] / 1000 for r in ok],
@@ -204,16 +204,18 @@ def plot(curves, rows, envelope, out_dir):
             ms=6,
             mec=SURFACE,
             mew=1.5,
-            label="Inside the valid envelope",
+            label="Best altitude",
         )
         ax.set_xlabel("Mass (1000 kg)")
         ax.set_ylabel("Pressure altitude (ft)")
-        ax.legend(loc="lower left")
+        h, labels = ax.get_legend_handles_labels()
+        ax.legend(h[::-1], labels[::-1], loc="lower left")
         ax.set_ylim(top=lv["alt_ft"][1] + 400)
         titles(
             ax,
             "Altitude of the largest SAR against mass",
-            "Over Mach and altitude, inside the valid envelope",
+            "A320 recorder model, over Mach and altitude in 500 ft steps, inside the "
+            "valid envelope",
         )
         p2 = out_dir / "best_altitude.png"
         fig.savefig(p2, **save)

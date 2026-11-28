@@ -53,7 +53,7 @@ Without an adapter setting, the commands use `canonical`: a parquet or CSV file 
 
 The two included examples use absolute imports, so a copy of `src/neuralfuel/adapters/example_a320.py` or `src/neuralfuel/adapters/synthetic.py` in `local/` works unchanged:
 
-- `example_a320`: a processed 1 Hz table of the A320 dataset (raw TAT = 4 x degC with an invalid floor of -127, a flap code for the clean configuration). Its flap code reads 0 in CONF 1 and it has no speed-brake or gear flags, so its `clean` flag includes approach segments in CONF 1 and speed-brake use. The shared A320 models were not trained with this adapter: their adapter decoded the CONF 1 bit and the speed-brake and gear flags from the raw recorder parameters (see the model card `models/a320/README.md`, section "Training data").
+- `example_a320`: a processed 1 Hz table of the A320 dataset (raw TAT = 4 x degC with an invalid floor of -127, a flap code for the clean configuration). Its flap code reads 0 in CONF 1 and it has no speed-brake or gear flags, so its `clean` flag includes approach segments in CONF 1 and speed-brake use. The A320 recorder models were not trained with this adapter: their adapter decoded the CONF 1 bit and the speed-brake and gear flags from the raw recorder parameters (see the model card `models/a320/README.md`, section "Training data").
 - `synthetic`: the raw format of the synthetic dataset (metres, m/s, tonnes, kg/s, degC).
 
 ### A private adapter

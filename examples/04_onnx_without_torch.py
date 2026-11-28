@@ -1,5 +1,5 @@
 # Run: uv run examples/04_onnx_without_torch.py
-"""Use the shared A320 model with onnxruntime and numpy only.
+"""Use the A320 recorder model with onnxruntime and numpy only.
 
 This script imports neither torch nor neuralfuel. It shows what a tool in another
 environment needs: the ISA pressure ratio, the order of the six inputs, the output

@@ -1,5 +1,5 @@
 # Run: uv run --group reference examples/09_compare_openap.py
-"""Compare the shared A320 model with the OpenAP fuel model on a small grid.
+"""Compare the A320 recorder model with the OpenAP fuel model on a small grid.
 
 neuralfuel.reference.openap_reference gives the OpenAP fuel flow of the A320 at the
 same pressure, static temperature, Mach and flight-path angle as the model state.

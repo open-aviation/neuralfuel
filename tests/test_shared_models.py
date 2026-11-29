@@ -13,11 +13,14 @@ import pytest
 import torch
 
 from neuralfuel.aggregate import average, merge_record_path, save_merged
+from neuralfuel.greybox import DEVIATION_SEED
 from neuralfuel.inference import export_onnx, onnx_metadata
 from neuralfuel.losses import model_loss_config
 from neuralfuel.model import load, state_hash
 from neuralfuel.privacy import find_identifiers
+from neuralfuel.quality import INFO_STATES
 from neuralfuel.support import (
+    _in_data_coverage,
     coverage_problems,
     model_region,
     random_inputs,
@@ -100,6 +103,28 @@ def test_shared_model_coverage(path):
         for v in lv[k]:
             assert abs(v / step - round(v / step)) < 1e-6, (k, v)
     assert rec["distil_operation"]["phases"]["climb"]["blocks"] > 0
+
+
+CHECKS = sorted(
+    p.with_suffix("").with_suffix(".pt")
+    for p in MODELS[0].parents[1].glob("*/*.check.json")
+)
+
+
+@pytest.mark.parametrize("path", CHECKS, ids=lambda p: p.stem)
+def test_shared_check_record_states(path):
+    """The stored check record of a model of a new type belongs to the model, and the
+    number of states of its report-only rows over the data coverage is that of the
+    current rule of the code 'data' (neuralfuel.support.coverage_of)."""
+    model = load(path)
+    chk = json.loads(path.with_suffix(".check.json").read_text())
+    assert chk["weights_sha256"] == state_hash(model)
+    cov = model.coverage
+    x = random_inputs(cov["data"], INFO_STATES, DEVIATION_SEED, "all", cov["model"])
+    n = int(_in_data_coverage(cov, x).sum())
+    rows = {r["check"]: r for r in chk["checks"]}
+    for k in ("teacher_mean_data", "teacher_p99_data"):
+        assert rows[k]["note"] == f"{n} states inside the data coverage", k
 
 
 def test_merged_release_layout(tmp_path):

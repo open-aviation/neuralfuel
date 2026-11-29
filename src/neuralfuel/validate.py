@@ -47,7 +47,6 @@ from .privacy import (
 from .support import (
     CODES,
     COVERAGE,
-    _in_data,
     coverage_of,
     data_coverage,
     make_coverage,
@@ -829,10 +828,8 @@ def coverage_section(model, te, tr, tr_windows, ac, lc, prep_config=None):
         )
         src = COVERAGE_SOURCES[1]
     x = te[FEATURES]
-    inside = (
-        _in_data(cov["data"], x) if cov["data"] is not None else np.zeros(len(te), bool)
-    )
     codes = coverage_of(cov, x)
+    inside = codes == "data"
     out = {"source": src, "evaluated_outside_pct": {}, "evaluated_pct": {}}
     for p in ("all", "climb", "level", "descent"):
         sel = np.ones(len(te), bool) if p == "all" else (te.phase == p).to_numpy()

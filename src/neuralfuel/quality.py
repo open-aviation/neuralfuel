@@ -111,6 +111,7 @@ from .losses import envelope, model_loss_config, sample_collocation, still_air_i
 from .model import FuelFlowNet, state_hash
 from .support import (
     _in_data,
+    _in_data_coverage,
     _in_model,
     coverage_problems,
     model_region,
@@ -336,6 +337,12 @@ NAMES = {"model": "contribution", "ref": "base", "env": "the base data coverage"
 def _box_test(box):
     """The test 'inside' (model inputs -> bool) of a data coverage or box."""
     return lambda x: _in_data(box, x)
+
+
+def _coverage_test(cov):
+    """The test 'inside' of the data coverage of a coverage (the code 'data' of
+    neuralfuel.support.coverage_of)."""
+    return lambda x: _in_data_coverage(cov, x)
 
 
 def _region_test(region):
@@ -632,7 +639,8 @@ def check_model(
         )
     )
     x_grid = still_air_inputs(p.numpy())
-    ins_grid = _in_data(env_s, x_grid)
+    inside = _coverage_test(base.coverage)  # the data coverage of the base
+    ins_grid = inside(x_grid)
     sd = np.ones(5)
     sd[:4] = base.x_std.detach().cpu().numpy().astype(float)[:4]
     fro_c = np.sqrt(((hc * sd[None, :, None] * sd[None, None, :]) ** 2).sum((1, 2)))
@@ -658,7 +666,6 @@ def check_model(
 
     # fuel level in steady cruise inside the data coverage of the base (and the
     # declared region)
-    inside = _box_test(env_s)
     level = _box_level(env_s)
     row, cruise, finite_out = _fuel_level(
         c64, s64, ac, inside, level, declared, of_base
@@ -697,7 +704,7 @@ def check_model(
                 random_inputs(env_s, N_SHARED, seed=SEED, phase="all", fill=fill),
             ]
         )
-        return x, _in_data(env_s, x), _ln(s64, x)
+        return x, inside(x), _ln(s64, x)
 
     if declared is not None:
         xp, in_base, ln_s = of_base("pool", pool)
@@ -1006,15 +1013,10 @@ def check_new(model: FuelFlowNet, run_record=None, meta=None) -> dict:
         # report-only rows: over the data coverage and over the model coverage
         regions = []
         if cov["data"] is not None:
-            data = cov["data"]
+            data, in_data = cov["data"], _coverage_test(cov)
+            x = random_inputs(data, INFO_STATES, DEVIATION_SEED, "all", fill)
             regions.append(
-                (
-                    "data",
-                    _box_test(data),
-                    _box_level(data),
-                    random_inputs(data, INFO_STATES, DEVIATION_SEED, "all", fill),
-                    "the data coverage",
-                )
+                ("data", in_data, _box_level(data), x[in_data(x)], "the data coverage")
             )
         regions.append(
             (

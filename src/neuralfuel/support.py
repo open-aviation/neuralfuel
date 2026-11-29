@@ -27,10 +27,13 @@ without the package:
                `model_region` derives it. The model there is physically consistent,
                but not tested by data.
 
-`coverage_of` gives for each state 'data', 'model' or 'outside'. The data coverage
-takes precedence: a state inside the data coverage is 'data' also where the
-constraints do not apply (for example below 10,000 ft). A state with a non-finite
-input is 'outside'. `in_model_coverage` tells whether a state is inside the model
+`coverage_of` gives for each state 'data', 'model' or 'outside'. For a recorder model
+(data source 'training data') the data coverage takes precedence: a state inside the
+data coverage is 'data' also where the constraints do not apply (for example below
+10,000 ft). For a model of fuel totals (data source 'fuel totals') a state is 'data'
+only if it is also inside the model coverage: the cruise fuel totals do not limit
+sin_gamma and acc_in in level flight. A state with a non-finite input is
+'outside'. `in_model_coverage` tells whether a state is inside the model
 coverage, whatever its code: use it for the bounds of a search or an optimizer.
 
 Data coverage (a box per phase, `data_coverage` from blocks and windows):
@@ -438,25 +441,40 @@ def _in_model(region: dict, x, s=None) -> np.ndarray:
     return ok
 
 
+def _in_data_coverage(coverage: dict, x, s=None, in_model=None) -> np.ndarray:
+    """True for the model inputs x that have the code 'data' of coverage_of: inside
+    the data coverage and, for the data source 'fuel totals', also inside the model
+    coverage (`in_model`, computed if None). All False without a data coverage."""
+    s = input_states(x) if s is None else s
+    if coverage.get("data") is None:
+        return np.zeros(len(s["finite"]), bool)
+    ok = _in_data(coverage["data"], x, s)
+    if coverage.get("data_source") == "fuel totals":
+        ok &= _in_model(coverage["model"], x, s) if in_model is None else in_model
+    return ok
+
+
 def coverage_of(coverage: dict, x) -> np.ndarray:
     """For each model input of x (an (n, 6) array in the order of FEATURES, or a
     DataFrame with these columns): 'data' inside the data coverage, else 'model'
-    inside the model coverage, else 'outside'. The data coverage takes precedence.
-    A state with a non-finite input is 'outside'."""
+    inside the model coverage, else 'outside'. For the data source 'training data'
+    the data coverage takes precedence. For the data source 'fuel totals' a state is
+    'data' only if it is also inside the model coverage. A state with a non-finite
+    input is 'outside'."""
     if coverage is None:
         raise ValueError("no coverage: the model file has no coverage")
     s = input_states(x)
-    out = np.where(_in_model(coverage["model"], x, s), "model", "outside")
-    if coverage.get("data") is not None:
-        out = np.where(_in_data(coverage["data"], x, s), "data", out)
+    in_model = _in_model(coverage["model"], x, s)
+    out = np.where(in_model, "model", "outside")
+    out = np.where(_in_data_coverage(coverage, x, s, in_model), "data", out)
     return out.astype("<U7")
 
 
 def in_model_coverage(coverage: dict, x) -> np.ndarray:
     """True for each model input of x (as in coverage_of) that lies inside the model
     coverage of `coverage`. Unlike coverage_of, the data coverage plays no part: a
-    state with the code 'data' can be outside the model coverage (for example below
-    10,000 ft). Use it for the bounds of a search or an optimizer."""
+    state with the code 'data' of a recorder model can be outside the model coverage
+    (for example below 10,000 ft). Use it for the bounds of a search or an optimizer."""
     if coverage is None:
         raise ValueError("no coverage: the model file has no coverage")
     return _in_model(coverage["model"], x)

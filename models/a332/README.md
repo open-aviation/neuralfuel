@@ -79,7 +79,7 @@ The cruise fuel error is 5.5 %: the base value of 3.0 % for a level from flights
 
 ## Checks
 
-Result of `uv run neuralfuel check-model models/a332/<file>.pt` (the checks of a model of a new type, see "Quality check of a model of a new type" in [`docs/federated.md`](../../docs/federated.md)). The deviation from the grey box is 100 |ln F - ln F_grey box| at 200,000 powered states over the type envelope. The report-only rows give it in the data coverage and in the whole model coverage (50,000 states each); they have no limits.
+Result of `uv run neuralfuel check-model models/a332/<file>.pt` (the checks of a model of a new type, see "Quality check of a model of a new type" in [`docs/federated.md`](../../docs/federated.md)). The deviation from the grey box is 100 |ln F - ln F_grey box| at 200,000 powered states over the type envelope. The report-only rows give it in the data coverage (49,906 states) and in the whole model coverage (50,000 states); they have no limits. The check draws 50,000 states in the data coverage and does not count the states outside the model coverage.
 
 | check | `nf-a332-osint` | `nf-a332-osint-xs` |
 |---|---|---|

@@ -1,5 +1,6 @@
 """Coverage: data coverage of the training data, model coverage, codes, storage."""
 
+import copy
 import json
 
 import numpy as np
@@ -484,3 +485,75 @@ def test_in_model_coverage_ignores_the_data_coverage(trained, syn_prepared):
     assert len(low) and not in_model_coverage(cov, low).any()
     x = random_model_inputs(cov["model"], 200, 0)
     assert in_model_coverage(cov, x).all()
+
+
+def _fuel_totals_box():
+    """A data coverage of fuel totals as in the shipped OSINT-tier models: level
+    flight only, no range of sin_gamma and acc_in, and a Mach range above the MMO of
+    the A320 (0.82)."""
+    none = dict.fromkeys(DATA_VARS)
+    level = {
+        "blocks": 3000,
+        **none,
+        "mach": [0.75, 0.84],
+        "alt_ft": [31000.0, 39000.0],
+        "mass_kg": [60000.0, 73000.0],
+        "wd_t": [200.0, 400.0],
+        "dT_isa_k": [-3.0, 14.0],
+    }
+    return {
+        "quantiles": [0.01, 0.99],
+        "phase_rule": {"level_fpm": 300.0, "cruise_alt_ft": 25000.0},
+        "phases": {
+            "all": dict(level),
+            "climb": {"blocks": 0, **none},
+            "level": dict(level),
+            "descent": {"blocks": 0, **none},
+        },
+        "cruise": {"windows": 3000, "max_wd_t": 400.0, "max_cl": None},
+        "wing_area_m2": 122.6,
+        "runs": 3000,
+        "share_with_temperature": 0.9,
+    }
+
+
+def test_fuel_totals_data_needs_the_model_coverage(trained):
+    """For the data source 'fuel totals' a state is 'data' only if it is also inside
+    the model coverage: a level state with a large acc_in, with opposing sin_gamma
+    and acc_in beyond the eps range, or with a Mach above the MMO is 'outside'. A
+    normal cruise state is 'data'. For 'training data' the same box keeps its
+    precedence."""
+    ac = aircraft("a320")
+    box = _fuel_totals_box()
+    osint = make_coverage(box, "fuel totals", model_region(ac, tier="osint"))
+    assert coverage_problems(osint) == []
+    reg = osint["model"]
+    tas_fpm = 0.78 * atmos.sound_speed(atmos.isa_temperature(35000.0)) / 0.3048 * 60
+    sg = 250.0 / tas_fpm  # level flight: below level_fpm
+    states = {
+        "large acc_in": level_x(0.78, 35000.0, 65000.0, 5.0, 0.0, 0.1),
+        "opposing": level_x(0.78, 35000.0, 65000.0, 5.0, sg, -sg - 0.01),
+        "above MMO": level_x(0.83, 35000.0, 65000.0, 5.0),
+    }
+    assert reg["acc_in"][1] < 0.1 and -0.01 < reg["eps"][0]
+    assert reg["mach"][1] < 0.83
+    x = np.concatenate(list(states.values()))
+    assert _in_data(box, x).all()  # all inside the box of the level phase
+    assert not _in_model(reg, x).any()
+    assert list(coverage_of(osint, x)) == ["outside"] * 3
+    cruise = level_x(0.78, 35000.0, 65000.0, 5.0, sg, 0.002)
+    assert coverage_of(osint, cruise)[0] == "data"
+    # a state inside the model coverage only stays 'model'
+    climb = level_x(0.6, 20000.0, 65000.0, 0.0, 0.03)
+    assert coverage_of(osint, climb)[0] == "model"
+    # the recorder rule is unchanged: the data coverage takes precedence
+    rec_box = {
+        k: v for k, v in box.items() if k not in ("runs", "share_with_temperature")
+    }
+    rec = make_coverage(rec_box, "training data", model_region(ac))
+    assert list(coverage_of(rec, x)) == ["data"] * 3
+    assert coverage_of(rec, cruise)[0] == "data"
+    # predict gives the same codes
+    net = copy.deepcopy(trained[0])
+    net.coverage = osint
+    assert list(predict(net, x, coverage=True)[1]) == ["outside"] * 3

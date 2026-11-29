@@ -79,14 +79,14 @@ The cruise fuel error is 3.0 %: the base value of 2.5 % for a level from flights
 
 ## Checks
 
-Result of `uv run neuralfuel check-model models/b77w/<file>.pt` (the checks of a model of a new type, see "Quality check of a model of a new type" in [`docs/federated.md`](../../docs/federated.md)). The deviation from the grey box is 100 |ln F - ln F_grey box| at 200,000 powered states over the type envelope. The report-only rows give it in the data coverage and in the whole model coverage (50,000 states each); they have no limits.
+Result of `uv run neuralfuel check-model models/b77w/<file>.pt` (the checks of a model of a new type, see "Quality check of a model of a new type" in [`docs/federated.md`](../../docs/federated.md)). The deviation from the grey box is 100 |ln F - ln F_grey box| at 200,000 powered states over the type envelope. The report-only rows give it in the data coverage (47,718 states) and in the whole model coverage (50,000 states); they have no limits. The check draws 50,000 states in the data coverage and does not count the states outside the model coverage.
 
 | check | `nf-b77w-ge90_115b-osint` | `nf-b77w-ge90_115b-osint-xs` |
 |---|---|---|
 | deviation from the grey box, mean (%) | 0.21 | 0.26 |
 | deviation from the grey box, 99 % quantile (%) | 0.87 | 1.08 |
 | deviation from the grey box in the data coverage, mean (%, report only) | 0.09 | 0.08 |
-| deviation from the grey box in the data coverage, 99 % quantile (%, report only) | 0.26 | 0.21 |
+| deviation from the grey box in the data coverage, 99 % quantile (%, report only) | 0.26 | 0.20 |
 | deviation from the grey box in the model coverage, mean (%, report only) | 0.21 | 0.26 |
 | deviation from the grey box in the model coverage, 99 % quantile (%, report only) | 0.88 | 1.10 |
 | largest violation rate of P1 to P3, P6, P7 (%) | 0.04 | 0.27 |

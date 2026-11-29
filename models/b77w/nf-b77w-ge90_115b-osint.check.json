@@ -111,19 +111,19 @@
   },
   {
    "check": "teacher_mean_data",
-   "value": 0.09168160653251319,
+   "value": 0.09120629173246321,
    "warn": null,
    "fail": null,
    "status": "info",
-   "note": "50000 states inside the data coverage"
+   "note": "47718 states inside the data coverage"
   },
   {
    "check": "teacher_p99_data",
-   "value": 0.2594640841938674,
+   "value": 0.2596379497455228,
    "warn": null,
    "fail": null,
    "status": "info",
-   "note": "50000 states inside the data coverage"
+   "note": "47718 states inside the data coverage"
   },
   {
    "check": "fuel_level_data",

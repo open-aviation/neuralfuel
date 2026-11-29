@@ -41,17 +41,29 @@ jobs:
 
       - name: Smoke-test the built wheel
         # Install the wheel into a fresh environment, outside the source tree,
-        # and check that the package imports and the command runs. The shared
-        # models are in the repository, not in the wheel.
+        # and check that the shared models in the wheel load and that the
+        # command lists them.
         run: |
           WHEEL="$(ls dist/neuralfuel-*.whl)"
           cd "$RUNNER_TEMP"
+          unset NEURALFUEL_MODELS
           uv run --isolated --no-project --with "$GITHUB_WORKSPACE/$WHEEL" python -c "
-          import neuralfuel
-          from neuralfuel.model import load
-          print(neuralfuel.__name__, load.__name__)
+          import math
+          from neuralfuel.inference import fuel_flow
+          from neuralfuel.model import load, models_dir
+          model = load('a320')
+          ff = float(fuel_flow(model, mach=0.78, alt_ft=37000, mass_kg=62000, sat_k=225.0))
+          print(models_dir(), ff)
+          assert 'site-packages' in str(models_dir()) and math.isfinite(ff) and ff > 0
           "
-          uv run --isolated --no-project --with "$GITHUB_WORKSPACE/$WHEEL" neuralfuel --help
+          uv run --isolated --no-project --with "$GITHUB_WORKSPACE/$WHEEL" neuralfuel models --json > models.json
+          uv run --isolated --no-project python -c "
+          import json
+          out = json.load(open('models.json'))
+          types = {m['type'] for m in out['models']}
+          print(len(out['models']), 'models:', sorted(types))
+          assert {'a320', 'b738'} <= types
+          "
 
       - uses: actions/upload-artifact@v4
         with:

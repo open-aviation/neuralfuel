@@ -38,8 +38,18 @@ Repository = "https://github.com/open-aviation/neuralfuel"
 neuralfuel = "neuralfuel.cli:main"
 
 [build-system]
-requires = ["uv_build>=0.13.9,<0.14.0"]
-build-backend = "uv_build"
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+# the shared models in models/ are installed as neuralfuel/models
+[tool.hatch.build.targets.sdist]
+only-include = ["src/neuralfuel", "models"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/neuralfuel"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"models" = "neuralfuel/models"
 
 [dependency-groups]
 casadi = [

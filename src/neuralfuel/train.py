@@ -11,9 +11,9 @@ pass, validation after each pass and `patience` in passes.
 
 Protection against forgetting: when training continues from given weights (`init`),
 a frozen copy of these weights is the teacher of the loss term `teacher`
-(neuralfuel.losses): outside the envelope of the local training data the new model
-must stay close to the given model. The term uses a fixed set of points (half over
-the aircraft envelope, half inside the valid envelope of the given model) and a batch
+(neuralfuel.losses): outside the data coverage of the local training data the new
+model must stay close to the given model. The term uses a fixed set of points (half
+over the model coverage, half inside the data coverage of the given model) and a batch
 of n_colloc of them per step, drawn with a separate random generator, so the other
 random numbers are those of a run without protection. Weight 0 (`loss.teacher=0`)
 switches the protection off.
@@ -25,6 +25,8 @@ box of neuralfuel.greybox, without flight data. The loss is the teacher term on 
 fixed pool of states (only where the teacher is powered, above its idle floor), a
 one-sided idle-floor term at the other pool states and the constraint terms with
 larger weights and training margins (DistilConfig). The model is of the 'open' tier.
+The states of the assumed operation that build the pool are a training input only:
+the run record keeps their box as 'distil_operation', never as a coverage.
 
 RUN_RECORD is the format of the run record (the keys that `train` writes, for
 neuralfuel.privacy.allowed). `check_config` tells whether the settings of a
@@ -88,7 +90,16 @@ from .privacy import (
     number_text,
     settings_spec,
 )
-from .support import ENVELOPE, data_envelope, random_inputs, union_envelope
+from .support import (
+    COVERAGE,
+    DATA,
+    data_coverage,
+    data_problems,
+    make_coverage,
+    model_region,
+    random_inputs,
+    union_data,
+)
 
 
 @dataclass
@@ -168,9 +179,9 @@ INIT_TEXT = (
     "continued from given weights",
     "distilled from a teacher",
 )
-NO_ENVELOPE_WARNING = (
-    "the given weights have no valid envelope; the protection uses only points over "
-    "the aircraft envelope"
+NO_DATA_WARNING = (
+    "the given weights have no data coverage; the protection uses only points over "
+    "the model coverage"
 )
 
 
@@ -220,7 +231,7 @@ def train(
     generator, so the other random numbers are those of a run without it. The model
     stores the P7 settings in constraints['drag_rise'] and the run record in
     'drag_rise'. When P7 is not available for the type (drag.Unavailable: no aerox
-    drag model with wave drag, no wing area, no cruise CL in the envelope), or its
+    drag model with wave drag, no wing area, no cruise CL in the data coverage), or its
     weight is 0, the training runs without it: the run record then has
     'drag_rise': None and the reason in 'drag_rise_note', and the log says so.
     With init and cfg.loss.teacher > 0, a frozen copy of init is the teacher of the
@@ -230,10 +241,14 @@ def train(
     PrepConfig are used; give the settings when prep ran with other values.
     prep_config: the PrepConfig of the preparation (the 'config' of prep.json); the run
     record keeps it as 'prep', and its phase settings are the default of phase_rule.
-    The valid envelope of the returned model (model.envelope, neuralfuel.support)
-    describes the 'train' blocks and windows of this run, with these phase settings.
-    A continued model gets the union of the envelope of init and that of the local
-    data; the run record also holds the local envelope alone ('local_envelope').
+    The coverage of the returned model (model.coverage, neuralfuel.support) has the
+    data coverage of the 'train' blocks and windows of this run, with these phase
+    settings, the data source 'training data' and the model coverage of the aircraft
+    and constraint settings (support.model_region). A continued model gets the union
+    of the data coverage of init and that of the local data; the run record also
+    holds the local data coverage alone ('local_data_coverage'). ValueError for an
+    init of the tier 'open': a first model from flight data for such a type is
+    trained from scratch.
     log_style: 'data' prints the epoch (passes over the local data) in the progress
     lines; 'points' (the student of neuralfuel.aggregate.combine) leaves it out.
     Returns (model on the CPU, run record).
@@ -257,7 +272,14 @@ def train(
     if init is not None and lc.teacher > 0:
         teacher = copy.deepcopy(init).cpu().eval()
     init_hash = state_hash(init) if init is not None else None
-    init_envelope = copy.deepcopy(init.envelope) if init is not None else None
+    init_cov = (init.coverage if init is not None else None) or {}
+    if init is not None and init.tier == "open":
+        raise ValueError(
+            "the given model is an open-tier model: a first model from flight data "
+            "for this type is trained from scratch (without --init; path B in "
+            "AGENTS.md)"
+        )
+    init_data = copy.deepcopy(init_cov.get("data"))
     if init is None:
         ac = cfg.aircraft.check()
         model = FuelFlowNet.from_data(
@@ -296,7 +318,7 @@ def train(
     pc = PrepConfig()
     rule = {"level_fpm": pc.level_fpm, "cruise_alt_ft": pc.cruise_alt_ft}
     rule.update({k: float(v) for k, v in (phase_rule or {}).items() if k in rule})
-    local_env = data_envelope(tr, wtr, ac.wing_area_m2, **rule)
+    local_env = data_coverage(tr, wtr, ac.wing_area_m2, **rule)
     drag, drag_note = None, None  # P7: (settings, table on the device, generator)
     if stored_drag:
         settings, table = drag_rise_setup(ac, lc, None, stored_drag)
@@ -316,7 +338,7 @@ def train(
         drag = (settings, torch.tensor(table, dtype=torch.float32, device=device), gen3)
     prot, prot_rec = None, {"teacher_weight": 0.0}
     if teacher is not None:
-        prot, prot_rec = protection(teacher, init_envelope, local_env, ac, lc, device)
+        prot, prot_rec = protection(teacher, init_data, local_env, ac, lc, device)
         gen2 = torch.Generator(device=device)
         gen2.manual_seed(5000 + cfg.seed)
     if init is not None and log_style == "data":
@@ -447,8 +469,10 @@ def train(
     run_time = time.time() - t0
     model.load_state_dict(best_state)
     model.eval()
-    model.envelope = (
-        local_env if init is None else union_envelope(init_envelope, local_env)
+    model.coverage = make_coverage(
+        local_env if init is None else union_data(init_data, local_env),
+        "training data",
+        model_region(ac, lc, model.tier),
     )
     config = asdict(cfg)
     config["device"] = cfg.device.split(":")[0]  # auto, cpu or cuda, no index
@@ -482,8 +506,8 @@ def train(
         "device": device.type,  # the category only: no product name, no index
         "torch": torch.__version__,
         "python": platform.python_version(),
-        "envelope": model.envelope,
-        "local_envelope": local_env,
+        "coverage": model.coverage,
+        "local_data_coverage": local_env,
         "prep": asdict(prep_config) if prep_config is not None else None,
     }
     rec["drag_rise"] = drag[0] if drag is not None else None
@@ -499,22 +523,22 @@ def train(
     return model, rec
 
 
-def protection(teacher, shared_env, local_env, ac, lc, device):
+def protection(teacher, shared_data, local_data, ac, lc, device):
     """Points x, weights w and teacher outputs f of the protection term (tensors on
     the device), and its part of the run record."""
     rec = {
         "teacher_weight": lc.teacher,
         "points": lc.n_teacher_points,
-        "points_in_shared_envelope": 0,
+        "points_in_shared_data_coverage": 0,
         "warning": None,
     }
-    if shared_env is None:
-        rec["warning"] = NO_ENVELOPE_WARNING
-    x = teacher_points(ac, lc, shared_env)
-    if shared_env is not None:
-        rec["points_in_shared_envelope"] = len(x) - len(x) // 2
-    w = teacher_weights(x, local_env)
-    rec["share_inside_local_envelope"] = float(1.0 - w.mean())
+    if shared_data is None:
+        rec["warning"] = NO_DATA_WARNING
+    x = teacher_points(ac, lc, shared_data, fill=model_region(ac, lc))
+    if shared_data is not None:
+        rec["points_in_shared_data_coverage"] = len(x) - len(x) // 2
+    w = teacher_weights(x, local_data)
+    rec["share_inside_local_data_coverage"] = float(1.0 - w.mean())
     xt = torch.tensor(x, dtype=torch.float32, device=device)
     teacher = teacher.to(device)
     with torch.no_grad():
@@ -554,7 +578,8 @@ DISTIL_WEIGHT_DECAY = (
     1e-4  # weight decay of the distillation (TrainConfig default 1e-6)
 )
 # shares of the pool: collocation states over the type envelope, the same from
-# low_alt_ft to the lowest altitude of the type; the rest is inside the valid envelope
+# low_alt_ft to the lowest altitude of the type; the rest is inside the box of the
+# assumed operation
 POOL_SHARES = (0.4, 0.2)
 
 
@@ -584,8 +609,9 @@ def distil_pool(n, ac, lc, env, d: DistilConfig, seed):
     """n model inputs (n, 6), float64: POOL_SHARES[0] collocation states over the
     type envelope with eps in d.pool_eps, POOL_SHARES[1] the same from d.low_alt_ft
     to the lowest altitude of the type with Mach from d.low_mach_min (left out if the
-    type starts below d.low_alt_ft), and the rest inside the valid envelope env, in
-    equal parts per phase with blocks (support.random_inputs). The energy rate of the
+    type starts below d.low_alt_ft), and the rest inside the box env of the assumed
+    operation (support.data_coverage of its states), in equal parts per phase with
+    blocks (support.random_inputs). The energy rate of the
     collocation states is split into sin_gamma and acc_in, acc_in uniform in
     +-d.pool_acc_in."""
     gen = torch.Generator().manual_seed(seed)
@@ -661,6 +687,7 @@ def distil(
     dcfg: DistilConfig | None = None,
     log=print,
     phase_rule=None,
+    data=None,
 ):
     """Distil the callable teacher into a new network of the 'open' tier.
 
@@ -669,9 +696,17 @@ def distil(
     model (FuelFlowNet.teacher) and the run record.
     blocks, windows: states with the columns of neuralfuel.prep and ln_ff, for
     example of an assumed operation (neuralfuel.greybox.operation_blocks). They give
-    the standardization, the valid envelope (model.envelope, with phase_rule or the
-    defaults of PrepConfig) and the lift-coefficient bound of P7; they are not a data
-    term.
+    the standardization, a part of the pool (their box, with phase_rule or the
+    defaults of PrepConfig, kept in the run record as 'distil_operation') and the
+    lift-coefficient bound of P7; they are not a data term and not a coverage.
+    data: the data coverage of the evidence of the level (neuralfuel.support, for
+    example the 'data_coverage' of greybox.read_settings), or None; ValueError for a
+    data coverage that support.data_problems refuses and, before the training, for
+    one in which support.random_inputs cannot draw states (ranges that do not fit
+    together, for example a mass range and a W/delta range that no altitude of the
+    altitude range joins). The model gets
+    the coverage with this data coverage, the data source 'fuel totals' and the model
+    coverage of the tier 'open' (support.model_region).
     accuracy: the accuracy statement of the model (neuralfuel.model.ACCURACY).
     cfg: TrainConfig (default distil_config(): weight decay 1e-4): seed, max_steps,
     lr, weight_decay, size, temperature rule, aircraft, device, threads and the
@@ -697,6 +732,8 @@ def distil(
     check_config(cfg)
     check_distil_config(dcfg)
     problems = accuracy_problems("open", accuracy)
+    if data is not None:
+        problems += data_problems(data)
     if problems:
         raise ValueError("; ".join(problems))
     torch.set_num_threads(cfg.threads)
@@ -705,6 +742,15 @@ def distil(
     torch.manual_seed(cfg.seed)
     np.random.seed(cfg.seed)
     ac = cfg.aircraft.check()
+    region = model_region(ac, lc, "open")
+    if data is not None:  # the checks of the model draw states from it
+        try:
+            random_inputs(data, 1000, 0, "all", fill=region)
+        except ValueError as e:
+            raise ValueError(
+                f"the data coverage cannot be sampled ({e}): its ranges do not fit "
+                "together"
+            ) from e
     settings_t = getattr(teacher, "teacher", None)
     if settings_t is not None and settings_t.get("type") != ac.type:
         raise ValueError(
@@ -718,7 +764,7 @@ def distil(
     pc = PrepConfig()
     rule = {"level_fpm": pc.level_fpm, "cruise_alt_ft": pc.cruise_alt_ft}
     rule.update({k: float(v) for k, v in (phase_rule or {}).items() if k in rule})
-    env = data_envelope(blocks, windows, ac.wing_area_m2, **rule)
+    env = data_coverage(blocks, windows, ac.wing_area_m2, **rule)
     model.constraints = constraint_settings(lc)
     drag, drag_note = None, None
     if lc.drag_rise == 0:
@@ -844,7 +890,7 @@ def distil(
             log(f"step {step:6d} val {val:.3e}")
     run_time = time.time() - t0
     model.eval()
-    model.envelope = env
+    model.coverage = make_coverage(data, "fuel totals", region)
     config = asdict(cfg)
     config["device"] = cfg.device.split(":")[0]
     rec = {
@@ -874,8 +920,9 @@ def distil(
         "device": device.type,
         "torch": torch.__version__,
         "python": platform.python_version(),
-        "envelope": env,
-        "local_envelope": env,
+        "coverage": model.coverage,
+        "local_data_coverage": model.coverage["data"],
+        "distil_operation": env,
         "prep": None,
         "drag_rise": drag[0] if drag is not None else None,
     }
@@ -919,8 +966,8 @@ DRAG_RISE_NOTE = Text(
                 "the given model has no P7 settings",
                 "loss.drag_rise is 0",
                 "the aircraft settings have no wing area",
-                "the envelope has no largest lift coefficient of the cruise windows "
-                "(no steady cruise windows)",
+                "the data coverage has no largest lift coefficient of the cruise "
+                "windows (no steady cruise windows)",
             ).pattern,
             f"aerox has no type {_TYPE}",
             f"the aerox drag model of {_TYPE} has no wave drag",
@@ -951,9 +998,9 @@ RUN_RECORD = {
     "protection": {
         "teacher_weight": NUM,
         "points": NUM,
-        "points_in_shared_envelope": NUM,
-        "warning": enum(NO_ENVELOPE_WARNING),
-        "share_inside_local_envelope": NUM,
+        "points_in_shared_data_coverage": NUM,
+        "warning": enum(NO_DATA_WARNING),
+        "share_inside_local_data_coverage": NUM,
     },
     "features": [enum(*FEATURES)],
     "temperature": enum(*TEMPERATURE_RULES),
@@ -979,8 +1026,9 @@ RUN_RECORD = {
     "device": enum("cpu", "cuda"),
     "torch": VERSION,
     "python": VERSION,
-    "envelope": ENVELOPE,
-    "local_envelope": ENVELOPE,
+    "coverage": COVERAGE,
+    "local_data_coverage": DATA,
+    "distil_operation": DATA,
     "prep": settings_spec(PrepConfig),
     "train_loss": NUM,
     "val_window_loss": NUM,

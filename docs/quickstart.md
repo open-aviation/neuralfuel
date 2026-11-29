@@ -4,7 +4,7 @@
 
 neuralfuel needs Python 3.12 or later and [uv](https://docs.astral.sh/uv/). Run every command from the repository root.
 
-The shared models (`models/`), the examples (`examples/`) and this documentation (`docs/`) are in the repository, not in the installed package. An install from PyPI (`uv pip install neuralfuel`) gives the library and the command `neuralfuel` only. The first example of the README and the examples need a clone of the repository. `neuralfuel.model.load("a320")` looks for the models in the folder `models` of the current working directory, or in the folder that the environment variable `NEURALFUEL_MODELS` gives (see [use.md](use.md)).
+An install from PyPI (`uv pip install neuralfuel`) gives the library, the command `neuralfuel` and the shared models (`models/`). The examples (`examples/`) and this documentation (`docs/`) are only in the repository, and the quick start needs a clone. `neuralfuel.model.load("a320")` finds the shared models in any working directory (see [use.md](use.md)).
 
 ```sh
 git clone https://github.com/open-aviation/neuralfuel

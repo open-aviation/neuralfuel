@@ -11,7 +11,7 @@ type and are stored in the model file:
   alt_ft   pressure-altitude range of the collocation states; the upper value is also
            the top of the P6 altitude band
   wing_area_m2
-           reference wing area (lift coefficient of the valid envelope,
+           reference wing area (lift coefficient of the data coverage,
            neuralfuel.support); optional, without it the lift coefficient is not given
 
 `aircraft` takes the default values of a type from the aerox library

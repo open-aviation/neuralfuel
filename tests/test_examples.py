@@ -91,3 +91,44 @@ def test_onnx_example_without_torch():
     r = run(["-c", code])
     assert r.returncode == 0, r.stderr[-2000:]
     assert r.stdout.strip().splitlines()[-1] == "False False"
+
+
+def test_onnx_example_coverage_agrees_with_the_package():
+    """The numpy coverage test of examples/04 gives the codes of
+    neuralfuel.support.coverage_of, for a recorder and an open-tier model, also for
+    states with acc_in not 0 and descents."""
+    import numpy as np
+
+    from neuralfuel import atmos
+    from neuralfuel.inference import onnx_metadata
+    from neuralfuel.support import coverage_of, input_states, random_model_inputs
+
+    spec = importlib.util.spec_from_file_location(
+        "example04", ROOT / "examples/04_onnx_without_torch.py"
+    )
+    ex = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ex)
+    for name in ("a320/nf-a320-cfm56_5b.onnx", "b789/nf-b789-open-xs.onnx"):
+        cov = onnx_metadata(ROOT / "models" / name)["coverage"]
+        reg = dict(cov["model"])
+        wide = {
+            k: [v[0] - 0.1 * (v[1] - v[0]), v[1] + 0.1 * (v[1] - v[0])]
+            for k, v in reg.items()
+            if k != "min_vs_fpm"
+        }
+        wide["mass_kg"][0] = max(wide["mass_kg"][0], 1000.0)
+        wide["min_vs_fpm"] = None  # also descents of an open-tier model
+        x = np.concatenate(
+            [
+                random_model_inputs(wide, 3000, seed=4),
+                random_model_inputs(wide, 3000, seed=5, still_air=False),
+            ]
+        )
+        s = input_states(x)
+        sat = atmos.isa_temperature(s["alt_ft"]) + s["dT_isa_k"]
+        got = ex.coverage_of(
+            cov, s["mach"], s["alt_ft"], s["mass_kg"], sat, s["vs_fpm"], s["acc_in"]
+        )
+        want = coverage_of(cov, x)
+        assert np.mean(got == want) > 0.999, name
+        assert {"data", "model", "outside"} <= set(want), name

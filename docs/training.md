@@ -19,7 +19,7 @@ For a new aircraft type, or the first model of a type, give the aircraft type an
 uv run neuralfuel train work/prep --out work/run --seed 0 --aircraft a320 --engine cfm56_5b
 ```
 
-`--size xs` trains the small size (3 hidden layers of 32). The default aircraft settings come from the aerox library. For a type that aerox does not have, or a value that aerox does not have, give the aircraft settings with `--set`; a value given with `--set` also overrides the aerox value (see "Aircraft-type settings" in [model.md](model.md)). `aircraft.wing_area_m2` is optional; without it the envelope has no lift coefficient.
+`--size xs` trains the small size (3 hidden layers of 32). The default aircraft settings come from the aerox library. For a type that aerox does not have, or a value that aerox does not have, give the aircraft settings with `--set`; a value given with `--set` also overrides the aerox value (see "Aircraft-type settings" in [model.md](model.md)). `aircraft.wing_area_m2` is optional; without it the data coverage has no lift coefficient.
 
 A model from scratch has no base model. `check-model` without `--base` runs the checks of a model of a new type on it (see "Quality check of a model of a new type" in [federated.md](federated.md)).
 
@@ -31,9 +31,9 @@ A contribution continues the training of the shared model of the aircraft type a
 uv run neuralfuel train work/prep --init models/a320/nf-a320-cfm56_5b.pt --out work/run
 ```
 
-The standardization constants, the temperature rule, the aircraft settings and the constraint settings of the shared model are kept, so the models of different users stay compatible. `--aircraft` and `--engine` are ignored with `--init`. The training protects the shared model against forgetting (see [federated.md](federated.md)). The first output line gives the hash of the base model and the protection setting. `--no-protect` switches the protection off; do not use it for a contribution. If the run record has a `protection.warning`, the given model file has no valid envelope. The training rebuilds the drag-slope table of P7 from the stored settings with the installed aerox. If the rebuilt table does not have the stored SHA-256, the drag table of the shared model cannot be reproduced: the training stops with exit code 2, and the message names the aerox version of the model and the installed aerox version. Install the aerox version of the model in that case. A model with P7 settings and no stored SHA-256 also stops the training with exit code 2.
+The standardization constants, the temperature rule, the aircraft settings and the constraint settings of the shared model are kept, so the models of different users stay compatible. `--aircraft` and `--engine` are ignored with `--init`. The training protects the shared model against forgetting (see [federated.md](federated.md)). The first output line gives the hash of the base model and the protection setting. `--no-protect` switches the protection off; do not use it for a contribution. If the run record has a `protection.warning`, the given model file has no data coverage. `--init` refuses every open-tier model (exit code 2), with or without a data coverage: a first model from flight data for such a type is trained from scratch (path B in `AGENTS.md`). The training rebuilds the drag-slope table of P7 from the stored settings with the installed aerox. If the rebuilt table does not have the stored SHA-256, the drag table of the shared model cannot be reproduced: the training stops with exit code 2, and the message names the aerox version of the model and the installed aerox version. Install the aerox version of the model in that case. A model with P7 settings and no stored SHA-256 also stops the training with exit code 2.
 
-The valid envelope of a continued model is the union of the envelope of the shared model and the envelope of the local training data. The run record also holds the local envelope alone (`local_envelope`, the declared region). A model continued from a file without an envelope gets only the local envelope.
+The data coverage of a continued model is the union of the data coverage of the shared model and the data coverage of the local training data. The run record also holds the local data coverage alone (`local_data_coverage`, the declared region). A model continued from a file without a data coverage gets only the local data coverage. The model coverage comes from the aircraft and constraint settings, which the continued model keeps (see "Coverage" in [model.md](model.md)).
 
 ## Training budget
 
@@ -72,7 +72,7 @@ The drag-rise term P7 (see "Loss and physical constraints" in [model.md](model.m
 | `loss.drag_rise_mach_min` | 0.70 | lowest Mach of the P7 states; the highest is the MMO |
 | `loss.drag_rise_cl_factor` | 1.1 | upper lift coefficient of the P7 states, as a factor on the largest lift coefficient of the cruise windows |
 
-For a type where P7 is not available (aerox does not have the type, its drag model has no wave drag, no wing area, or no cruise lift coefficient in the envelope), the training runs without P7 and says so: a log line, a note in the `notes` of the command output and `drag_rise: null` with the reason in `drag_rise_note` of the run record. An explicit `--set loss.drag_rise=<positive>` gives the same note and no error, because the default weight is already positive.
+For a type where P7 is not available (aerox does not have the type, its drag model has no wave drag, no wing area, or no cruise lift coefficient in the data coverage), the training runs without P7 and says so: a log line, a note in the `notes` of the command output and `drag_rise: null` with the reason in `drag_rise_note` of the run record. An explicit `--set loss.drag_rise=<positive>` gives the same note and no error, because the default weight is already positive.
 
 Examples of `--set`: `--set loss.window=0.1`, `--set lr=0.001`, `--set temperature=free`, `--set aircraft.mmo=0.86`. A list value is written as `[a,b]`. The value must have the type of the setting (a number for a number, `true` or `false` for a flag); an unknown name, a wrong type or a value out of range (for example `eval_every=0`) stops the command with exit code 2 before the training. With `--init`, do not change the temperature rule, the aircraft settings or the constraint settings: they come from the given model.
 
@@ -86,19 +86,19 @@ A constant input (for example a fixed mass in the data) gets the standardization
 
 - `config`: all training settings;
 - `init` and `init_weights_sha256`: from scratch, or the weights hash of the base model;
-- `protection`: the teacher weight, the number of protection points, the number inside the shared envelope, the share inside the local envelope, and a `warning` when the base has no envelope;
+- `protection`: the teacher weight, the number of protection points, the number inside the shared data coverage, the share inside the local data coverage, and a `warning` when the base has no data coverage;
 - `features`, `temperature`, `theta_exp`, `aircraft`, `size`, `n_params`;
 - counts: `n_train_blocks`, `n_val_blocks`, `n_train_windows`, `n_val_windows`, and `n_aircraft` (distinct `tail` labels, 1 without a `tail` column);
 - the budget: `budget`, `steps_per_epoch`, `best_step`, `steps_run`, `best_epoch`, `epochs_run`;
 - losses: `val_loss`, `train_loss`, `val_window_loss`;
 - `run_time_s`, `device` (`cpu` or `cuda`, without a product name or an index), `torch`, `python`, `neuralfuel_version`;
-- `envelope` (the valid envelope of the model) and `local_envelope` (the envelope of the local training data);
+- `coverage` (the coverage of the model: data coverage, data source and model coverage) and `local_data_coverage` (the data coverage of the local training data);
 - `prep`: the preparation settings of `prep.json` (block length, phase thresholds, window settings);
 - `weights_sha256`: the hash of the weights (`neuralfuel.model.state_hash`);
 - `drag_rise`: the P7 settings, the aerox version, the grid of the drag-slope table and the SHA-256 of its values; null when the training ran without P7, with the reason in `drag_rise_note`;
 - `history`: the validation loss and the mean loss terms at each evaluation.
 
-The run record has no flight identifiers, dates, positions or aircraft labels. Its format (the allowed keys) is `RUN_RECORD` in `src/neuralfuel/train.py`. `model.pt` holds the weights, the standardization, the temperature rule, the aircraft settings, the constraint settings (`constraints`: the collocation envelope and the limits of P1 to P6 of the training, and the P7 settings when the training used P7), the valid envelope and the weights hashes in its meta entry.
+The run record has no flight identifiers, dates, positions or aircraft labels. Its format (the allowed keys) is `RUN_RECORD` in `src/neuralfuel/train.py`. `model.pt` holds the weights, the standardization, the temperature rule, the aircraft settings, the constraint settings (`constraints`: the region of the collocation states and the limits of P1 to P6 of the training, and the P7 settings when the training used P7), the coverage and the weights hashes in its meta entry.
 
 ## Validate and export
 
@@ -149,7 +149,7 @@ uv run neuralfuel release-open a320-open.toml --out work/open --seeds 0,1,2
 
 ### Settings file
 
-The settings file is TOML with four tables:
+The settings file is TOML with five tables:
 
 ```toml
 [aircraft]
@@ -174,6 +174,18 @@ cruise = { alt_ft = [31000, 39000], mach = [0.74, 0.80], cl = [0.35, 0.70] }
 cruise_fuel_error_pct = 3.0
 systematic_uncertainty_pct = 2.0
 valid_phases = ["climb", "cruise"]
+
+[data_coverage]
+quantiles = [0.01, 0.99]
+runs = 1200
+share_with_temperature = 0.1
+cruise = { max_wd_t = 340, max_cl = 0.65 }
+
+[data_coverage.level]
+mach = [0.75, 0.80]
+alt_ft = [31000, 39000]
+mass_kg = [56000, 72000]
+wd_t = [220, 340]
 ```
 
 | table | key | meaning |
@@ -188,10 +200,17 @@ valid_phases = ["climb", "cruise"]
 | `operation` | `climb`, `descent` | altitude range, CAS (defaults 300 and 290 kt) and sin_gamma range (defaults 0.01 to 0.07 and -0.07 to -0.01); `descent` is optional |
 | `operation` | `cruise` | altitude, Mach and lift-coefficient ranges of the cruise states |
 | `accuracy` | `cruise_fuel_error_pct`, `systematic_uncertainty_pct`, `valid_phases` | the accuracy statement (see "Tiers" in [model.md](model.md)); `valid_phases` defaults to climb and cruise |
+| `data_coverage` | `quantiles` | the quantiles of the ranges, [low, high] from 0 to 1, for example [0.01, 0.99] |
+| `data_coverage` | `runs` | the number of runs (flights with fuel totals) of the evidence, an integer of 1 or more with at most two significant digits (rounded down) |
+| `data_coverage` | `level` | the ranges of the run means in level flight: `mach`, `alt_ft`, `mass_kg`, `wd_t` (W/delta, t) and, if the evidence has temperatures, `dT_isa_k` (optional) |
+| `data_coverage` | `share_with_temperature` | the share of runs with a measured temperature, from 0 to 1 |
+| `data_coverage` | `cruise` | `max_wd_t` and `max_cl`: the high quantile of W/delta and of the lift coefficient of the runs |
+
+The table `data_coverage` gives the data coverage of the model (data source `fuel totals`): the region of the evidence of the level, cruise only. The model gets it as the level range, with no climb and no descent and no range of sin_gamma and acc_in. Without `dT_isa_k` the ISA deviation has no limit in the data coverage. Values out of range (for example a Mach above 1, a share above 1, a negative lift coefficient) and unknown keys are bad input (exit code 2). The values are published, so they must be rounded: each value is a multiple of its increment (Mach 0.005, altitude 500 ft, mass 1,000 kg, W/delta and `max_wd_t` 1 t, ISA deviation 1 K, `share_with_temperature` and `max_cl` 0.01), and `runs` has at most two significant digits. A value that does not follow this rule is bad input (exit code 2), so that an exact count or an unrounded bound cannot be published by mistake. The values of the shipped models are rounded outward and aggregated over many runs, so that they hold no detail of one flight or one operator (see [`models/README.md`](../models/README.md)). Ranges that do not fit together (for example a mass range and a W/delta range that no altitude of the altitude range joins) are bad input too: before the training, `release-open` draws states from the data coverage and stops with exit code 2 if it cannot, so no model file is written.
 
 A value of the wrong type is bad input (exit code 2) with a message that names the key: a number given as a string or as `true` or `false`, an engine name that is not a string, and a phase of `operation` that is not a table.
 
-The grey box is described in "Grey box" in [model.md](model.md). The assumed operation replaces the training data: 60,000 states of climb, descent and cruise (`neuralfuel.greybox.operation_blocks`) give the valid envelope, the lift-coefficient bound of P7 and the standardization constants of the network. Their fuel flow is that of the grey box; they are not a data term.
+The grey box is described in "Grey box" in [model.md](model.md). The assumed operation replaces the training data: 60,000 states of climb, descent and cruise (`neuralfuel.greybox.operation_blocks`) give a part of the distillation pool, the lift-coefficient bound of P7 and the standardization constants of the network. Their fuel flow is that of the grey box; they are not a data term. The assumed operation is a training input only, not a coverage: the run record keeps its box as `distil_operation`.
 
 ### Distillation
 
@@ -201,7 +220,7 @@ The distillation (`neuralfuel.train.distil`) has no data term. Per update step t
 - the floor term: mean of max(0, f_floor - f)² on 4,096 of the other pool states, with f_floor the idle floor of the grey box and a slope of 0.5 in eps below `loss.eps_powered`, so that a network on the floor still has f_eps > 0;
 - the constraint terms P1 to P3, P6 and P7 with the weights of `loss`, multiplied by 333 (P1, P2, P6, P7) and by 3,000 (P3), and with training margins: f_ln m >= 0.05 (P2), f_eps >= 0.2 (P3), M f_M >= p6_min + 0.2 (P6) and f_M >= g + 0.1 (P7). The stored constraint settings keep the limits of `LossConfig`.
 
-The pool holds 2^21 states, fixed for the run: 40 % collocation states over the type envelope with eps from -0.08 to 0.15, 20 % the same from 1,000 ft to the lowest altitude of the type with Mach from 0.25, and 40 % inside the valid envelope, in equal parts per phase. The energy rate of the collocation states is split at random into sin_gamma and acc_in (acc_in uniform from -0.03 to 0.03), because the grey box depends only on their sum. The optimizer is AdamW with the learning rate 0.002, the cosine schedule of `train` and the weight decay 1e-4. The budget is 19,500 update steps; the network of the last step is kept. The validation loss is the teacher term on 65,536 other states drawn in the same way.
+The pool holds 2^21 states, fixed for the run: 40 % collocation states over the type envelope with eps from -0.08 to 0.15, 20 % the same from 1,000 ft to the lowest altitude of the type with Mach from 0.25, and 40 % inside the box of the assumed operation, in equal parts per phase. The energy rate of the collocation states is split at random into sin_gamma and acc_in (acc_in uniform from -0.03 to 0.03), because the grey box depends only on their sum. The optimizer is AdamW with the learning rate 0.002, the cosine schedule of `train` and the weight decay 1e-4. The budget is 19,500 update steps; the network of the last step is kept. The validation loss is the teacher term on 65,536 other states drawn in the same way.
 
 Before the pool is split into the two terms, the outputs of the teacher are checked on the whole pool and on the validation states: a fuel flow that is not finite and positive (ln F NaN or infinite, also in the powered branch or the floor of `parts`) at any state stops the distillation with exit code 2 and the number of these states. A teacher without `parts` is then powered at every state.
 
@@ -224,7 +243,9 @@ On the A320 with CFM56-5B engines, with a grey-box level fitted to fuel totals, 
 
 ### Model and run record
 
-The model has the tier `open`, the accuracy statement of the settings file and the settings of the grey box (`teacher`, also in the ONNX metadata entry `neuralfuel_teacher`). The run record holds them too, and in addition `distillation` (the settings of `DistilConfig`), `pool` (the numbers of pool states at the teacher term, at the floor and of the validation) and `init` `distilled from a teacher`. Its `local_envelope` and `envelope` are the envelope of the assumed operation. The grey box is not valid in descent (its idle floor is the ICAO idle fuel flow, which is too low in flight), so `valid_phases` holds climb and cruise by default.
+The model has the tier `open`, the accuracy statement of the settings file and the settings of the grey box (`teacher`, also in the ONNX metadata entry `neuralfuel_teacher`). The run record holds them too, and in addition `distillation` (the settings of `DistilConfig`), `pool` (the numbers of pool states at the teacher term, at the floor and of the validation) and `init` `distilled from a teacher`. Its `coverage` and `local_data_coverage` hold the data coverage of the settings file, and `distil_operation` holds the box of the assumed operation. The model coverage of an open-tier model has the energy rate from `eps_powered` up (the part of the eps range of the constraint settings above it) and no descent: no state with a geometric vertical speed below -300 ft/min (`min_vs_fpm`). The grey box is not valid in descent (its idle floor is the ICAO idle fuel flow, which is too low in flight), so `valid_phases` holds climb and cruise by default. For the shipped open-tier models, the data coverage is cruise only: climb is inside the model coverage (physics), not tested by data.
+
+The checks of the new model (`.check.json`, see "Quality check of a model of a new type" in [federated.md](federated.md)) use the box of the assumed operation for their limits, as before. Report-only rows (status `info`) give the deviation from the grey box and the cruise-grid checks over the data coverage and over the whole model coverage.
 
 ### Python
 
@@ -236,7 +257,15 @@ st = greybox.read_settings("a320-open.toml")
 teacher = greybox.GreyBox(st["teacher"], st["aircraft"])
 blocks, windows = greybox.operation_blocks(st["operation"], teacher, st["aircraft"])
 cfg = distil_config(aircraft=st["aircraft"])
-model, rec = distil(teacher, blocks, windows, st["accuracy"], cfg, DistilConfig())
+model, rec = distil(
+    teacher,
+    blocks,
+    windows,
+    st["accuracy"],
+    cfg,
+    DistilConfig(),
+    data=st["data_coverage"],
+)
 ```
 
 ## Python

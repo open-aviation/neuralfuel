@@ -88,8 +88,9 @@ def main():
         p = rec["protection"]
         print(
             f"user {name}: {rec['n_train_blocks']} training blocks, teacher weight "
-            f"{p['teacher_weight']:g}, {100 * p['share_inside_local_envelope']:.1f} % "
-            "of the protection points inside the declared region"
+            f"{p['teacher_weight']:g}, "
+            f"{100 * p['share_inside_local_data_coverage']:.1f} % of the protection "
+            "points inside the declared region"
         )
 
     # maintainer: quality check of each contribution against the base
@@ -107,7 +108,7 @@ def main():
         )
 
     # maintainer: weight average of the two contributions
-    regions = [records[n]["local_envelope"] for n in contrib]
+    regions = [records[n]["local_data_coverage"] for n in contrib]
     merged, rec = average(base, list(contrib.values()), regions)
     print(
         f"\nmerged: {rec['method']}, weights "

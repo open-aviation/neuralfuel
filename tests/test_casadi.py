@@ -20,7 +20,7 @@ def test_casadi_matches_pytorch(syn_prepared, tmp_path, casadi_ops):
     model, _ = train(blocks, windows, cfg, log=lambda s: None)
     path = tmp_path / "m.onnx"
     export_onnx(model, path, casadi=casadi_ops)
-    x = random_inputs(model.envelope, 200, seed=0)
+    x = random_inputs(model.coverage["data"], 200, seed=0)
     for expand in (False, True):
         r = casadi_check(model, path, x, expand=expand, repeat=1)
         assert r["states"] == 200
@@ -54,19 +54,19 @@ def test_example_optimizer_checks_the_fixed_inputs():
     from pathlib import Path
 
     from neuralfuel.inference import casadi_function, onnx_metadata
-    from neuralfuel.reference import model_inputs
-    from neuralfuel.support import in_envelope
+    from neuralfuel.support import _in_model, coverage_of
 
     root = Path(__file__).parent.parent
     ex = runpy.run_path(str(root / "examples" / "05_casadi_optimize.py"))
     onnx_path = root / "models" / "a320" / "nf-a320-cfm56_5b.onnx"
-    env = onnx_metadata(onnx_path)["envelope"]
+    cov = onnx_metadata(onnx_path)["coverage"]
     f = casadi_function(onnx_path)
-    assert ex["best_range"](f, env, 72000.0)[3] == "outside the envelope"
-    m, h, _, status = ex["best_range"](f, env, 62000.0)
+    assert ex["best_range"](f, cov, 30000.0)[3] == "outside the model coverage"
+    m, h, _, status, code = ex["best_range"](f, cov, 62000.0)
     assert status == "Solve_Succeeded"
-    x = model_inputs(m, h, 62000.0, ex["DT_ISA"], 0.0)
-    assert in_envelope(env, x).all()
+    x = ex["level_inputs"](m, h, 62000.0)
+    assert _in_model(cov["model"], x).all()
+    assert code == coverage_of(cov, x)[0] and code in ("data", "model")
 
 
 def test_casadi_function_refuses_external_data(tmp_path):
@@ -101,9 +101,9 @@ def test_casadi_function_refuses_external_data(tmp_path):
         casadi_function(path)
 
 
-def test_example_bounds_without_cruise_limit():
-    """examples/05: an envelope without steady windows (no W/delta limit of cruise)
-    still gives the level-flight bounds."""
+def test_example_bounds_from_the_model_coverage():
+    """examples/05: the optimizer bounds are those of the model coverage (Mach, CAS
+    and altitude), and a narrower model coverage moves the optimum to its bound."""
     import copy
     import importlib.util
     from pathlib import Path
@@ -117,11 +117,10 @@ def test_example_bounds_without_cruise_limit():
     ex = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(ex)
     onnx_path = root / "models/a320/nf-a320-cfm56_5b-xs.onnx"
-    env = copy.deepcopy(onnx_metadata(onnx_path)["envelope"])
-    env["cruise"].update(max_wd_t=None, max_cl=None)
-    m, h, sar, status = ex.best_range(casadi_function(onnx_path), env, 62000.0)
-    lv = env["phases"]["level"]
-    assert (
-        lv["mach"][0] <= m <= lv["mach"][1] and lv["alt_ft"][0] <= h <= lv["alt_ft"][1]
-    )
+    cov = copy.deepcopy(onnx_metadata(onnx_path)["coverage"])
+    cov["model"]["mach"][1] = 0.74
+    m, h, sar, status, _ = ex.best_range(casadi_function(onnx_path), cov, 62000.0)
+    reg = cov["model"]
+    assert m == pytest.approx(0.74, abs=1e-6)
+    assert reg["alt_ft"][0] <= h <= reg["alt_ft"][1]
     assert sar > 0 and status

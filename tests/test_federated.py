@@ -19,6 +19,7 @@ from neuralfuel.aggregate import (
     combine,
     differences,
     record_problems,
+    source_problems,
 )
 from neuralfuel.cli import main
 from neuralfuel.inference import predict
@@ -27,7 +28,7 @@ from neuralfuel.losses import LossConfig, teacher_points
 from neuralfuel.model import load, read_meta, save, state_hash
 from neuralfuel.quality import _row, check_model
 from neuralfuel.reference import compare, model_inputs, model_reference
-from neuralfuel.support import in_envelope, union_envelope
+from neuralfuel.support import _in_data, union_data
 from neuralfuel.train import TrainConfig, train, write_run
 
 LB = 2.20462
@@ -103,11 +104,11 @@ def test_protection_keeps_model_outside_local_region(base, data):
     prot, rec = continued(base, b, w)
     plain, rec0 = continued(base, b, w, teacher=0.0)
     assert rec["protection"]["teacher_weight"] == 10.0
-    assert rec["protection"]["points_in_shared_envelope"] > 0
+    assert rec["protection"]["points_in_shared_data_coverage"] > 0
     assert rec0["protection"]["teacher_weight"] == 0.0
     # states of the shared model outside the cruise-only region of the user
-    x = teacher_points(base.aircraft, LossConfig(), base.envelope)
-    out = in_envelope(base.envelope, x) & ~in_envelope(rec["local_envelope"], x)
+    x = teacher_points(base.aircraft, LossConfig(), base.coverage["data"])
+    out = _in_data(base.coverage["data"], x) & ~_in_data(rec["local_data_coverage"], x)
     assert out.sum() > 1000
 
     def move(m):
@@ -120,17 +121,21 @@ def test_protection_keeps_model_outside_local_region(base, data):
     assert r > 0.02
 
 
-def test_continued_envelope_is_union(base, data):
+def test_continued_data_coverage_is_union(base, data):
     b, w = cruise_only(*data)
     model, rec = continued(base, b, w, steps=50)
-    loc = rec["local_envelope"]
+    loc = rec["local_data_coverage"]
     assert loc["phases"]["climb"]["blocks"] == 0
-    assert model.envelope == rec["envelope"]
-    assert model.envelope["phases"]["climb"] == base.envelope["phases"]["climb"]
-    a = model.envelope["phases"]["all"]
+    assert model.coverage["data"] == rec["coverage"]["data"]
+    assert (
+        model.coverage["data"]["phases"]["climb"]
+        == base.coverage["data"]["phases"]["climb"]
+    )
+    a = model.coverage["data"]["phases"]["all"]
     assert (
         a["blocks"]
-        == base.envelope["phases"]["all"]["blocks"] + loc["phases"]["all"]["blocks"]
+        == base.coverage["data"]["phases"]["all"]["blocks"]
+        + loc["phases"]["all"]["blocks"]
     )
     assert rec["init_weights_sha256"] == state_hash(base)
 
@@ -143,7 +148,10 @@ def test_train_keeps_init_and_logs(base, data):
     b["tail"] = np.where(np.arange(len(b)) % 3, "A", "B")
     model, rec = train(b, data[1], cfg(10), base, lines.append)
     assert model is not base and state_hash(base) == h
-    assert base.envelope == before.envelope and base.aircraft == before.aircraft
+    assert (
+        base.coverage["data"] == before.coverage["data"]
+        and base.aircraft == before.aircraft
+    )
     assert rec["n_aircraft"] == 2
     assert any("continued from the model" in s and "protection" in s for s in lines)
     assert any(s.startswith("columns:") and "epoch = passes" in s for s in lines)
@@ -155,8 +163,8 @@ def test_train_keeps_init_and_logs(base, data):
 def test_train_phase_rule(base, data):
     rule = {"level_fpm": 200.0, "cruise_alt_ft": 28000.0}
     model, rec = train(*data, cfg(5), log=lambda s: None, phase_rule=rule)
-    assert model.envelope["phase_rule"] == rule
-    assert rec["local_envelope"]["phase_rule"] == rule
+    assert model.coverage["data"]["phase_rule"] == rule
+    assert rec["local_data_coverage"]["phase_rule"] == rule
 
 
 def test_predict_keeps_device(base, data):
@@ -168,26 +176,26 @@ def test_predict_keeps_device(base, data):
     assert next(m.parameters()).device.type == "cuda"
 
 
-def test_init_without_envelope_warns(base, data):
+def test_init_without_data_coverage_warns(base, data):
     old = copy.deepcopy(base)
-    old.envelope = None
+    old.coverage["data"] = None
     model, rec = continued(old, *data, steps=20)
-    assert "no valid envelope" in rec["protection"]["warning"]
-    assert rec["protection"]["points_in_shared_envelope"] == 0
-    assert model.envelope == rec["local_envelope"]
+    assert "no data coverage" in rec["protection"]["warning"]
+    assert rec["protection"]["points_in_shared_data_coverage"] == 0
+    assert model.coverage["data"] == rec["local_data_coverage"]
 
 
-def test_union_envelope(base, data):
+def test_union_data(base, data):
     b, w = cruise_only(*data)
-    e1 = base.envelope
+    e1 = base.coverage["data"]
     _, rec = continued(base, b, w, steps=10)
-    e2 = rec["local_envelope"]
-    u = union_envelope(e1, None, e2)
+    e2 = rec["local_data_coverage"]
+    u = union_data(e1, None, e2)
     for k in ("mach", "alt_ft", "mass_kg"):
         lo = min(e1["phases"]["level"][k][0], e2["phases"]["level"][k][0])
         assert u["phases"]["level"][k][0] == lo
     assert u["cruise"]["windows"] == e1["cruise"]["windows"] + e2["cruise"]["windows"]
-    assert union_envelope(None) is None
+    assert union_data(None) is None
 
 
 def test_cli_train_protects_by_default(capsys, tmp_path, base, data):
@@ -207,20 +215,20 @@ def test_average(base, data):
     b, w = cruise_only(*data)
     c1, r1 = continued(base, *data, steps=30, seed=1)
     c2, r2 = continued(base, b, w, steps=30, seed=2)
-    regions = [r1["local_envelope"], r2["local_envelope"]]
+    regions = [r1["local_data_coverage"], r2["local_data_coverage"]]
     m, rec = average(base, [c1, c2], regions)
     s1, s2, s = c1.state_dict(), c2.state_dict(), m.state_dict()
     k = "net.0.weight"
     assert torch.allclose(s[k], 0.5 * (s1[k] + s2[k]))
     # the base blocks and windows are counted once: base plus the local data
     for p in ("all", "level"):
-        n = base.envelope["phases"][p]["blocks"]
+        n = base.coverage["data"]["phases"][p]["blocks"]
         n += sum(r["phases"][p]["blocks"] for r in regions)
-        assert m.envelope["phases"][p]["blocks"] == n
-    n = base.envelope["cruise"]["windows"] + sum(
+        assert m.coverage["data"]["phases"][p]["blocks"] == n
+    n = base.coverage["data"]["cruise"]["windows"] + sum(
         r["cruise"]["windows"] for r in regions
     )
-    assert m.envelope["cruise"]["windows"] == n
+    assert m.coverage["data"]["cruise"]["windows"] == n
     m, rec = average(base, [c1, c2], regions, [3, 1])
     assert torch.allclose(m.state_dict()[k], 0.75 * s1[k] + 0.25 * s2[k])
     for bad in ([float("inf"), 1], [float("nan"), 1], [0, 1], [-1, 2]):
@@ -245,17 +253,17 @@ def test_average(base, data):
 def test_average_copies_buffers_of_the_base():
     shared = load(SHARED / "nf-a320-cfm56_5b-xs.pt")
     kids = [child(shared, b) for b in (0.001, 0.002, 0.003)]
-    m, _ = average(shared, kids, [shared.envelope] * 3)
+    m, _ = average(shared, kids, [shared.coverage["data"]] * 3)
     assert differences(shared, m) == []
     for k in (*BUFFERS, "theta_exp"):
         assert torch.equal(getattr(m, k), getattr(shared, k))
     assert torch.allclose(m.net[-1].bias, shared.net[-1].bias + 0.002)
     # large weights are normalized without an overflow
-    m, rec = average(shared, kids[:2], [shared.envelope] * 2, [1e308, 1e308])
+    m, rec = average(shared, kids[:2], [shared.coverage["data"]] * 2, [1e308, 1e308])
     assert [c["weight"] for c in rec["contributions"]] == [0.5, 0.5]
     assert torch.equal(m.x_std, shared.x_std)
     with pytest.raises(ValueError, match="too big"):
-        average(shared, kids[:2], [shared.envelope] * 2, [5e-324, 1e308])
+        average(shared, kids[:2], [shared.coverage["data"]] * 2, [5e-324, 1e308])
 
 
 def test_average_refuses_different_standardization(base, data):
@@ -263,7 +271,7 @@ def test_average_refuses_different_standardization(base, data):
     other, _ = train(b[b.cruise].reset_index(drop=True), w, cfg(20), log=lambda s: None)
     assert any("standardization" in d for d in differences(base, other))
     with pytest.raises(ValueError, match="standardization"):
-        average(base, [other], [other.envelope])
+        average(base, [other], [other.coverage["data"]])
     xs = copy.deepcopy(base)
     xs.temperature = "free"
     assert differences(base, xs)
@@ -297,11 +305,11 @@ def test_cli_merge(capsys, tmp_path, base, data):
     meta = read_meta(out_pt)["aggregation"]
     assert meta["base_weights_sha256"] == state_hash(base)
     assert len(meta["contributions"]) == 2
-    assert load(out_pt).envelope is not None
+    assert load(out_pt).coverage["data"] is not None
     # the merge record next to the weights file
     mr = json.loads((tmp_path / "merged.merge.json").read_text())
     assert mr["method"] == "average" and mr["base_weights_sha256"] == state_hash(base)
-    assert mr["envelope"] == load(out_pt).envelope
+    assert mr["coverage"] == load(out_pt).coverage
     assert {r["check"] for r in mr["quality_check"]["checks"]} >= {"fuel_level"}
     assert out["merge_record"] == str(tmp_path / "merged.merge.json")
     # the P7 settings travel from the base through the contributions to the merge
@@ -339,7 +347,7 @@ def test_cli_merge(capsys, tmp_path, base, data):
     (tmp_path / "self").mkdir()
     shutil.copyfile(bp, tmp_path / "self" / "model.pt")
     (tmp_path / "self" / "run.json").write_text(
-        json.dumps({**rb, "local_envelope": base.envelope})
+        json.dumps({**rb, "local_data_coverage": base.coverage["data"]})
     )
     code, out = merge(str(tmp_path / "self"))
     assert code == 1 and "the base" in out["differences"][0]
@@ -381,18 +389,19 @@ def test_one_record_check(capsys, tmp_path, base, data):
     save(m, d / "model.pt", meta=meta)
     code, out = run_cli(capsys, "merge", str(d), "--base", bp, "--out", str(d / "x.pt"))
     assert code == 1 and "different base models" in out["differences"][0]
-    # without the declared region, or with a region that does not give the envelope
+    # without the declared region, or with a region that does not give the data
+    # coverage
     p = record_problems(
-        m, {k: v for k, v in rec.items() if k != "local_envelope"}, base
+        m, {k: v for k, v in rec.items() if k != "local_data_coverage"}, base
     )
     assert "no declared region" in p["region"][0]
     moved = copy.deepcopy(rec)
-    moved["local_envelope"]["phases"]["level"]["mach"][1] += 0.05
+    moved["local_data_coverage"]["phases"]["level"]["mach"][1] += 0.05
     assert "not the union" in record_problems(m, moved, base)["region"][0]
     moved = {**rec, "n_train_blocks": rec["n_train_blocks"] + 1}
     assert "n_train_blocks" in record_problems(m, moved, base)["region"][0]
     d = tmp_path / "noregion"
-    write_run(m, {k: v for k, v in rec.items() if k != "local_envelope"}, d)
+    write_run(m, {k: v for k, v in rec.items() if k != "local_data_coverage"}, d)
     code, out = run_cli(capsys, "merge", str(d), "--base", bp, "--out", str(d / "x.pt"))
     assert code == 1 and "declared region" in out["differences"][0]
     # check-model fails (not warns) without the declared region; a NaN weight keeps
@@ -400,7 +409,7 @@ def test_one_record_check(capsys, tmp_path, base, data):
     nan = copy.deepcopy(m)
     with torch.no_grad():
         nan.net[0].weight[0, 0] = float("nan")
-    r = {k: v for k, v in rec.items() if k != "local_envelope"}
+    r = {k: v for k, v in rec.items() if k != "local_data_coverage"}
     write_run(nan, {**r, "weights_sha256": state_hash(nan)}, tmp_path / "nan")
     code, out = run_cli(
         capsys, "check-model", str(tmp_path / "nan" / "model.pt"), "--base", bp
@@ -409,18 +418,90 @@ def test_one_record_check(capsys, tmp_path, base, data):
     assert code == 1 and st["declared_region"] == "fail" and st["base"] == "pass"
 
 
+def test_record_check_of_the_model_coverage(base, data):
+    """A contribution whose stored model coverage was edited (the run record keeps
+    the values of the base) fails the record check, and so the quality check."""
+    from neuralfuel.quality import check_model
+
+    m, rec = continued(base, *data, steps=10, seed=2)
+    assert record_problems(m, rec, base)["region"] == []
+    wide = copy.deepcopy(m)
+    wide.coverage["model"]["alt_ft"] = [0.0, 99999.0]
+    region = record_problems(wide, rec, base)["region"]
+    assert any("aircraft and constraint settings" in r for r in region)
+    assert any("run record differs" in r for r in region)
+    assert any("that of the base" in r for r in region)
+    # the record edited in the same way: still not the derived region nor the base
+    rec2 = copy.deepcopy(rec)
+    rec2["coverage"]["model"]["alt_ft"] = [0.0, 99999.0]
+    region = record_problems(wide, rec2, base)["region"]
+    assert not any("run record differs" in r for r in region)
+    assert any("aircraft and constraint settings" in r for r in region)
+    res = check_model(wide, base, rec)
+    st = {r["check"]: r["status"] for r in res["checks"]}
+    assert st["declared_region"] == "fail" and not res["ok"]
+
+
+def test_merge_refuses_mixed_data_sources(capsys, tmp_path, base, data):
+    """Contributions with different data sources of their coverage are not merged:
+    average and combine raise ValueError, merge refuses with exit code 1."""
+    k1, k2 = child(base, 0.001), child(base, 0.002)
+    k2.coverage = {**k2.coverage, "data_source": "fuel totals"}
+    regions = [base.coverage["data"]] * 2
+    assert "different data sources" in source_problems(base, [k1, k2])[0]
+    assert source_problems(base, [k1, child(base, 0.003)]) == []
+    with pytest.raises(ValueError, match="different data sources"):
+        average(base, [k1, k2], regions)
+    with pytest.raises(ValueError, match="different data sources"):
+        combine(base, [k1, k2], regions, cfg(1), 128, 64, log=lambda s: None)
+    # the CLI: a contribution whose model and run record name fuel totals
+    m1, r1 = continued(base, *data, steps=10, seed=1)
+    m2, r2 = continued(base, *data, steps=10, seed=2)
+    m2.coverage = {**m2.coverage, "data_source": "fuel totals"}
+    r2 = {**r2, "coverage": m2.coverage}
+    write_run(m1, r1, tmp_path / "c1")
+    write_run(m2, r2, tmp_path / "c2")
+    save(base, tmp_path / "base.pt")
+    code, out = run_cli(
+        capsys,
+        "merge",
+        str(tmp_path / "c1"),
+        str(tmp_path / "c2"),
+        "--base",
+        str(tmp_path / "base.pt"),
+        "--out",
+        str(tmp_path / "x.pt"),
+    )
+    assert code == 1 and "different data sources" in out["differences"][0]
+    assert not (tmp_path / "x.pt").exists()
+
+
 def test_combine_keeps_settings_of_the_base(base, data):
     c = copy.deepcopy(base)
-    c.envelope["phase_rule"]["level_fpm"] = 450.0
+    c.coverage["data"]["phase_rule"]["level_fpm"] = 450.0
     kid = child(c, 0.001)
     m, _ = combine(
-        c, [kid], [c.envelope], cfg(1), n_points=128, n_val=64, log=lambda s: None
+        c,
+        [kid],
+        [c.coverage["data"]],
+        cfg(1),
+        n_points=128,
+        n_val=64,
+        log=lambda s: None,
     )
-    assert m.envelope["phase_rule"]["level_fpm"] == 450.0
-    # envelopes that cannot be joined stop combine before the training
+    assert m.coverage["data"]["phase_rule"]["level_fpm"] == 450.0
+    # data coverages that cannot be joined stop combine before the training
     lines = []
     with pytest.raises(ValueError, match="phase rule"):
-        combine(base, [child(base, 0.001)], [c.envelope], cfg(1), 128, 64, lines.append)
+        combine(
+            base,
+            [child(base, 0.001)],
+            [c.coverage["data"]],
+            cfg(1),
+            128,
+            64,
+            lines.append,
+        )
     assert lines == []
 
 
@@ -428,7 +509,7 @@ def test_combine(base, data):
     b, w = cruise_only(*data)
     c1, r1 = continued(base, *data, steps=30, seed=1)
     c2, r2 = continued(base, b, w, steps=30, seed=2)
-    regions = [r1["local_envelope"], r2["local_envelope"]]
+    regions = [r1["local_data_coverage"], r2["local_data_coverage"]]
     lines = []
     m, rec = combine(
         base, [c1, c2], regions, cfg(40), n_points=8192, n_val=2048, log=lines.append
@@ -437,7 +518,7 @@ def test_combine(base, data):
     assert not any("epoch" in s for s in lines)
     assert any(s.startswith("columns:") and "validation points" in s for s in lines)
     assert not differences(base, m)
-    assert m.envelope["phases"]["climb"]["blocks"] > 0
+    assert m.coverage["data"]["phases"]["climb"]["blocks"] > 0
     assert m.constraints["drag_rise"] == base.constraints["drag_rise"]
 
 
@@ -567,14 +648,15 @@ def test_quality_check(base, data, base_cache, fuel_run):
 
 
 def test_fuel_level_needs_overlap(base, base_cache):
-    """fuel_level gives the number of cruise grid states inside the base envelope and
+    """fuel_level gives the number of cruise grid states inside the base data
+    coverage and
     the declared region; with none it is not measured (a warning), not a value of
     other states."""
     c = child(base, 0.01)
-    res = check_model(c, base, declared=base.envelope, cache=base_cache)
+    res = check_model(c, base, declared=base.coverage["data"], cache=base_cache)
     row = next(r for r in res["checks"] if r["check"] == "fuel_level")
     assert row["states"] > 0 and row["value"] > 0.1
-    low = copy.deepcopy(base.envelope)
+    low = copy.deepcopy(base.coverage["data"])
     low["phases"]["level"]["alt_ft"] = [5000.0, 6000.0]  # no cruise state
     res = check_model(c, base, declared=low, cache=base_cache)
     row = next(r for r in res["checks"] if r["check"] == "fuel_level")
@@ -632,8 +714,17 @@ def test_cli_check_model(capsys, tmp_path, base, fuel_run, monkeypatch):
     for bad, words in (
         ([rec], "root must be an object"),
         ({**rec, "protection": [1]}, "'protection'"),
-        ({**rec, "local_envelope": [1, 2]}, "'local_envelope' is not an envelope"),
-        ({**rec, "local_envelope": {**rec["local_envelope"], "phases": []}}, "phases"),
+        (
+            {**rec, "local_data_coverage": [1, 2]},
+            "'local_data_coverage' is not complete",
+        ),
+        (
+            {
+                **rec,
+                "local_data_coverage": {**rec["local_data_coverage"], "phases": []},
+            },
+            "phases",
+        ),
         ({**rec, "n_train_blocks": "many"}, "'n_train_blocks'"),
     ):
         (tmp_path / "solo" / "run.json").write_text(json.dumps(bad))
@@ -659,20 +750,41 @@ def test_compare_with_model_reference(base, data):
     assert all("reference" not in r for r in hidden["best_range_mach"]["rows"])
 
 
-def test_compare_flags_best_mach_outside_envelope():
+def test_compare_flags_best_mach_outside_coverage():
+    """Each best-range Mach has a flag outside the data coverage and a flag outside
+    the model coverage; the grid of compare is inside the model coverage."""
+    from neuralfuel.support import _in_model, coverage_of
+
     shared = load(SHARED / "nf-a320-cfm56_5b.pt")
     # a level-flight Mach range that ends below the best-range Mach
-    shared.envelope["phases"]["level"]["mach"][1] = 0.70
-    rows = compare(shared, model_reference(shared))["best_range_mach"]
+    shared.coverage["data"]["phases"]["level"]["mach"][1] = 0.70
+    res = compare(shared, model_reference(shared))
+    rows = res["best_range_mach"]
     dT = rows["dT_isa_k"]
+    assert dT == 0.5 * sum(shared.coverage["model"]["dT_isa_k"])
     for r in rows["rows"]:
         x = model_inputs([r["model"], r["reference"]], r["alt_ft"], r["mass_kg"], dT, 0)
-        out = ~in_envelope(shared.envelope, x)
-        assert [r["model_outside_envelope"], r["reference_outside_envelope"]] == list(
-            out
-        )
+        code = coverage_of(shared.coverage, x)
+        inside = _in_model(shared.coverage["model"], x)
+        assert [
+            r["model_outside_data_coverage"],
+            r["reference_outside_data_coverage"],
+        ] == list(code != "data")
+        assert [
+            r["model_outside_model_coverage"],
+            r["reference_outside_model_coverage"],
+        ] == list(~inside)
         assert isinstance(r["model_at_lower_bound"], bool)
-    assert any(r["model"] > 0.70 and r["model_outside_envelope"] for r in rows["rows"])
+    assert any(
+        r["model"] > 0.70 and r["model_outside_data_coverage"] for r in rows["rows"]
+    )
+    assert not any(r["model_outside_model_coverage"] for r in rows["rows"])
+    for q in res["phases"].values():
+        assert 0 <= q["in_data_coverage"] <= q["n"]
+    # a model coverage that ends below the best-range Mach
+    shared.coverage["model"]["mach"][1] = 0.72
+    rows = compare(shared, model_reference(shared))["best_range_mach"]["rows"]
+    assert any(r["model_outside_model_coverage"] for r in rows)
 
 
 def test_cli_compare(capsys, tmp_path, base):

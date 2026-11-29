@@ -1,6 +1,6 @@
 # Shared models
 
-One folder per aircraft type. The folder name is the ICAO type code in lower case. Each folder has a model card (`README.md`) with the files, the settings, the evidence, the checks, the valid envelope and the limits of its models.
+One folder per aircraft type. The folder name is the ICAO type code in lower case. Each folder has a model card (`README.md`) with the files, the settings, the evidence, the checks, the data coverage, the model coverage and the limits of its models.
 
 ## Models
 
@@ -26,13 +26,24 @@ One folder per aircraft type. The folder name is the ICAO type code in lower cas
 | [`b789/`](b789/README.md) | all | open | standard, xs | 3.5 | 4.4 | climb, cruise | engine not known; assumed mass |
 | [`b78x/`](b78x/README.md) | all | open | standard, xs | 3.5 | 3.9 | climb, cruise | engine not known; assumed mass |
 
-"all" in the engine column: the model is for all engines of the type (the file has no engine family). For the recorder model, the cruise fuel error column gives the cruise MAPE of its test split (1.76 % standard, 1.77 % xs); it has no accuracy statement in the file. For the open-tier models the numbers are the accuracy statement of the files, the same for both sizes. `uv run neuralfuel models` prints the same list from the metadata of the files.
+"all" in the engine column: the model is for all engines of the type (the file has no engine family). For the recorder model, the cruise fuel error column gives the cruise MAPE of its test split (1.76 % standard, 1.77 % xs); it has no accuracy statement in the file. For the open-tier models the numbers are the accuracy statement of the files, the same for both sizes. `uv run neuralfuel models` prints the same list from the metadata of the files, with the data source of the data coverage of each model.
+
+## Coverage
+
+Each model has two regions of flight states. Both are stored in the model file and in the ONNX metadata (see "Coverage" in [`docs/use.md`](../docs/use.md)).
+
+- **Data coverage**: the region supported by measurements. The accuracy statement (cruise fuel error and systematic uncertainty) refers to this region. For the recorder model it is the region of its training data. For an open-tier model it is the region of the cruise fuel totals that its level was fitted to.
+- **Model coverage**: the region where the physics supports the model. The physical constraints of the training hold there, and the aircraft limits bound it: Mach up to the MMO, CAS up to the VMO, the mass and altitude ranges of the type. It is the same definition for both tiers.
+
+A state inside the model coverage only is physically consistent, but no data tests it. Use such a state with care, and report the share of such states with a result. `predict(model, x, coverage=True)` gives the code `data`, `model` or `outside` of each state.
+
+For the shipped open-tier models the data coverage is cruise only. The fuel totals come from cruise, so climb and descent have no data. Climb is a valid phase of these models because it is inside the model coverage (physics), but no data tests it. Most open-tier models have no temperature in their evidence: their data coverage then has no limit of the ISA deviation. The data coverage of the open-tier models is published as aggregates of many runs: each bound is the 1 % or 99 % quantile of the run means, rounded outward (Mach to 0.005, altitude to 500 ft, mass to 1 t, W/delta to 1 t for a narrow body and 5 t for a wide body, ISA deviation to 1 K), and the number of runs is rounded down to two significant digits.
 
 ## Open tier
 
 A model of the `open` tier is made without flight-recorder data. The shape of the fuel flow (the change with Mach, altitude, mass and energy rate) comes from physics: a grey box with the drag model of aerox and one engine law with the engine constants of the ICAO engine databank (see "Grey box" in [`docs/model.md`](../docs/model.md)). The models were made with three versions of aerox: seven with aerox 0.5, eight with aerox 0.7 and three (A359, B789, B78X) with aerox 0.7.1. The drag of the types of the older models is the same in aerox 0.7.1. Each model card states the aerox version of its model. The level of the fuel flow (one factor for all states) is fitted to the fuel totals in public ACARS messages. The network is then distilled from the grey box with `neuralfuel release-open` (see [`docs/training.md`](../docs/training.md)).
 
-An open-tier model is valid in climb and cruise. It is not valid in descent: the grey box has the ICAO idle fuel flow as its floor, which is too low in flight. Its valid envelope is the envelope of an assumed operation, not of measured flight data.
+An open-tier model is valid in climb and cruise. It is not valid in descent: the grey box has the ICAO idle fuel flow as its floor, which is too low in flight. Its model coverage has no descent: no state with a geometric vertical speed below -300 ft/min (`min_vs_fpm`), and an energy rate from -0.005. Its data coverage is the region of the cruise fuel totals of its level; climb is inside its model coverage only. The distillation used states of an assumed operation (the run record keeps their box as `distil_operation`); they are a training input, not a coverage.
 
 `neuralfuel.model.load` takes the recorder model of a type (of the engine family, if `engine` is given) if there is one. Otherwise it takes the open-tier model and gives an `OpenTierWarning` once per file, with the accuracy statement: for example `load("b738")`, or `load("a320", engine="v2500")`, because this folder has no V2500 recorder model. A type with open-tier models of two engine families needs `engine=...`: `load("a20n")` raises `ValueError`. `tier="open"` loads an open-tier model without the warning.
 
@@ -50,7 +61,7 @@ Some parts of these numbers are assumptions, not measurements:
 
 - The base values of the cruise fuel error (2.5 % and 3.0 %) come from a test on A320 recorder data that was reduced to reports like those in the messages. The rule assumes that these values also apply to the other types.
 - The term for the fleet fallback value of the mass, the term for an unknown engine and the added points of the cruise rule are assumed values.
-- The only test against recorder data is the A320 with CFM56-5B engines. There, the fuel flow of the open-tier model is 0.3 % lower than that of the recorder model on average over the cruise states inside both valid envelopes, and from 1.9 % lower to 0.4 % higher state by state.
+- The only test against recorder data is the A320 with CFM56-5B engines. There, the fuel flow of the open-tier model is 0.35 % lower than that of the recorder model on average over the cruise states inside the data coverage of both models, and from 2.1 % lower to 0.4 % higher state by state.
 
 The evidence of a level is of two kinds:
 
@@ -65,12 +76,12 @@ For each model, the folder has these files:
 
 | File | Content |
 |---|---|
-| `.pt` | The model: weights, standardization, temperature rule, aircraft settings, valid envelope, tier and accuracy statement, and for an open-tier model the settings of the grey box. Training continues from this file. |
+| `.pt` | The model: weights, standardization, temperature rule, aircraft settings, coverage (data coverage, its data source and model coverage), tier and accuracy statement, and for an open-tier model the settings of the grey box. Training continues from this file (not from an open-tier model: a first model from flight data for such a type is trained from scratch). |
 | `.onnx` | The same network for use without PyTorch (onnxruntime, CasADi). Made from the `.pt` with `neuralfuel export` or `release-open`. |
 | `.run.json` | Training record (a model trained directly, for example with `neuralfuel release`, or distilled with `neuralfuel release-open`). |
 | `.validation.json` | Validation report (a model trained directly on flight data). |
-| `.check.json` | Result of the checks of a model of a new type (an open-tier model, written by `neuralfuel release-open`). |
-| `.merge.json` | Merge record (a merged model, written by `neuralfuel merge`): the method, the hashes of the base and of the contributions, the union envelope and the quality check against the base. |
+| `.check.json` | Result of the checks of a model of a new type (an open-tier model, written by `neuralfuel release-open`). Its report-only rows (status `info`) give the deviation from the grey box over the data coverage and over the whole model coverage. |
+| `.merge.json` | Merge record (a merged model, written by `neuralfuel merge`): the method, the hashes of the base and of the contributions, the coverage of the merged model and the quality check against the base. |
 
 A model has one of three layouts:
 
@@ -82,6 +93,6 @@ A model has one of three layouts:
 
 File names: `nf-<type>-<engine family>.pt` for the standard size, and the same name with `-xs` for the small size. A model for all engines of a type has no engine part: `nf-<type>.pt`. A model of the `open` tier (made from open data) has `-open` before the size part: `nf-<type>-<engine family>-open.pt` and `nf-<type>-<engine family>-open-xs.pt`. The tiers are explained in [`docs/model.md`](../docs/model.md). A file without a tier, such as the A320 recorder files, is a `recorder` model.
 
-`neuralfuel.model.load("a320")` loads a model of this folder by its type designator, and `uv run neuralfuel models` lists the models with their engine family, tier, size and accuracy statement. Both read the type, the engine family, the tier and the size from the metadata of each file, not from its name (see [`docs/use.md`](../docs/use.md)).
+The package on PyPI holds this folder as `neuralfuel/models`. `neuralfuel.model.load("a320")` loads a model of this folder by its type designator, and `uv run neuralfuel models` lists the models with their engine family, tier, size and accuracy statement. Both read the type, the engine family, the tier and the size from the metadata of each file, not from its name (see [`docs/use.md`](../docs/use.md)).
 
 The file names and the two sizes are explained in [`docs/model.md`](../docs/model.md), the use of the files in [`docs/use.md`](../docs/use.md). The maintainers publish a new shared model as described in [`docs/federated.md`](../docs/federated.md), section "Workflow for a maintainer".

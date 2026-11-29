@@ -44,9 +44,18 @@ from .privacy import (
     number_text,
     settings_spec,
 )
-from .support import ENVELOPE, data_envelope, in_envelope
+from .support import (
+    CODES,
+    COVERAGE,
+    _in_data,
+    coverage_of,
+    data_coverage,
+    make_coverage,
+    model_region,
+    random_model_inputs,
+)
 
-REPORT_FORMAT = "neuralfuel-validation-2"
+REPORT_FORMAT = "neuralfuel-validation-3"
 SPLITS = ("train", "val", "test")
 # drag-rise test (P7, only for a model with P7 settings): grid points in Mach (from
 # the lower Mach of P7 to the MMO), altitude, mass and ISA deviation, and the
@@ -800,26 +809,40 @@ SURVEILLANCE_VARIANT = (
     "{} kt, temperature unchanged; the schema has no wind, so airspeed from "
     "groundspeed and wind is not tested"
 )
-ENVELOPE_SOURCES = ("model file", "training split of the validated data")
+COVERAGE_SOURCES = ("model file", "training split of the validated data")
 
 
-def envelope_section(model, te, tr, tr_windows, ac, prep_config=None):
-    """The valid envelope of the model (from the file, or from the training split of
-    the validated data) and the share of the evaluated blocks outside it."""
-    env, src = model.envelope, ENVELOPE_SOURCES[0]
-    if env is None:
+def coverage_section(model, te, tr, tr_windows, ac, lc, prep_config=None):
+    """The coverage of the model (from the file, or from the training split of the
+    validated data with the model coverage of the settings) and, per phase, the share
+    of the evaluated blocks outside the data coverage ('evaluated_outside_pct') and
+    in the data coverage, in the model coverage only and outside both
+    ('evaluated_pct', neuralfuel.support.coverage_of)."""
+    cov, src = model.coverage, COVERAGE_SOURCES[0]
+    if cov is None:
         pc = prep_config or PrepConfig()
         rule = {"level_fpm": pc.level_fpm, "cruise_alt_ft": pc.cruise_alt_ft}
-        env = data_envelope(tr, tr_windows, ac.wing_area_m2, **rule)
-        src = ENVELOPE_SOURCES[1]
-    inside = in_envelope(env, te[FEATURES])
-    out = {"source": src, "evaluated_outside_pct": {}}
+        cov = make_coverage(
+            data_coverage(tr, tr_windows, ac.wing_area_m2, **rule),
+            "training data",
+            model_region(ac, lc, model.tier),
+        )
+        src = COVERAGE_SOURCES[1]
+    x = te[FEATURES]
+    inside = (
+        _in_data(cov["data"], x) if cov["data"] is not None else np.zeros(len(te), bool)
+    )
+    codes = coverage_of(cov, x)
+    out = {"source": src, "evaluated_outside_pct": {}, "evaluated_pct": {}}
     for p in ("all", "climb", "level", "descent"):
         sel = np.ones(len(te), bool) if p == "all" else (te.phase == p).to_numpy()
         out["evaluated_outside_pct"][p] = (
             100 * (~inside[sel]).mean() if sel.any() else None
         )
-    out["description"] = env
+        out["evaluated_pct"][p] = {
+            c: (100 * (codes[sel] == c).mean() if sel.any() else None) for c in CODES
+        }
+    out["description"] = cov
     return out
 
 
@@ -885,8 +908,8 @@ def validate(
     them).
 
     prep_config: the PrepConfig of the preparation that made the blocks (the 'config'
-    of prep.json). It sets block_s and window_s of cfg, the phase settings of an
-    envelope made from the data and the preparation of the surveillance test. With
+    of prep.json). It sets block_s and window_s of cfg, the phase settings of a data
+    coverage made from the data and the preparation of the surveillance test. With
     None, the defaults of PrepConfig are used.
 
     Accuracy, trip fuel, steady-window accuracy, smoothness and the noise test use the
@@ -973,7 +996,9 @@ def validate(
             "steady_windows": steady_window_sd(pred, te, wt, cfg),
         },
         "noise_sensitivity": noise_sensitivity(m64, te, cfg),
-        "envelope": envelope_section(model, te, tr, tr_w, ac, prep_config),
+        "coverage_share": coverage_section(
+            model, te, tr, tr_w, ac, loss_cfg, prep_config
+        ),
         "coverage": {
             "evaluated": coverage(te, wt),
             "train": coverage(tr, windows[windows.split == "train"]),
@@ -992,17 +1017,31 @@ def validate(
 
 def teacher_section(model, te, ac, lc):
     """Deviation of a model with teacher settings (neuralfuel.greybox) from the
-    teacher, rebuilt with the installed aerox: at powered states over the type
-    envelope (greybox.deviation_states) and at the evaluated climb and level
-    blocks."""
-    from .greybox import GreyBox, deviation, ln_ff, teacher_deviation
+    teacher, rebuilt with the installed aerox: 'type_envelope_powered' at the states
+    of the gate of the quality check (greybox.deviation_states: still air over the
+    type envelope, eps from -0.005 to 0.08), 'model_coverage' at still-air states
+    drawn from the stored model coverage (support.random_model_inputs; for a model
+    without a coverage the one of its settings, support.model_region), and at the
+    evaluated climb and level blocks."""
+    from .greybox import (
+        DEVIATION_SEED,
+        DEVIATION_STATES,
+        GreyBox,
+        deviation,
+        ln_ff,
+        teacher_deviation,
+    )
 
     t = GreyBox(model.teacher, ac)
     x = te[te.phase.isin(["climb", "level"])][FEATURES].to_numpy(dtype=float)
+    cov = getattr(model, "coverage", None)
+    reg = cov["model"] if cov is not None else model_region(ac, lc, model.tier)
+    xm = random_model_inputs(reg, DEVIATION_STATES, DEVIATION_SEED)
     return {
         "teacher_aerox_version": model.teacher["aerox_version"],
         "aerox_version": dragmod.aerox_version(),
-        "envelope_powered": teacher_deviation(model, t, ac, lc),
+        "type_envelope_powered": teacher_deviation(model, t, ac, lc),
+        "model_coverage": teacher_deviation(model, t, ac, lc, x=xm),
         "evaluated_climb_level": deviation(ln_ff(model, x), ln_ff(t, x))
         if len(x)
         else None,
@@ -1191,10 +1230,11 @@ REPORT = {
         },
         **{f"rms_rel_change_pct_{k}": NUM for k in (*NOISE_INPUTS, "joint")},
     },
-    "envelope": {
-        "source": enum(*ENVELOPE_SOURCES),
+    "coverage_share": {
+        "source": enum(*COVERAGE_SOURCES),
         "evaluated_outside_pct": dict.fromkeys(_PHASES, NUM),
-        "description": ENVELOPE,
+        "evaluated_pct": dict.fromkeys(_PHASES, dict.fromkeys(CODES, NUM)),
+        "description": COVERAGE,
     },
     "coverage": {"evaluated": _COVERAGE, "train": _COVERAGE},
     "config": settings_spec(ValidationConfig),
@@ -1204,7 +1244,7 @@ REPORT = {
         "teacher_aerox_version": VERSION,
         "aerox_version": VERSION,
         **dict.fromkeys(
-            ("envelope_powered", "evaluated_climb_level"),
+            ("type_envelope_powered", "model_coverage", "evaluated_climb_level"),
             dict.fromkeys(("states", "mean_pct", "p99_pct"), NUM),
         ),
     },

@@ -82,15 +82,15 @@ Run every command from the repository root with `uv run`. Add `--json` when you 
    uv run neuralfuel train work/prep --init models/a320/nf-a320-cfm56_5b.pt --out work/run --seed 0 --device auto --json
    ```
 
-   The standardization constants, the temperature rule, the aircraft settings and the constraint settings of the shared model are kept, the settings of the drag-rise term P7 included. If the training stops because the drag table of the shared model cannot be reproduced, tell the user the two aerox versions of the message; the fix is to install the aerox version of the model. `--aircraft` and `--engine` are ignored with `--init`. The protection against forgetting is on; do not add `--no-protect` and do not change `--set temperature`. Keep the default budget of 19,500 update steps (about 10 minutes on a CPU, 3 minutes on a GPU). The first progress line names the base model hash and the protection setting. If the run record has a `protection.warning`, tell the user: the given model file has no valid envelope.
+   The standardization constants, the temperature rule, the aircraft settings and the constraint settings of the shared model are kept, the settings of the drag-rise term P7 included. If the training stops because the drag table of the shared model cannot be reproduced, tell the user the two aerox versions of the message; the fix is to install the aerox version of the model. `--aircraft` and `--engine` are ignored with `--init`. The protection against forgetting is on; do not add `--no-protect` and do not change `--set temperature`. Keep the default budget of 19,500 update steps (about 10 minutes on a CPU, 3 minutes on a GPU). The first progress line names the base model hash and the protection setting. If the run record has a `protection.warning`, tell the user: the given model file has no data coverage. `train --init` stops with exit code 2 for every open-tier model; for such a type use path B.
 
-   **Path B, model from scratch: a new aircraft type, or a first model of a type.** Give the aircraft type and, for an engine-specific model, the engine family.
+   **Path B, model from scratch: a new aircraft type, or a first model of a type (also a type with only open-tier models).** Give the aircraft type and, for an engine-specific model, the engine family.
 
    ```sh
    uv run neuralfuel train work/prep --out work/run --seed 0 --aircraft a320 --engine cfm56_5b --device auto --json
    ```
 
-   The budget is 19,500 update steps for every dataset size; do not lower it for a small dataset. `--size xs` trains the small size (3 layers of 32). The default aircraft settings come from the aerox library (MMO, VMO, OEW to MTOW, 10,000 ft to the ceiling, wing area). For a type that aerox does not have, or a value that aerox does not have (`train` stops with "envelope values missing"), ask the user for the missing values (maximum operating Mach and CAS, mass and altitude ranges, reference wing area) and give them with `--set aircraft.mmo=...` and so on; a value given with `--set` overrides the aerox value (`aircraft.wing_area_m2` is optional; without it the envelope has no lift coefficient). The drag-rise term P7 is on by default for a type that aerox has with a drag model with wave drag. For another type the training runs without P7 and the output has the note `drag-rise term P7 off: <reason>` (also in `drag_rise_note` of the run record); this is not an error. Tell the user about the note. Do not set `loss.drag_rise`. To train and validate both sizes in one call, with the release file names (`nf-<type>[-<engine family>][-xs]`):
+   The budget is 19,500 update steps for every dataset size; do not lower it for a small dataset. `--size xs` trains the small size (3 layers of 32). The default aircraft settings come from the aerox library (MMO, VMO, OEW to MTOW, 10,000 ft to the ceiling, wing area). For a type that aerox does not have, or a value that aerox does not have (`train` stops with "envelope values missing"), ask the user for the missing values (maximum operating Mach and CAS, mass and altitude ranges, reference wing area) and give them with `--set aircraft.mmo=...` and so on; a value given with `--set` overrides the aerox value (`aircraft.wing_area_m2` is optional; without it the data coverage has no lift coefficient). The drag-rise term P7 is on by default for a type that aerox has with a drag model with wave drag. For another type the training runs without P7 and the output has the note `drag-rise term P7 off: <reason>` (also in `drag_rise_note` of the run record); this is not an error. Tell the user about the note. Do not set `loss.drag_rise`. To train and validate both sizes in one call, with the release file names (`nf-<type>[-<engine family>][-xs]`):
 
    ```sh
    uv run neuralfuel release work/prep --out work/models --aircraft a320 --engine cfm56_5b --seeds 0,1,2 --json
@@ -148,7 +148,7 @@ A maintainer reviews contributions and builds the next shared model. No flight d
    uv run neuralfuel check-model contributions/NAME/model.pt --base models/a320/nf-a320-cfm56_5b.pt --run contributions/NAME/run.json --json
    ```
 
-   The run record is checked as in `contribute` and `merge`: the base hash of the run record and of the model file, the declared region (`local_envelope`, required) and the envelope of the model. The check finds honest mistakes (wrong units, missing protection, diverged training). It is not a security barrier: it cannot detect inaccurate airspeed in the training data or a false data region.
+   The run record is checked as in `contribute` and `merge`: the base hash of the run record and of the model file, the declared region (`local_data_coverage`, required), the data coverage of the model and the model coverage of the model (derived from its settings, as in the run record and in the base). The check finds honest mistakes (wrong units, missing protection, diverged training). It is not a security barrier: it cannot detect inaccurate airspeed in the training data or a false data region.
 
 2. Comparison with reference models and with the current shared model.
 
@@ -157,7 +157,7 @@ A maintainer reviews contributions and builds the next shared model. No flight d
    uv run --group reference neuralfuel compare --model contributions/NAME/model.pt --against models/a320/nf-a320-cfm56_5b.pt --json
    ```
 
-   A best-range Mach with `model_outside_envelope` or `reference_outside_envelope`, or at a search bound, is an extrapolation or a limit of the search, not an optimum inside the envelope.
+   A best-range Mach with `model_outside_data_coverage` or `reference_outside_data_coverage` is not tested by data. A best-range Mach with `model_outside_model_coverage` or `reference_outside_model_coverage`, or at a search bound, is an extrapolation or a limit of the search, not an optimum.
 
    For a BADA 4 comparison the user of the tool needs a BADA licence and a local BADA 4 folder (`NEURALFUEL_BADA` or `[reference] bada_path` in `local.toml`); add `--reference bada:NAME`. The output then holds ratios only. Never write BADA values or coefficients to a tracked file.
 
@@ -175,6 +175,7 @@ A maintainer reviews contributions and builds the next shared model. No flight d
 - Keep the package small. Use functions and dataclasses; do not add frameworks or plugin systems.
 - Format and lint every Python and Markdown file you change: `uvx ruff@0.17.6 format <file>` and `uvx ruff@0.17.6 check`. CI runs `uvx ruff@0.17.6 format --check` and `uvx ruff@0.17.6 check`.
 - Run `uvx pre-commit install` once after you clone the repository. The hook then runs the ruff lint with fixes and the ruff format on each commit.
+- The wheel and the sdist hold the folder `models/`. The wheel installs it as `neuralfuel/models` (`[tool.hatch.build]` in `pyproject.toml`). `neuralfuel.model.models_dir` finds it there, or in `models/` of the clone for an editable install.
 - Add a test in `tests/` for every change. Tests use only the synthetic dataset (`neuralfuel.synthetic`) and the shared models, never real data.
 - Keep the documentation in `docs/` and the examples in `examples/` in step with the code. `tests/test_examples.py` runs every example.
 - A new loss term gets a weight in `LossConfig` (`src/neuralfuel/losses.py`), a function in the same file, and two lines in the training step (`src/neuralfuel/train.py`).

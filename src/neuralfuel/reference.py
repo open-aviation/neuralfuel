@@ -28,18 +28,22 @@ flight-path angle stay the same and the temperature is the nearest that OpenAP c
 represent. The OpenAP fuel flow depends on the atmosphere only through the drag,
 which depends on pressure and Mach, so it is not affected; BADA 4 also uses theta.
 
-`compare` evaluates both on a fixed grid of states inside the valid envelope of the
-model (`compare_states`): steady cruise (Mach x altitude x mass), climb and descent at
-the middle vertical speed of their phase. It reports the fuel-flow ratio model /
-reference per phase (median, 5 % and 95 % quantiles), the cruise Mach sensitivity
-s = d ln F / dM of both (the reference by a central difference of +-0.005 Mach) with
-the median of the pointwise ratios model / reference, and the Mach of maximum
-specific air range M / F of both at a few altitudes and masses. Each best-range Mach
-has three flags: at the upper bound of the search (the MMO), at the lower bound of
-the search (MMO - SR_SPAN), and outside the valid envelope of the model (the state of
-level flight at that Mach, altitude, mass and ISA deviation); a flagged Mach is an
-extrapolation of the model or a limit of the search, not an optimum inside the
-envelope.
+`compare` evaluates both on a fixed grid of states inside the model coverage of the
+model (`compare_states`, neuralfuel.support): steady cruise (Mach x altitude x mass),
+climb and descent at half the largest and the lowest sin_gamma of the model
+coverage (an open-tier model coverage has no descent), at the ISA deviation in the
+middle of its range ('dT_isa_k' of the output). It reports per phase the
+fuel-flow ratio model / reference (median, 5 % and 95 % quantiles) and the number of
+grid states inside the data coverage, the cruise Mach sensitivity s = d ln F / dM of
+both (the reference by a central difference of +-0.005 Mach) with the median of the
+pointwise ratios model / reference, and the Mach of maximum specific air range M / F
+of both at a few altitudes and masses. Each best-range Mach has four flags: at the
+upper bound of the search (the MMO), at the lower bound of the search (MMO -
+SR_SPAN), outside the data coverage and outside the model coverage of the model (the
+state of level flight at that Mach, altitude, mass and ISA deviation). A Mach outside
+the data coverage is not tested by data; a Mach outside the model coverage, or at a
+search bound, is an extrapolation of the model or a limit of the search, not an
+optimum.
 """
 
 import copy
@@ -193,34 +197,38 @@ def _mid(r):
     return 0.5 * (r[0] + r[1])
 
 
-def compare_states(envelope: dict, ac) -> dict:
-    """Grid states per phase ('cruise', 'climb', 'descent') inside the envelope: dict
-    of arrays mach, alt_ft, mass_kg, dT_isa_k, vs_fpm."""
-    from .support import in_envelope
+CRUISE_ALT_FT = 25000.0  # lowest altitude of the cruise grid (above it)
+LEVEL_FPM = 300.0  # climb and descent grid states need a larger vertical speed
 
-    rule = envelope["phase_rule"]
+
+def compare_states(coverage: dict, ac) -> dict:
+    """Grid states per phase ('cruise', 'climb', 'descent') inside the model
+    coverage of `coverage` (neuralfuel.support): dict of arrays mach, alt_ft,
+    mass_kg, dT_isa_k, vs_fpm. Cruise: Mach in steps of 0.01 and altitude in steps of
+    1,000 ft above CRUISE_ALT_FT, level flight; climb and descent: Mach in steps of
+    0.02 and altitude in steps of 2,000 ft, sin_gamma half the highest (climb) and
+    the lowest (descent) sin_gamma of the model coverage, only states with a
+    vertical speed above LEVEL_FPM (an open-tier model coverage has no descent).
+    Five masses and the ISA deviation in the middle of the range of the model
+    coverage (also 'dT_isa_k' of the output of compare)."""
+    from .support import _in_model
+
+    reg = coverage["model"]
+    m_lo, m_hi = reg["mach"][0], min(reg["mach"][1], ac.mmo)
+    mass = np.linspace(reg["mass_kg"][0], reg["mass_kg"][1], 5)
+    dT = _mid(reg["dT_isa_k"])
     out = {}
-    for phase, box_name in (
-        ("cruise", "level"),
-        ("climb", "climb"),
-        ("descent", "descent"),
-    ):
-        box = envelope["phases"].get(box_name)
-        if box is None or not box.get("blocks"):
-            continue
-        m_lo, m_hi = box["mach"][0], min(box["mach"][1], ac.mmo)
-        a_lo, a_hi = box["alt_ft"]
+    for phase in ("cruise", "climb", "descent"):
+        a_lo, a_hi = reg["alt_ft"]
         if phase == "cruise":
-            a_lo = max(a_lo, rule["cruise_alt_ft"] + 1.0)
+            a_lo = max(a_lo, CRUISE_ALT_FT + 1.0)
             mach = np.arange(np.ceil(m_lo * 100) / 100, m_hi + 1e-9, 0.01)
             alt = np.arange(np.ceil(a_lo / 1000) * 1000, a_hi + 1e-6, 1000.0)
-            sg = float(np.clip(0.0, *box["sin_gamma"]))  # level: 0 if inside
+            sg = 0.0
         else:
             mach = np.arange(np.ceil(m_lo * 50) / 50, m_hi + 1e-9, 0.02)
             alt = np.arange(np.ceil(a_lo / 2000) * 2000, a_hi + 1e-6, 2000.0)
-            sg = _mid(box["sin_gamma"])
-        mass = np.linspace(box["mass_kg"][0], box["mass_kg"][1], 5)
-        dT = _mid(box["dT_isa_k"])
+            sg = 0.5 * reg["sin_gamma"][1 if phase == "climb" else 0]
         M, A, W = (v.ravel() for v in np.meshgrid(mach, alt, mass, indexing="ij"))
         if len(M) == 0:
             continue
@@ -228,8 +236,9 @@ def compare_states(envelope: dict, ac) -> dict:
         vs = sg * M * atmos.sound_speed(sat) / FT * 60.0
         st = {"mach": M, "alt_ft": A, "mass_kg": W, "dT_isa_k": np.full(len(M), dT)}
         st["vs_fpm"] = vs
-        x = model_inputs(**st)
-        ok = in_envelope(envelope, x)
+        ok = _in_model(reg, model_inputs(**st))
+        if phase != "cruise":
+            ok &= np.abs(vs) > LEVEL_FPM
         if ok.any():
             out[phase] = {k: v[ok] for k, v in st.items()}
     return out
@@ -275,16 +284,20 @@ def compare(model: FuelFlowNet, ref, ratios_only=False) -> dict:
     docstring). ratios_only=True leaves out every absolute value of the reference
     (for a licensed reference such as BADA): the sensitivities and the best-range
     Mach are then given as ratios model / reference."""
-    from .support import in_envelope
+    from .support import _in_model, coverage_of
 
-    if model.envelope is None or model.aircraft is None:
-        raise ValueError("the model needs a valid envelope and aircraft settings")
+    if model.coverage is None or model.aircraft is None:
+        raise ValueError("the model needs a coverage and aircraft settings")
     ac = model.aircraft
+    cov = model.coverage
     m64 = copy.deepcopy(model).cpu().double().eval()
-    states = compare_states(model.envelope, ac)
-    out = {"ratios_only": ratios_only, "phases": {}}
+    states = compare_states(cov, ac)
+    out = {"ratios_only": ratios_only, "dT_isa_k": _mid(cov["model"]["dT_isa_k"])}
+    out["phases"] = {}
     for phase, st in states.items():
         out["phases"][phase] = _quant(_model_ff(m64, st) / ref(**st))
+        codes = coverage_of(cov, model_inputs(**st))
+        out["phases"][phase]["in_data_coverage"] = int((codes == "data").sum())
     cr = states.get("cruise")
     if cr is not None:
         s_m = _model_s(m64, cr)
@@ -312,9 +325,9 @@ def compare(model: FuelFlowNet, ref, ratios_only=False) -> dict:
             for w in masses:
                 bm, bm_ub, bm_lb = best_range_mach(fm, ac, a, w, dT)
                 br, br_ub, br_lb = best_range_mach(ref, ac, a, w, dT)
-                out_m, out_r = ~in_envelope(
-                    model.envelope, model_inputs([bm, br], a, w, dT, 0.0)
-                )
+                xb = model_inputs([bm, br], a, w, dT, 0.0)
+                c_m, c_r = coverage_of(cov, xb)
+                in_m, in_r = _in_model(cov["model"], xb)
                 r = {
                     "alt_ft": float(a),
                     "mass_kg": float(w),
@@ -323,8 +336,10 @@ def compare(model: FuelFlowNet, ref, ratios_only=False) -> dict:
                     "reference_at_upper_bound": br_ub,
                     "model_at_lower_bound": bm_lb,
                     "reference_at_lower_bound": br_lb,
-                    "model_outside_envelope": bool(out_m),
-                    "reference_outside_envelope": bool(out_r),
+                    "model_outside_data_coverage": bool(c_m != "data"),
+                    "reference_outside_data_coverage": bool(c_r != "data"),
+                    "model_outside_model_coverage": not bool(in_m),
+                    "reference_outside_model_coverage": not bool(in_r),
                 }
                 if not ratios_only:
                     r["model"], r["reference"] = bm, br

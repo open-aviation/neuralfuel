@@ -43,7 +43,7 @@ def report(syn_prepared, syn_samples):
 
 
 def test_new_sections(report, syn_samples):
-    for k in ("roughness", "noise_sensitivity", "envelope", "surveillance"):
+    for k in ("roughness", "noise_sensitivity", "coverage_share", "surveillance"):
         assert k in report
     assert "NaN" not in json.dumps(report)
     flights = set(syn_samples.flight_id.unique())

@@ -35,9 +35,11 @@ the run record, so the deviation from the teacher can be checked later
 (`teacher_deviation`).
 
 `read_settings` reads the settings file of an open-tier model (TOML): the aircraft
-type, the grey box, the assumed operation and the accuracy statement.
-`operation_blocks` draws states of the assumed operation; they give the valid envelope,
-the lift-coefficient bound of P7 and the standardization of a distilled network.
+type, the grey box, the assumed operation, the accuracy statement and the data
+coverage of the evidence of the level (`data_coverage_box`).
+`operation_blocks` draws states of the assumed operation; they give a part of the
+distillation pool, the lift-coefficient bound of P7 and the standardization of a
+distilled network. The assumed operation is a training input only, not a coverage.
 """
 
 import math
@@ -217,7 +219,7 @@ class _TorchXP:
 class GreyBox(nn.Module):
     """The grey box of `settings` (TEACHER) as a torch module with the inputs of the
     network. It has the attributes that neuralfuel.validate and neuralfuel.quality
-    read (temperature, exponent, ln_ff_state, aircraft, envelope, constraints, tier),
+    read (temperature, exponent, ln_ff_state, aircraft, coverage, constraints, tier),
     so the validation code runs on it."""
 
     def __init__(self, settings: dict, aircraft: Aircraft | None = None):
@@ -250,7 +252,7 @@ class GreyBox(nn.Module):
         self.temperature = "fixed"
         self.hidden, self.layers = 0, 0
         self.aircraft = aircraft
-        self.envelope = None
+        self.coverage = None
         self.constraints = None
         self.tier = "open"
         self.accuracy = None
@@ -404,7 +406,7 @@ def operation(op: dict) -> dict:
 
 def operation_blocks(op: dict, teacher, ac: Aircraft, n=OPERATION_STATES, seed=0):
     """(blocks, windows) of the assumed operation `op` (see `operation`), with the
-    columns of neuralfuel.prep that neuralfuel.support.data_envelope and
+    columns of neuralfuel.prep that neuralfuel.support.data_coverage and
     FuelFlowNet.from_data read, and ln_ff of the teacher. A quarter of the n states is
     climb and a quarter descent (if given): altitude uniform, CAS fixed (Mach capped at
     the MMO), sin_gamma uniform, acc_in uniform from -0.005 to 0.01. Half is cruise:
@@ -475,7 +477,7 @@ def operation_blocks(op: dict, teacher, ac: Aircraft, n=OPERATION_STATES, seed=0
     return b, b[b.phase == "level"].reset_index(drop=True)
 
 
-SETTINGS_TABLES = ("aircraft", "teacher", "operation", "accuracy")
+SETTINGS_TABLES = ("aircraft", "teacher", "operation", "accuracy", "data_coverage")
 AIRCRAFT_KEYS = ("type", "engine", "mmo", "vmo_kt", "mass_kg", "alt_ft", "wing_area_m2")
 TEACHER_KEYS = ("engine", "level", "n_engines", *ENGINE_KEYS, *DEFAULTS)
 
@@ -483,7 +485,8 @@ TEACHER_KEYS = ("engine", "level", "n_engines", *ENGINE_KEYS, *DEFAULTS)
 def read_settings(path) -> dict:
     """The settings file of an open-tier model (TOML, see docs/training.md):
     {'aircraft': Aircraft, 'teacher': grey-box settings (TEACHER), 'operation': the
-    assumed operation (`operation`), 'accuracy': the accuracy statement}. The
+    assumed operation (`operation`), 'accuracy': the accuracy statement,
+    'data_coverage': the data coverage of the evidence (`data_coverage_box`)}. The
     aircraft settings come from aerox with the values of [aircraft] as overrides.
     ValueError for a missing, unknown or invalid value."""
     from .model import PHASES, accuracy_problems
@@ -539,4 +542,148 @@ def read_settings(path) -> dict:
         "teacher": teacher,
         "operation": operation(s["operation"]),
         "accuracy": acc,
+        "data_coverage": data_coverage_box(s["data_coverage"], ac),
+    }
+
+
+# [data_coverage]: the variables of the level range and their lowest and highest
+# allowed values
+DATA_LEVEL = {
+    "mach": (0.0, 1.0),
+    "alt_ft": (-2000.0, 60000.0),
+    "mass_kg": (0.0, 1e6),
+    "wd_t": (0.0, 1e5),
+    "dT_isa_k": (-60.0, 60.0),
+}
+DATA_KEYS = ("quantiles", "runs", "level", "share_with_temperature", "cruise")
+# publication rule of [data_coverage]: every value is a multiple of its increment
+# (the ranges rounded outward, the maxima and the share rounded), and runs has at
+# most two significant digits, so that no exact count or unrounded bound of the
+# evidence is published
+DATA_STEPS = {
+    "mach": 0.005,
+    "alt_ft": 500.0,
+    "mass_kg": 1000.0,
+    "wd_t": 1.0,
+    "dT_isa_k": 1.0,
+    "max_wd_t": 1.0,
+    "max_cl": 0.01,
+    "share_with_temperature": 0.01,
+}
+
+
+def _in_range(v, lo, hi, name):
+    if not _number(v) or not lo <= v <= hi:
+        raise ValueError(f"{name} must be a number from {lo:g} to {hi:g}")
+    return float(v)
+
+
+def _on_step(v, key, name):
+    """v, if it is a multiple of DATA_STEPS[key]; else ValueError."""
+    step = DATA_STEPS[key]
+    if abs(v / step - round(v / step)) > 1e-6:
+        raise ValueError(
+            f"{name} = {v:g} is not a multiple of {step:g}: round the published "
+            "values (docs/training.md, section [data_coverage])"
+        )
+    return v
+
+
+def data_coverage_box(t: dict, ac: Aircraft) -> dict:
+    """The data coverage (neuralfuel.support.DATA) of the table [data_coverage] of a
+    settings file: the evidence of the level, cruise only. Keys:
+
+      quantiles   [low, high] of the ranges, from 0 to 1, for example [0.01, 0.99]
+      runs        number of runs (an integer of 1 or more)
+      level       ranges [low, high] of mach, alt_ft, mass_kg and wd_t (W/delta, t),
+                  and of dT_isa_k if the evidence has temperatures (optional)
+      share_with_temperature
+                  share of the runs with a temperature, from 0 to 1
+      cruise      max_wd_t (t) and max_cl: the high quantile of W/delta and of the
+                  lift coefficient of the runs
+
+    The box has the level range in the phases 'level' and 'all' (block count = runs,
+    no range of sin_gamma and acc_in), no climb and no descent ('blocks' 0), the
+    phase rule of the defaults of neuralfuel.prep.PrepConfig and the wing area of
+    ac. A level range without dT_isa_k sets no limit of the ISA deviation.
+    The values must follow the publication rule (DATA_STEPS: Mach on 0.005, altitude
+    on 500 ft, mass on 1,000 kg, W/delta on 1 t, ISA deviation on 1 K,
+    share_with_temperature and max_cl on 0.01; runs with at most two significant
+    digits). ValueError for a missing, unknown, invalid or unrounded value."""
+    from .prep import PrepConfig
+    from .support import DATA_VARS
+
+    if not isinstance(t, dict):
+        raise ValueError("[data_coverage] must be a table")
+    _known(t, DATA_KEYS, "data_coverage")
+    missing = [k for k in DATA_KEYS if k not in t]
+    if missing:
+        raise ValueError(f"[data_coverage] needs {', '.join(missing)}")
+    q = _pair(t["quantiles"], "data_coverage.quantiles")
+    if not 0 <= q[0] < q[1] <= 1:
+        raise ValueError("data_coverage.quantiles must be [low, high] from 0 to 1")
+    runs = t["runs"]
+    if not (isinstance(runs, int) and not isinstance(runs, bool) and runs >= 1):
+        raise ValueError("data_coverage.runs must be an integer of 1 or more")
+    if runs != int(float(f"{runs:.2g}")):
+        raise ValueError(
+            f"data_coverage.runs = {runs} has more than two significant digits: "
+            "round it down (docs/training.md, section [data_coverage])"
+        )
+    share = _in_range(
+        t["share_with_temperature"], 0.0, 1.0, "data_coverage.share_with_temperature"
+    )
+    _on_step(share, "share_with_temperature", "data_coverage.share_with_temperature")
+    lv = t["level"]
+    if not isinstance(lv, dict):
+        raise ValueError("data_coverage.level must be a table")
+    _known(lv, DATA_LEVEL, "data_coverage.level")
+    level = {}
+    for k, (lo, hi) in DATA_LEVEL.items():
+        if k not in lv:
+            if k != "dT_isa_k":
+                raise ValueError(f"data_coverage.level needs {k}")
+            level[k] = None
+            continue
+        r = _pair(lv[k], f"data_coverage.level.{k}")
+        for v in r:
+            _in_range(v, lo, hi, f"data_coverage.level.{k}")
+            _on_step(v, k, f"data_coverage.level.{k}")
+        level[k] = r
+    c = t["cruise"]
+    if not isinstance(c, dict):
+        raise ValueError("data_coverage.cruise must be a table")
+    _known(c, ("max_wd_t", "max_cl"), "data_coverage.cruise")
+    if set(c) != {"max_wd_t", "max_cl"}:
+        raise ValueError("data_coverage.cruise needs max_wd_t and max_cl")
+    cruise = {
+        "windows": runs,
+        "max_wd_t": _in_range(
+            c["max_wd_t"], 1e-6, 1e5, "data_coverage.cruise.max_wd_t"
+        ),
+        "max_cl": _in_range(c["max_cl"], 1e-6, 5.0, "data_coverage.cruise.max_cl"),
+    }
+    for k in ("max_wd_t", "max_cl"):
+        _on_step(cruise[k], k, f"data_coverage.cruise.{k}")
+    if not math.isfinite(ac.wing_area_m2):
+        raise ValueError("the data coverage needs the wing area of the aircraft")
+    box = {"blocks": runs, **{k: level.get(k) for k in DATA_VARS}}
+    none = {"blocks": 0, **dict.fromkeys(DATA_VARS)}
+    pc = PrepConfig()
+    return {
+        "quantiles": q,
+        "phase_rule": {
+            "level_fpm": float(pc.level_fpm),
+            "cruise_alt_ft": float(pc.cruise_alt_ft),
+        },
+        "phases": {
+            "all": dict(box),
+            "climb": dict(none),
+            "level": dict(box),
+            "descent": dict(none),
+        },
+        "cruise": cruise,
+        "wing_area_m2": float(ac.wing_area_m2),
+        "runs": runs,
+        "share_with_temperature": share,
     }

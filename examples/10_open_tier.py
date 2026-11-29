@@ -8,12 +8,13 @@ the cruise fuel error and the systematic uncertainty: an estimated bias of the s
 percentage at every state. The script loads four open-tier models of different size
 classes with tier="open" (no OpenTierWarning) and computes the fuel flow in level
 flight at the example state of each model card (altitude, mass and temperature) and
-the Mach range inside the valid envelope of the model at that state
-(neuralfuel.support.in_envelope).
+the Mach ranges at that state inside the data coverage of the model (the cruise fuel
+totals of its level: the accuracy statement holds there) and inside its model coverage
+(physically consistent, not tested by data; neuralfuel.support.coverage_of).
 
 Then it compares the A320 CFM56-5B open-tier model with the A320 CFM56-5B recorder
 model, the only open-tier model with a test against flight-recorder data. The
-comparison uses only the cruise states inside the valid envelopes of both models.
+comparison uses only the cruise states inside the data coverage of both models.
 
 Run from the repository root:
 
@@ -32,7 +33,7 @@ import numpy as np
 from neuralfuel import atmos
 from neuralfuel.inference import predict
 from neuralfuel.model import load
-from neuralfuel.support import in_envelope
+from neuralfuel.support import coverage_of
 
 # (type, engine family, label of the engine, typical cruise state of the model card:
 # Mach, pressure altitude ft, mass kg, ISA deviation K)
@@ -45,7 +46,7 @@ MODELS = (
 MACH = np.round(np.arange(0.60, 0.9001, 0.001), 3)
 
 # A320 comparison: the example state of the open-tier model card and a grid of
-# cruise states; only the states inside both valid envelopes count.
+# cruise states; only the states inside the data coverage of both models count.
 A320_STATE = (0.783, 35000.0, 65000.0, 6.0)
 A320_MACH = np.round(np.arange(0.70, 0.8201, 0.001), 3)
 A320_ALTS = np.arange(33000.0, 38001.0, 500.0)
@@ -70,31 +71,41 @@ def inputs(mach, alt_ft, mass_kg, dT_isa_k):
 
 
 def curve(model, state, mach=MACH):
-    """Mach values inside the valid envelope at the state and their fuel flow (kg/h)."""
+    """Mach values inside the model coverage at the state, their fuel flow (kg/h) and
+    their coverage codes ('data' or 'model')."""
     _, alt, mass, dt = state
-    inside = in_envelope(model.envelope, inputs(mach, alt, mass, dt))
-    if not np.all(np.diff(np.flatnonzero(inside)) == 1):
-        raise ValueError("the Mach values inside the envelope are not one range")
-    return mach[inside], predict(model, inputs(mach[inside], alt, mass, dt))
+    code = coverage_of(model.coverage, inputs(mach, alt, mass, dt))
+    for inside in (code != "outside", code == "data"):
+        if not np.all(np.diff(np.flatnonzero(inside)) == 1):
+            raise ValueError("the Mach values of a coverage are not one range")
+    ok = code != "outside"
+    return mach[ok], predict(model, inputs(mach[ok], alt, mass, dt)), code[ok]
+
+
+def data_range(mach, code):
+    """'low to high' of the Mach values inside the data coverage, or 'none'."""
+    m = mach[code == "data"]
+    return f"{m[0]:.3f} to {m[-1]:.3f}" if len(m) else "none"
 
 
 def results():
     out = []
     for type_, engine, label, state in MODELS:
         model = load(type_, engine=engine, tier="open")
-        mach, ff = curve(model, state)
+        mach, ff, code = curve(model, state)
         ff0 = float(predict(model, inputs(state[0], *state[1:]))[0])
-        out.append((type_, label, state, model.accuracy, mach, ff, ff0))
+        out.append((type_, label, state, model, mach, code, ff0))
     return out
 
 
 def a320_comparison():
     """The A320 CFM56-5B open-tier model against the recorder model.
 
-    Returns the curves of both models at A320_STATE, each inside its own envelope,
-    the difference 100 (F_open / F_recorder - 1) in % against Mach at each grid
-    state (altitude, mass) inside both envelopes, the accuracy statement of the
-    open-tier model and the MMO of the aircraft settings."""
+    Returns the curves of both models at A320_STATE, each inside its own model
+    coverage with the coverage codes, the difference 100 (F_open / F_recorder - 1)
+    in % against Mach at each grid state (altitude, mass) inside the data coverage
+    of both models, the accuracy statement of the open-tier model and the MMO of the
+    aircraft settings."""
     rec = load("a320", engine="cfm56_5b")  # the recorder model
     opn = load("a320", engine="cfm56_5b", tier="open")
     dt = A320_STATE[3]
@@ -106,7 +117,9 @@ def a320_comparison():
     for alt in A320_ALTS:
         for mass in A320_MASSES:
             x = inputs(A320_MACH, alt, mass, dt)
-            ok = in_envelope(rec.envelope, x) & in_envelope(opn.envelope, x)
+            ok = (coverage_of(rec.coverage, x) == "data") & (
+                coverage_of(opn.coverage, x) == "data"
+            )
             if ok.any():
                 r = predict(opn, x[ok]) / predict(rec, x[ok])
                 diff[alt, mass] = (A320_MACH[ok], 100.0 * (r - 1.0))
@@ -116,14 +129,17 @@ def a320_comparison():
 
 
 def by_altitude(diff):
-    """Mean difference over the masses at each altitude, against Mach."""
+    """Mean difference over the masses at each altitude, against Mach: at the Mach
+    values where every mass of the altitude has a value."""
     out = {}
     for alt in sorted({k[0] for k in diff}):
         curves = [v for k, v in diff.items() if k[0] == alt]
-        mach = curves[0][0]
-        if any(not np.array_equal(m, mach) for m, _ in curves):
-            raise ValueError("the Mach ranges differ between the masses")
-        out[alt] = (mach, np.mean([d for _, d in curves], axis=0))
+        grid = np.full((len(curves), len(A320_MACH)), np.nan)
+        for i, (m, d) in enumerate(curves):
+            grid[i, np.searchsorted(A320_MACH, m)] = d
+        full = np.isfinite(grid).all(0)
+        if full.any():
+            out[alt] = (A320_MACH[full], grid[:, full].mean(0))
     return out
 
 
@@ -183,8 +199,9 @@ STYLE = {
 
 def titles(ax, title, subtitle, above=0.0):
     """A bold title and a subtitle, left-aligned, `above` points over the axes."""
+    lift = 12 * subtitle.count("\n")  # a subtitle of several lines
     for text, dy, size, color, weight in (
-        (title, 22, 12, INK, "semibold"),
+        (title, 22 + lift, 12, INK, "semibold"),
         (subtitle, 6, 9.5, INK2, "normal"),
     ):
         ax.annotate(
@@ -216,23 +233,26 @@ def plot(comparison, out_dir):
         fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(9, 3.6))
         fig.subplots_adjust(left=0.08, right=0.99, bottom=0.14, top=0.80, wspace=0.22)
 
-        # (a) fuel flow of both models at the example state of the model card
-        mach, ff = curves["open"]
+        # (a) fuel flow of both models at the example state of the model card: solid
+        # inside the data coverage, thin dashed inside the model coverage only
+        mach, ff, code = curves["open"]
+        do = code == "data"
         ax1.fill_between(
-            mach, ff * (1 - su / 100), ff * (1 + su / 100), color=ORANGE, alpha=0.15
+            mach[do],
+            ff[do] * (1 - su / 100),
+            ff[do] * (1 + su / 100),
+            color=ORANGE,
+            alpha=0.15,
+            lw=0,
         )
-        ax1.plot(mach, ff, color=ORANGE)
-        mr, fr = curves["recorder"]
-        ax1.plot(mr, fr, color=BLUE)
-        # A dot where a curve ends at the Mach limit of the valid envelope of its
-        # model (not at the end of the Mach grid).
-        for m, f, c in ((mach, ff, ORANGE), (mr, fr, BLUE)):
-            for j in (0, -1):
-                if m[j] not in (A320_MACH[0], A320_MACH[-1]):
-                    ax1.plot(m[j], f[j], "o", ms=4.5, mfc=SURFACE, mec=c, mew=1.4)
+        mr, fr, cr = curves["recorder"]
+        dr = cr == "data"
+        for m, f, d, c in ((mach, ff, do, ORANGE), (mr, fr, dr, BLUE)):
+            ax1.plot(m, f, color=c, lw=1.0, ls=(0, (4, 2.5)))
+            ax1.plot(m[d], f[d], color=c)
         i = int(np.searchsorted(mr, 0.725))
         ax1.annotate(
-            f"recorder model,\nvalid to Mach {mr[-1]:.3f}",
+            f"recorder model,\ndata to Mach {mr[dr][-1]:.3f}",
             (mr[i], fr[i]),
             xytext=(4, -8),
             textcoords="offset points",
@@ -240,15 +260,16 @@ def plot(comparison, out_dir):
             va="top",
             linespacing=1.3,
         )
+        j = int(np.flatnonzero(do)[0])
         ax1.annotate(
-            f"open-tier model,\nvalid Mach {mach[0]:.3f} to {mach[-1]:.3f},"
+            f"open-tier model,\ndata Mach {mach[do][0]:.3f} to {mach[do][-1]:.3f},"
             f"\nband \u00b1{su:g} %",
-            (mach[0], ff[0] * (1 + su / 100)),
-            xytext=(-6, 0),
+            (mach[j], ff[j] * (1 + su / 100)),
+            xytext=(-8, 4),
             textcoords="offset points",
             color=ORANGE,
             ha="right",
-            va="center",
+            va="bottom",
             linespacing=1.3,
         )
         # MMO of the aircraft settings: the x axis ends just past it.
@@ -312,13 +333,13 @@ def plot(comparison, out_dir):
             fontsize=8.5,
         )
         ax2.set_xlim(m_lo - 0.002, m_hi + 0.012)
-        ax2.set_xticks(np.arange(0.76, m_hi + 0.0001, 0.01))
+        ax2.set_xticks(np.arange(np.ceil(m_lo * 100 - 1e-6) / 100, m_hi + 0.0001, 0.01))
         ax2.set_ylim(-3.3, 3.3)
         ax2.set_yticks(range(-3, 4, 1))
         ax2.set_xlabel("Mach")
         ax2.set_ylabel("Open-tier against recorder (%)")
         ax2.set_title(
-            "Difference where both models are valid, mean over the masses",
+            "Difference where both models have data coverage, mean over the masses",
             loc="left",
             fontsize=9.5,
             color=INK,
@@ -326,8 +347,8 @@ def plot(comparison, out_dir):
         titles(
             ax1,
             "A320 CFM56-5B: the open-tier model against the recorder model",
-            f"Level flight, ISA {dt:+.0f} K, each model only inside its valid envelope."
-            " The band is an estimate, not a measured interval.",
+            f"Level flight, ISA {dt:+.0f} K. Solid: data coverage; thin dashed: model "
+            "coverage only (physics, not tested by data). The band is an estimate.",
             above=18,
         )
         p = out_dir / "open_tier.png"
@@ -347,17 +368,21 @@ def main():
     print(
         f"  {'type':<5s} {'engine':<10s} {'altitude ft':>11s} {'mass kg':>8s} "
         f"{'ISA K':>5s} {'Mach':>5s} {'kg/h':>6s} {'syst. %':>7s} {'error %':>7s}  "
-        "Mach inside the envelope"
+        f"{'Mach, data coverage':>19s}  Mach, model coverage"
     )
-    for type_, label, (m0, alt, mass, dt), acc, mach, _, ff0 in rows:
+    for type_, label, (m0, alt, mass, dt), model, mach, code, ff0 in rows:
+        acc = model.accuracy
         print(
             f"  {type_.upper():<5s} {label:<10s} {alt:11.0f} {mass:8.0f} {dt:+5.0f} "
             f"{m0:5.3f} {ff0:6.0f} {acc['systematic_uncertainty_pct']:7.1f} "
-            f"{acc['cruise_fuel_error_pct']:7.1f}  {mach[0]:.3f} to {mach[-1]:.3f}"
+            f"{acc['cruise_fuel_error_pct']:7.1f}  {data_range(mach, code):>19s}  "
+            f"{mach[0]:.3f} to {mach[-1]:.3f}"
         )
     print(
         "  syst.: systematic uncertainty, the same bias at every state; error: cruise "
-        "fuel error at one state"
+        "fuel error at one state. The accuracy statement holds in the data coverage\n"
+        "  (cruise only); in the model coverage only the model is physically "
+        "consistent, not tested by data"
     )
 
     comparison = a320_comparison()
@@ -370,7 +395,7 @@ def main():
         f"ISA {A320_STATE[3]:+.0f} K"
     )
     print(
-        f"  {len(diff)} states inside both envelopes: {alts[0]:,.0f} to "
+        f"  {len(diff)} states inside both data coverages: {alts[0]:,.0f} to "
         f"{alts[-1]:,.0f} ft, {masses[0]:,.0f} to {masses[-1]:,.0f} kg, Mach "
         f"{min(v[0][0] for v in diff.values()):.3f} to "
         f"{max(v[0][-1] for v in diff.values()):.3f}"

@@ -12,6 +12,7 @@ import pytest
 import torch
 from conftest import run_cli, write_prep
 
+import neuralfuel.model
 from neuralfuel import OpenTierWarning
 from neuralfuel.cli import InputError, release_tier
 from neuralfuel.inference import export_onnx, onnx_metadata
@@ -19,6 +20,7 @@ from neuralfuel.model import (
     MODELS_ENV,
     list_models,
     load,
+    models_dir,
     open_tier_warning,
     read_info,
     save,
@@ -53,7 +55,7 @@ def test_shared_files_are_recorder():
     paths = sorted(p for p in SHARED.glob("*.pt") if "-open" not in p.stem)
     assert [p.name for p in paths] == ["nf-a320-cfm56_5b-xs.pt", "nf-a320-cfm56_5b.pt"]
     for p in paths:
-        assert "tier" not in torch.load(p, weights_only=True)  # files without a tier
+        assert torch.load(p, weights_only=True)["tier"] == "recorder"
         m = load(p)
         assert m.tier == "recorder" and m.accuracy is None
         assert read_info(p)["tier"] == "recorder"
@@ -77,17 +79,32 @@ def test_load_by_type(monkeypatch, tmp_path):
     xs = load("a320", size="xs", models=ROOT / "models")
     assert xs.size == "xs"
     assert state_hash(xs) == state_hash(load(SHARED / "nf-a320-cfm56_5b-xs.pt"))
-    monkeypatch.chdir(ROOT)  # the default folder: ./models
+    monkeypatch.delenv(MODELS_ENV, raising=False)
+    monkeypatch.chdir(tmp_path)  # the default folder does not depend on the cwd
     assert load("a320").size == "standard"
     monkeypatch.setenv(MODELS_ENV, str(tmp_path / "nothing"))  # the variable first
     with pytest.raises(FileNotFoundError, match=MODELS_ENV):
         load("a320")
 
 
-def test_missing_models_folder(monkeypatch, tmp_path):
-    monkeypatch.chdir(tmp_path)
+def test_models_dir_order(monkeypatch, tmp_path):
     monkeypatch.delenv(MODELS_ENV, raising=False)
-    with pytest.raises(FileNotFoundError, match="Clone https://github.com"):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "models").mkdir()  # a folder in the cwd is not used
+    # the shared models of the package, else of the repository of the source
+    packaged = Path(neuralfuel.model.__file__).parent / "models"
+    default = packaged if packaged.is_dir() else ROOT / "models"
+    assert models_dir() == default and default.resolve() != tmp_path / "models"
+    assert {i["type"] for i in list_models()} >= {"a320", "b738"}
+    monkeypatch.setenv(MODELS_ENV, str(tmp_path / "env"))  # the variable
+    assert models_dir() == tmp_path / "env"
+    assert models_dir(tmp_path / "arg") == tmp_path / "arg"  # the argument first
+    assert models_dir(str(tmp_path / "arg")) == tmp_path / "arg"
+
+
+def test_missing_models_folder(monkeypatch, tmp_path):
+    monkeypatch.setenv(MODELS_ENV, str(tmp_path / "models"))
+    with pytest.raises(FileNotFoundError, match=MODELS_ENV):
         load("a320")
     with pytest.raises(FileNotFoundError, match="no models folder"):
         list_models()
@@ -249,7 +266,7 @@ def test_metadata_round_trip(base, tmp_path):
     export_onnx(m, tmp_path / "m.onnx", n_check=10)
     meta = onnx_metadata(tmp_path / "m.onnx")
     assert meta["tier"] == "open" and meta["accuracy"] == OPEN
-    assert meta["aircraft"]["engine"] == "cfm56_5b" and meta["envelope"] is not None
+    assert meta["aircraft"]["engine"] == "cfm56_5b" and meta["coverage"] is not None
     # a recorder model without an accuracy statement
     export_onnx(base, tmp_path / "r.onnx", n_check=10)
     meta = onnx_metadata(tmp_path / "r.onnx")
@@ -402,7 +419,7 @@ def test_shipped_models():
     """The models folder holds the two A320 recorder models and the open-tier
     models of SHIPPED_OPEN, each with its accuracy statement and a plausible cruise
     fuel flow (between 20 and 50 kg/h per tonne of mass in the middle of the level
-    envelope)."""
+    range of the data coverage)."""
     from neuralfuel import atmos
     from neuralfuel.inference import fuel_flow
 
@@ -424,7 +441,7 @@ def test_shipped_models():
                 "valid_phases": ["climb", "cruise"],
             }, key
             m = load(i["path"])
-            lv = m.envelope["phases"]["level"]
+            lv = m.coverage["data"]["phases"]["level"]
             mach, alt, mass = (sum(lv[k]) / 2 for k in ("mach", "alt_ft", "mass_kg"))
             ff = fuel_flow(m, mach, alt, mass, float(atmos.isa_temperature(alt)))
             assert 20 < float(ff) / mass * 1000 < 50, (i["path"], float(ff))

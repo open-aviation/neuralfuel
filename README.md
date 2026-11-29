@@ -15,7 +15,9 @@ uv pip install neuralfuel
 uv run neuralfuel --help
 ```
 
-This installs the library and the command `neuralfuel`. The shared models (`models/`), the examples and the documentation are in the repository (https://github.com/open-aviation/neuralfuel), not in the PyPI package. To get them, clone the repository instead:
+This installs the library, the command `neuralfuel` and the shared models. `uv run neuralfuel models` lists the models.
+
+To run the examples or to contribute a model, clone the repository (https://github.com/open-aviation/neuralfuel). The examples and the documentation are only there:
 
 ```sh
 git clone https://github.com/open-aviation/neuralfuel
@@ -27,7 +29,7 @@ The quick start with synthetic data is in [docs/quickstart.md](docs/quickstart.m
 
 ## Shared models
 
-The folder [`models/`](models/README.md) holds the shared models, one folder per aircraft type (lower-case ICAO type code).
+The shared models come with the package. In the repository they are in the folder [`models/`](models/README.md), one folder per aircraft type (lower-case ICAO type code), each with a model card.
 
 The models come in two tiers:
 
@@ -59,20 +61,20 @@ The models come in two tiers:
 | B78X | all | open | climb, cruise | 3.5 | 3.9 | [`models/b78x/`](models/b78x/README.md) |
 
 - Engine "all": the model is for all engines of the type.
-- Cruise fuel error: for the recorder model, the mean error on test flights. For an open-tier model, the estimated error of the cruise fuel flow at one state. It includes the scatter between aircraft and between states, which partly averages out over many flights.
-- Systematic uncertainty: an open-tier model has a shape from physics (how the fuel flow changes with Mach, altitude, mass and energy rate) and a level (one scale factor for all states, fitted to public ACARS messages). The systematic uncertainty is the estimated uncertainty of this scale factor, in per cent. It is a bias: the same percentage at every state, in climb, in cruise and in the trip fuel. It does not average out over many flights, and it does not include errors of the shape.
-- Both numbers of the open-tier models are partly assumptions. The only test against recorder data is the A320 with CFM56-5B engines, where the fuel flow of the open-tier model is 0.3 % lower than that of the recorder model on average over the cruise states inside both valid envelopes, and from 1.9 % lower to 0.4 % higher state by state. [`models/README.md`](models/README.md) explains which parts are assumed.
+- Cruise fuel error: the error of the cruise fuel flow at one state. It is measured on test flights for the recorder model and estimated for an open-tier model.
+- Systematic uncertainty: the estimated bias of an open-tier model, the same percentage at every state. It does not average out over many flights.
+- Each model has a **data coverage** (the region supported by measurements, where the accuracy numbers hold) and a **model coverage** (the region up to the aircraft limits where the physical constraints hold, not tested by data). For the open-tier models the data coverage is cruise only.
 - Each model has a standard size and a small size (`xs`).
 
-Each model card gives the evidence, the valid envelope and the limits of its models. Read the card before you use an open-tier model: some models have known limits, and the B744 model must be used with care. The table with a note for each model and the explanation of the accuracy numbers is in [`models/README.md`](models/README.md).
+The accuracy numbers of the open-tier models are partly assumptions. [`models/README.md`](models/README.md) explains the numbers, the coverage and the limits of the models. Read the model card before you use an open-tier model: the B744 model must be used with care.
 
 Accuracy of the standard A320 recorder model on the test flights, which were not used in the training:
 
-![Left: predicted against measured fuel flow of 69,933 test blocks of 10 s, close to the diagonal, MAPE 2.42 % in all phases and 1.76 % in cruise. Right: histogram of the trip fuel error of 110 test flights, mean +0.07 %, standard deviation 0.56 %, all within -1.8 to +1.5 %.](docs/img/accuracy.png)
+![Left: predicted against measured fuel flow of the test blocks, MAPE 2.42 % in all phases and 1.76 % in cruise. Right: trip fuel error of 110 test flights, mean +0.07 %, standard deviation 0.56 %.](docs/img/accuracy.png)
 
 ## Use a neuralfuel model
 
-You can use the A320 recorder model to estimate fuel flow as follows. The example needs a clone of the repository and runs from the repository root: `load("a320")` finds the recorder model in the folder `models/a320/` (see [docs/use.md](docs/use.md) for the other folders, the engine families, the sizes and the model tiers). For a type with only open-tier models, such as `load("b738")`, `load` gives an `OpenTierWarning` with the accuracy statement of the model.
+`load` takes an ICAO type code and finds the model among the shared models of the package. `load("a320")` gives the A320 recorder model. The engine families, the sizes, the tiers and the use of your own models folder are explained in [docs/use.md](docs/use.md).
 
 ```python
 from neuralfuel.model import load
@@ -84,9 +86,11 @@ fuel_flow(model, mach=0.78, alt_ft=37000, mass_kg=62000, sat_k=225.0)  # kg/h
 
 The model is smooth and obeys the physical constraints, so it can also give performance quantities such as the specific air range ([`examples/02_cruise_performance.py`](examples/02_cruise_performance.py)):
 
-![Specific air range of the A320 recorder model against Mach at 31,000, 35,000 and 37,000 ft for 56, 62 and 68 t. A circle marks the largest specific air range of each curve; the parts outside the valid envelope are dotted.](docs/img/sar_mach.png)
+![Specific air range of the A320 recorder model against Mach for three altitudes and three masses. Each curve is solid inside the data coverage and thin dashed inside the model coverage only, up to the MMO of 0.82.](docs/img/sar_mach.png)
 
-Most types have only open-tier models. The shape of their fuel flow comes from physics and the level from fuel totals in public ACARS messages. They are valid in climb and cruise, not in descent. The types, engine families and accuracy numbers are in the table [Supported models](#supported-models) and in [`models/README.md`](models/README.md).
+The model gives a fuel flow at every state, also outside its data coverage. `predict(model, x, coverage=True)` also labels each state: inside the data coverage, inside the model coverage only, or outside both (see "Coverage" in [docs/use.md](docs/use.md)).
+
+Most types have only open-tier models. For such a type, `load` gives an `OpenTierWarning` with the accuracy statement of the model:
 
 ```python
 from neuralfuel.model import load
@@ -100,9 +104,9 @@ model.accuracy  # cruise_fuel_error_pct, systematic_uncertainty_pct, valid_phase
 neo = load("a20n", engine="leap_1a")  # a type with two engine families
 ```
 
-The systematic uncertainty is an estimated bias of the same percentage at every state. The A320 with CFM56-5B engines has both a recorder model and an open-tier model, so here the open-tier model can be compared with a model trained on flight-recorder data. At 44 cruise states inside both valid envelopes, the fuel flow of the open-tier model is 0.3 % lower on average, and from 1.9 % lower to 0.4 % higher state by state. The open-tier model is lower at the lower altitudes. This is inside its systematic uncertainty of 2.9 %. The recorder model itself has a cruise fuel error of 1.8 %. The other open-tier models have no such test ([`examples/10_open_tier.py`](examples/10_open_tier.py)):
+The A320 with CFM56-5B engines has both a recorder model and an open-tier model, so here the two can be compared. At 41 cruise states inside the data coverage of both models, the fuel flow of the open-tier model is 0.35 % lower on average, and from 2.1 % lower to 0.4 % higher state by state. This is inside its systematic uncertainty of 2.9 %. The other open-tier models have no such test ([`examples/10_open_tier.py`](examples/10_open_tier.py)):
 
-![Two panels for the A320 with CFM56-5B engines in level flight. Left: fuel flow against Mach at 35,000 ft and 65 t for the recorder model and the open-tier model. Each curve is drawn only inside the valid envelope of its model. A dot marks each end at the Mach limit of an envelope: the recorder model is valid to Mach 0.785, the open-tier model from Mach 0.755 to 0.800. A dashed vertical line marks the MMO of 0.82. The open-tier curve has a band of plus and minus 2.9 percent, its estimated systematic uncertainty. Right: the difference of the open-tier model from the recorder model against Mach, in the Mach range where both models are valid, one line for each altitude from 33,500 to 37,500 ft, each the mean over the masses at that altitude. The open-tier model is lower at the lower altitudes: on average 1.2 percent lower at 33,500 ft and 0.3 percent higher at 37,500 ft. Over the 44 cruise states inside both envelopes the differences are from minus 1.9 to plus 0.4 percent, mean minus 0.3 percent, all inside the band of plus and minus 2.9 percent.](docs/img/open_tier.png)
+![Left: fuel flow against Mach at 35,000 ft and 65 t for the A320 recorder model and the A320 open-tier model, solid inside the data coverage and thin dashed inside the model coverage only, with the band of the systematic uncertainty of the open-tier model. Right: the difference of the open-tier model from the recorder model against Mach, one line for each altitude from 33,000 to 38,000 ft, all inside the band of plus and minus 2.9 %.](docs/img/open_tier.png)
 
 ## Contributing to the federated model training
 

@@ -25,7 +25,7 @@ The report contains no flight identifiers, dates, positions or aircraft labels. 
 | `pair_test` | speed-change pairs of steady windows |
 | `smoothness` | block-to-block variation and variation inside steady windows |
 | `noise_sensitivity` | change of the prediction for input noise |
-| `envelope` | the valid envelope and the share of evaluated blocks outside it |
+| `coverage_share` | the coverage of the model and the shares of evaluated blocks in the data coverage, in the model coverage only and outside both |
 | `coverage` | ranges and histograms of the evaluated and the training data |
 | `teacher` | only for a model with teacher settings: deviation from the grey-box teacher |
 | `surveillance` | optional: accuracy with Mode S quality inputs |
@@ -56,11 +56,11 @@ The report contains no flight identifiers, dates, positions or aircraft labels. 
 
 **Input-noise sensitivity** (`noise_sensitivity`). The RMS relative change (%) of the predicted fuel flow when Gaussian noise is added to one input at a time and to all inputs together (`joint`). The noise SD is 0.002 for Mach, 25 ft for pressure altitude (through ln delta), 0.5 % for mass, 5e-4 for the energy rate and 0.5 K for the static temperature. The energy-rate noise is split into independent noise of SD 5e-4 / sqrt(2) on sin_gamma and on acc_in, so that their sum has SD 5e-4. The random numbers have a fixed seed (`noise_seed`). The values show which input error matters most for a user of the model.
 
-**Valid envelope** (`envelope`). The valid envelope of the model (see [use.md](use.md)), its source (the model file, or the training split of the validated data for a file without one) and the share of the evaluated blocks outside it, per phase (`evaluated_outside_pct`). The ranges are 1 % to 99 % quantiles, so several per cent of the training blocks themselves are outside.
+**Coverage** (`coverage_share`). The coverage of the model (`description`: the data coverage, its data source and the model coverage, see "Coverage" in [use.md](use.md)), its source (the model file, or for a file without one the training split of the validated data and the model coverage of the settings), the share of the evaluated blocks outside the data coverage per phase (`evaluated_outside_pct`), and per phase the shares of the evaluated blocks in the data coverage, in the model coverage only and outside both (`evaluated_pct`: `data`, `model`, `outside`, in %). The accuracy numbers of the report describe all evaluated blocks; the accuracy statement of a model refers to its data coverage. The ranges are 1 % to 99 % quantiles, so several per cent of the training blocks themselves are outside. The shipped A320 recorder reports were made before this section had `evaluated_pct`; there it is null, because the shares need the evaluated blocks.
 
 **Coverage** (`coverage`). For the evaluated data and for the training data: the numbers of blocks, flights, windows, blocks per phase and cruise blocks, and the range, quantiles (0, 1, 50, 99, 100 %) and histogram counts of Mach, altitude, mass, ISA deviation and energy rate.
 
-**Teacher deviation** (`teacher`, only for a model with teacher settings, for example an open-tier model from `release-open`). The grey box is rebuilt from the teacher settings of the model file with the installed aerox (`aerox_version`; the version of the model file is `teacher_aerox_version`). The section gives the number of states, the mean and the 99 % quantile of 100 \|ln F - ln F_teacher\| (%) at 200,000 still-air states over the type envelope with eps from -0.005 to 0.08 (`envelope_powered`) and at the evaluated climb and level blocks (`evaluated_climb_level`). The validation of the grey box itself has the deviation 0.
+**Teacher deviation** (`teacher`, only for a model with teacher settings, for example an open-tier model from `release-open`). The grey box is rebuilt from the teacher settings of the model file with the installed aerox (`aerox_version`; the version of the model file is `teacher_aerox_version`). The section gives the number of states, the mean and the 99 % quantile of 100 \|ln F - ln F_teacher\| (%) at 200,000 still-air states over the type envelope with eps from -0.005 to 0.08 (`type_envelope_powered`, the states of the gate of the quality check), at 200,000 still-air states drawn from the stored model coverage (`model_coverage`) and at the evaluated climb and level blocks (`evaluated_climb_level`). The validation of the grey box itself has the deviation 0.
 
 **Surveillance-input test** (`surveillance`, optional: `--surveillance`, or `samples=` in Python). The 1 Hz samples of the evaluated flights are rebuilt at Mode S quality: Mach rounded to 0.004, pressure altitude rounded to 25 ft, groundspeed rounded to 1 kt, temperature unchanged. The energy inputs come from the rounded altitude and groundspeed through the Savitzky-Golay filter of `surveillance_inputs`, and the inputs are averaged over the same 10 s blocks. The test reports the accuracy per phase with these inputs and with the recorded inputs on the same blocks. The schema has no wind, so an airspeed from groundspeed and wind (ADS-B) is not tested. `--surveillance` reads the 1 Hz samples through the adapter (`--data`, `--adapter`, `NEURALFUEL_DATA` or `local.toml`).
 
@@ -80,7 +80,7 @@ The support of the constraint grid and the roughness scale use the training bloc
 
 1. Check `model.weights_sha256` against the run record: the report belongs to these weights.
 2. Read `accuracy` per phase and `steady_windows`. Compare a contribution with the validation of the shared model on the same data (`work/shared_validation.json`, see [federated.md](federated.md)).
-3. Check `envelope.evaluated_outside_pct`: a high share means the test data lie outside the region of the training data.
+3. Check `coverage_share.evaluated_pct`: a high share of `model` or `outside` means the test data lie outside the region of the training data.
 4. Read `mach_sensitivity`, `max_specific_range` and `pair_test` together: they show the speed dependence, which the trip fuel alone does not show.
 5. Check `constraints` outside the support and `roughness`: high values mean the model extrapolates badly.
 6. Read `coverage` to see which part of the flight envelope the numbers describe.

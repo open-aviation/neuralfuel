@@ -26,7 +26,7 @@ You contribute a model, not data. You train on your own flight data on your own 
    uv run neuralfuel validate work/prep --model models/a320/nf-a320-cfm56_5b.pt --out work/shared_validation.json
    ```
 
-5. Continue the training from the shared model in `models/<type code>/`. Use the model of your aircraft type and engine family. Keep the protection against forgetting on: do not add `--no-protect`. Keep the default budget of 19,500 update steps. If `train` stops because the drag table of the shared model cannot be reproduced, install the aerox version of the shared model that the message names.
+5. Continue the training from the shared model in `models/<type code>/`. Use the model of your aircraft type and engine family. Keep the protection against forgetting on: do not add `--no-protect`. Keep the default budget of 19,500 update steps. If `train` stops because the drag table of the shared model cannot be reproduced, install the aerox version of the shared model that the message names. `train --init` refuses every open-tier model (exit code 2). If your type has only open-tier models, train a first model from scratch instead (path B in [`AGENTS.md`](AGENTS.md)).
 
    ```sh
    uv run neuralfuel train work/prep --init models/a320/nf-a320-cfm56_5b.pt --out work/run
@@ -59,7 +59,7 @@ You contribute a model, not data. You train on your own flight data on your own 
 
 - `model.pt`: the weights.
 - `model.onnx`: the ONNX export, made by `contribute` from `model.pt`.
-- `run.json`: the run record. It names the base model by its weights hash (`init_weights_sha256`), holds the hash of the weights (`weights_sha256`), the number of aircraft (`n_aircraft`) and the envelope of your training data (`local_envelope`, the declared region).
+- `run.json`: the run record. It names the base model by its weights hash (`init_weights_sha256`), holds the hash of the weights (`weights_sha256`), the number of aircraft (`n_aircraft`) and the data coverage of your training data (`local_data_coverage`, the declared region).
 - `validation.json`: the validation report of the test split.
 - `MANIFEST.json`: the checksums and a short summary, written by `contribute`.
 
@@ -86,12 +86,12 @@ Each check gives a value, a warning limit, a failure limit and a status. The tab
 - `protection` (teacher weight): the protection against forgetting was on; 0 fails.
 - `drag_table` (yes or no): your model has the P7 settings of the base (the aerox version is not compared), and the installed aerox rebuilds the drag table of P7 of the base. Only for a model with P7 settings.
 - `constraint_delta` (percentage points): increase of the violation rates of the physical constraints.
-- `fuel_level` (%): median fuel-flow difference to the base in steady cruise inside your data region. Without a cruise state inside the base envelope and your data region it is not measured (a warning).
+- `fuel_level` (%): median fuel-flow difference to the base in steady cruise inside your data region. Without a cruise state inside the base data coverage and your data region it is not measured (a warning).
 - `region_type` (fraction): share of your data region with a mass or Mach outside the range of the type.
 - `change_outside_mean`, `change_outside_max` (%): change of fuel flow outside your data region.
 - `outside_states` (number): test states outside your data region; few states make the two checks above weak and give a warning.
 - `mach_mean`, `mach_max` (1 per Mach): change of the cruise Mach sensitivity d ln F / dM.
-- `best_mach` (Mach): change of the Mach of maximum specific air range at the cruise points inside the base envelope; the row gives the number of points.
+- `best_mach` (Mach): change of the Mach of maximum specific air range at the cruise points inside the base data coverage; the row gives the number of points.
 - `smoothness` (ratio): roughness of the contribution relative to the base.
 
 What to do:
@@ -133,7 +133,7 @@ The maintainers need no flight data for the review.
    uv run neuralfuel merge contributions/NAME1 contributions/NAME2 --base models/a320/nf-a320-cfm56_5b.pt --out next/nf-a320-cfm56_5b.pt
    ```
 
-   `merge` writes the weights `next/nf-a320-cfm56_5b.pt` and the merge record `next/nf-a320-cfm56_5b.merge.json`: the method, the hashes of the base and of the contributions, the weights, the union envelope and the result of the quality check of the merged model against the base. Exit code 1 means a contribution was refused (the output names the reason) or the quality check of the merged model could not run (the output says that the merged model is unchecked; do not release it). `--method combine` trains a student instead of averaging the weights (about 10 minutes on a CPU).
+   `merge` writes the weights `next/nf-a320-cfm56_5b.pt` and the merge record `next/nf-a320-cfm56_5b.merge.json`: the method, the hashes of the base and of the contributions, the weights, the coverage of the merged model (the union of the data coverages) and the result of the quality check of the merged model against the base. Exit code 1 means a contribution was refused (the output names the reason) or the quality check of the merged model could not run (the output says that the merged model is unchecked; do not release it). `--method combine` trains a student instead of averaging the weights (about 10 minutes on a CPU).
 
 5. Export the merged model to ONNX.
 

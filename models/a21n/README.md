@@ -10,9 +10,9 @@ All numbers below come from the files of each model (`.pt`, `.run.json`, `.check
 
 | file | content | load |
 |---|---|---|
-| `nf-a21n-pw1100g-open.pt` | standard size, PyTorch weights with the standardization, the temperature rule, the aircraft settings, the valid envelope, the tier `open`, the accuracy statement and the settings of the grey box | `neuralfuel.model.load("a21n")` |
+| `nf-a21n-pw1100g-open.pt` | standard size, PyTorch weights with the standardization, the temperature rule, the aircraft settings, the coverage, the tier `open`, the accuracy statement and the settings of the grey box | `neuralfuel.model.load("a21n")` |
 | `nf-a21n-pw1100g-open.onnx` | the same network as ONNX; the settings and the accuracy statement are in the metadata | onnxruntime or `neuralfuel.inference.casadi_function("models/a21n/nf-a21n-pw1100g-open.onnx")` |
-| `nf-a21n-pw1100g-open.run.json` | run record of the distillation: settings, grey box, envelope, weights hash | JSON |
+| `nf-a21n-pw1100g-open.run.json` | run record of the distillation: settings, grey box, coverage, box of the assumed operation, weights hash | JSON |
 | `nf-a21n-pw1100g-open.check.json` | result of the checks of a model of a new type (`check-model` without `--base`), written by `release-open` | JSON |
 | `nf-a21n-pw1100g-open-xs.*` | the same four files for the `xs` size | `neuralfuel.model.load("a21n", size="xs")` |
 
@@ -26,7 +26,7 @@ fuel_flow(
 )  # kg/h, ISA +14 K
 ```
 
-The state of the example is the median flown cruise state of the evidence (Mach, pressure altitude and mass) at the ISA deviation in the middle of the level-flight range of the envelope; it is inside the valid envelope.
+The state of the example is the median flown cruise state of the evidence (Mach, pressure altitude and mass) at the ISA deviation in the middle of the range of the assumed operation; it is inside the data coverage.
 
 The SHA-256 of the weights (`neuralfuel.model.state_hash`) is in `weights_sha256` of the run record:
 
@@ -81,33 +81,55 @@ The cruise fuel error is 3.5 %: the base value of 3.0 % for a level from flights
 
 ## Checks
 
-Result of `uv run neuralfuel check-model models/a21n/<file>.pt` (the checks of a model of a new type, see "Quality check of a model of a new type" in [`docs/federated.md`](../../docs/federated.md)). The deviation from the grey box is 100 |ln F - ln F_grey box| at 200,000 powered states over the type envelope.
+Result of `uv run neuralfuel check-model models/a21n/<file>.pt` (the checks of a model of a new type, see "Quality check of a model of a new type" in [`docs/federated.md`](../../docs/federated.md)). The deviation from the grey box is 100 |ln F - ln F_grey box| at 200,000 powered states over the type envelope. The report-only rows give it in the data coverage and in the whole model coverage (50,000 states each); they have no limits.
 
 | check | `nf-a21n-pw1100g-open` | `nf-a21n-pw1100g-open-xs` |
 |---|---|---|
 | deviation from the grey box, mean (%) | 0.17 | 0.20 |
 | deviation from the grey box, 99 % quantile (%) | 0.73 | 0.80 |
+| deviation from the grey box in the data coverage, mean (%, report only) | 0.09 | 0.08 |
+| deviation from the grey box in the data coverage, 99 % quantile (%, report only) | 0.29 | 0.24 |
+| deviation from the grey box in the model coverage, mean (%, report only) | 0.17 | 0.20 |
+| deviation from the grey box in the model coverage, 99 % quantile (%, report only) | 0.72 | 0.80 |
 | largest violation rate of P1 to P3, P6, P7 (%) | 0.01 | 0.06 |
 | change of the cruise fuel level against the grey box (%) | 0.04 | 0.04 |
 | mean change of the Mach sensitivity against the grey box | 0.009 | 0.008 |
 | `check-model` | passed | passed |
 
-## Valid envelope
+## Data coverage and model coverage
 
-The envelope is the same for both sizes. It is the envelope of the assumed operation of the settings file, not of measured flight data (1 % to 99 % quantiles of the states of climb and cruise). It has no descent states.
+The coverage is the same for both sizes (entry `coverage` of the model file and `neuralfuel_coverage` of the ONNX metadata). The accuracy statement holds in the data coverage. In the model coverage only, the model is physically consistent, but not tested by data: use it with care. See "Coverage" in [`../README.md`](../README.md).
 
-| variable | climb | level (cruise) |
-|---|---|---|
-| Mach | 0.544 to 0.820 | 0.741 to 0.801 |
-| pressure altitude (ft) | 10,265 to 34,789 | 31,074 to 37,921 |
-| mass (kg) | 68,437 to 91,742 | 68,453 to 91,750 |
-| ISA deviation (K) | 9.4 to 19.3 | 9.4 to 19.3 |
+Data coverage, data source fuel totals. The evidence is cruise only: it has no climb and no descent states. The ranges are the 1 % to 99 % quantiles of the run means of about 5,400 runs, rounded outward. The evidence has no temperature (share of runs with a temperature 0.08): the data coverage has no limit of the ISA deviation.
 
-Cruise maxima: W/delta 449.2 t, lift coefficient 0.862.
+| variable | level flight (cruise) |
+|---|---|
+| Mach | 0.730 to 0.805 |
+| pressure altitude (ft) | 29,500 to 39,000 |
+| mass (kg) | 71,000 to 87,000 |
+| W/delta (t) | 250 to 380 |
+| ISA deviation (K) | no limit (no temperature in the evidence) |
+
+Cruise maxima (99 % quantiles of the runs): W/delta 380 t, lift coefficient 0.72.
+
+Model coverage, the region of the physical constraints, bounded by the aircraft limits. Climb is here, not in the data coverage.
+
+| variable | range |
+|---|---|
+| Mach | 0.45 to 0.82 (MMO) |
+| CAS (kt) | 180 to 350 (VMO) |
+| pressure altitude (ft) | 10,000 to 39,800 |
+| mass (kg) | 50,000 to 97,000 |
+| ISA deviation (K) | -15 to +25 |
+| energy rate eps | -0.005 to 0.08 |
+| sin_gamma, acc_in (each) | -0.08 to 0.08 |
+| geometric vertical speed (ft/min) | -300 and more (no descent) |
+
+The distillation also used states of an assumed operation of the settings file (`distil_operation` of the run record). They are a training input, not a coverage; the limits of the checks were set on them.
 
 ## Limits
 
 - The mass of the flights comes from a fleet fallback value, not from a reference of the type: the level is less certain than for most other types.
 - Not valid in descent. The grey box has the ICAO idle fuel flow as its floor, which is too low in flight.
 - The shape of the fuel flow (the change with Mach, altitude, mass and energy rate) comes from the grey box: the aerox drag model and one engine law. No flight-recorder data was used. The fuel totals fix only the level.
-- Clean configuration only. The models are not valid outside the stored envelope. Check states with `predict(model, x, outside=True)` or `neuralfuel.support.in_envelope`.
+- Clean configuration only. The accuracy statement holds in the data coverage, which is cruise only. Climb and the other states in the model coverage only are physically consistent, but not tested by data; outside the model coverage the models are not valid. Check states with `predict(model, x, coverage=True)`.

@@ -19,8 +19,8 @@ The training is federated. A user continues the training of a public shared mode
 | [data.md](data.md) | suitable data, the schema, adapters, the checks, privacy rules |
 | [training.md](training.md) | prepare, train from scratch and continued, settings, run record, both sizes, `release`, open-tier models from a grey box, `release-open` |
 | [validation.md](validation.md) | every test of the validation report and how to read it |
-| [federated.md](federated.md) | user and maintainer workflow, protection against forgetting, aggregation, quality check, checks of a model of a new type, contributions to an open-tier model, comparison with reference models, private local correction |
-| [use.md](use.md) | Python, ONNX, CasADi, inputs from ADS-B or Mode S data, the valid envelope |
+| [federated.md](federated.md) | user and maintainer workflow, protection against forgetting, aggregation, quality check, checks of a model of a new type, flight data for a type with an open-tier model, comparison with reference models, private local correction |
+| [use.md](use.md) | Python, ONNX, CasADi, inputs from ADS-B or Mode S data, the coverage (data coverage and model coverage) |
 | [cli.md](cli.md) | every command with its options and exit codes |
 | [../examples/README.md](../examples/README.md) | runnable example scripts |
 

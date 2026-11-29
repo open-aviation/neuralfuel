@@ -2,8 +2,10 @@
 """Fuel flow of the A320 recorder model at single flight states.
 
 Shows how to build the six model inputs from altitude, Mach, mass and temperature,
-how climb and descent enter through sin_gamma and acc_in, and what the library
-returns for a state inside and a state outside the valid envelope.
+how climb and descent enter through sin_gamma and acc_in, and the coverage code of
+each state: 'data' inside the data coverage (the accuracy statement holds there),
+'model' inside the model coverage only (physically consistent, not tested by data)
+and 'outside'.
 
 Run from the repository root:
 
@@ -17,7 +19,6 @@ import numpy as np
 from neuralfuel import atmos
 from neuralfuel.inference import fuel_flow, predict
 from neuralfuel.model import load
-from neuralfuel.support import in_envelope
 
 MODEL = "a320"  # type designator: the model in models/a320/ (neuralfuel.model.load)
 FPM = atmos.FT / 60.0  # m/s per ft/min
@@ -65,32 +66,29 @@ def main():
         "descent -2000 ft/min": inputs(0.70, 25000.0, 65000.0, 12.0, vs_fpm=-2000.0),
     }
     x = np.array(list(states.values()))
-    ff, outside = predict(model, x, outside=True)
+    ff, code = predict(model, x, coverage=True)
     print("\nMach 0.70, 25000 ft, 65000 kg, ISA +12 K:")
-    print(f"  {'state':32s} {'sin_gamma':>9s} {'acc_in':>8s} {'kg/h':>7s}  envelope")
-    for (name, row), f, o in zip(states.items(), ff, outside, strict=True):
-        where = "outside" if o else "inside"
-        print(f"  {name:32s} {row[3]:9.4f} {row[4]:8.4f} {f:7.0f}  {where}")
+    print(f"  {'state':32s} {'sin_gamma':>9s} {'acc_in':>8s} {'kg/h':>7s}  coverage")
+    for (name, row), f, c in zip(states.items(), ff, code, strict=True):
+        print(f"  {name:32s} {row[3]:9.4f} {row[4]:8.4f} {f:7.0f}  {c}")
 
-    # 3. the valid envelope: where the model has training data
+    # 3. the coverage: data coverage, model coverage, outside
     test = {
-        "inside: cruise 35000 ft, Mach 0.76, 60 t": inputs(
-            0.76, 35000.0, 60000.0, 10.0
-        ),
-        "outside: cruise 35000 ft, Mach 0.76, 75 t": inputs(
-            0.76, 35000.0, 75000.0, 10.0
-        ),
-        "outside: cruise 37000 ft, ISA -10 K": inputs(0.78, 37000.0, 62000.0, -10.0),
+        "cruise 35000 ft, Mach 0.76, 60 t": inputs(0.76, 35000.0, 60000.0, 10.0),
+        "cruise 35000 ft, Mach 0.76, 75 t": inputs(0.76, 35000.0, 75000.0, 10.0),
+        "cruise 37000 ft, ISA -10 K": inputs(0.78, 37000.0, 62000.0, -10.0),
+        "cruise 37000 ft, Mach 0.86 (above MMO)": inputs(0.86, 37000.0, 62000.0, 10.0),
     }
     x = np.array(list(test.values()))
-    ff, outside = predict(model, x, outside=True)
-    inside = in_envelope(model.envelope, x)
-    print("\nvalid envelope (predict(..., outside=True) and support.in_envelope):")
-    for name, f, o, i in zip(test, ff, outside, inside, strict=True):
-        print(f"  {name:44s} {f:6.0f} kg/h  outside={bool(o)}  in_envelope={bool(i)}")
+    ff, code = predict(model, x, coverage=True)
+    print("\ncoverage (predict(..., coverage=True)):")
+    for name, f, c in zip(test, ff, code, strict=True):
+        print(f"  {name:40s} {f:6.0f} kg/h  {c}")
     print(
-        "  outside the envelope the model still returns a number; the flag tells "
-        "that no training data supports it"
+        "  data: inside the data coverage, the accuracy statement holds\n"
+        "  model: inside the model coverage only, physically consistent, not tested "
+        "by data\n"
+        "  outside: the model still returns a number, but nothing supports it"
     )
 
 

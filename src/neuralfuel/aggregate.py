@@ -2,8 +2,8 @@
 
 A contribution is a model that continued the training of the same shared model (the
 base) on local data, normally with the protection against forgetting of
-neuralfuel.train. Its declared region is the envelope of its local training data
-(the 'local_envelope' of its run record).
+neuralfuel.train. Its declared region is the data coverage of its local training data
+(the 'local_data_coverage' of its run record).
 
 Two methods, both for one round (repeat them for more rounds):
 
@@ -23,12 +23,14 @@ Two methods, both for one round (repeat them for more rounds):
             in equal parts. The student has the full step budget without early
             stopping; the state with the lowest loss on a separate point set is kept.
             The phase rule and the constraint settings come from the base; the
-            envelopes are checked for compatibility before the training.
+            data coverages are checked for compatibility before the training.
 
-Both methods need the declared region of every contribution. The result gets the
-union of the envelope of the base and of the declared regions
-(neuralfuel.support.union_envelope): a box per phase, which can span gaps between the
-regions. The block and window counts of the union are sums: over many rounds they count
+Both methods need the declared region of every contribution, and the contributions
+(and the base, if it has a data coverage) must have the same data source of their
+coverage (`check_sources`). The result gets the union of the data coverage of the
+base and of the declared regions (neuralfuel.support.union_data): a box per phase,
+which can span gaps between the regions, and the model coverage of the base. The
+block and window counts of the union are sums: over many rounds they count
 the training exposures (a region used in two rounds counts twice), not unique
 observations. A contribution must differ from the base and from the other
 contributions (weights hash). `record_problems` (and `run_record_problems`, the same as
@@ -36,7 +38,7 @@ one list) is the one check of a run record, used by `contribute`, `check-model` 
 `merge`: it tells whether a run record belongs to a contribution and to the base. The
 record of an aggregation holds the weights hashes of the base and of every
 contribution; `save_merged` writes it into the meta entry of the weights file and, with
-the union envelope and the quality check of the merged model, into the merge record
+the coverage and the quality check of the merged model, into the merge record
 <name>.merge.json.
 """
 
@@ -51,7 +53,15 @@ from .losses import envelope, model_loss_config, sample_collocation
 from .model import FuelFlowNet, save, state_hash
 from .prep import FEATURES
 from .privacy import dumps
-from .support import in_envelope, input_states, phase_of, random_inputs, union_envelope
+from .support import (
+    _in_data,
+    input_states,
+    make_coverage,
+    model_region,
+    phase_of,
+    random_inputs,
+    union_data,
+)
 
 BUFFERS = ("x_mean", "x_std", "y_mean", "y_std")
 
@@ -86,12 +96,42 @@ def differences(base: FuelFlowNet, model: FuelFlowNet) -> list:
 
 def check_compatible(base, models):
     """Raise ValueError if a model differs from the base (see `differences`), is
-    the base itself or is given twice."""
+    the base itself or is given twice, or if the data sources differ
+    (`check_sources`)."""
     for i, m in enumerate(models):
         d = differences(base, m)
         if d:
             raise ValueError(f"contribution {i + 1}: " + "; ".join(d))
     d = duplicates(base, models)
+    if d:
+        raise ValueError("; ".join(d))
+    check_sources(base, models)
+
+
+def data_source(model):
+    """The data source of the coverage of a model (None without a coverage)."""
+    return (model.coverage or {}).get("data_source")
+
+
+def source_problems(base, models) -> list:
+    """Reasons why the data coverages of the contributions (and of the base, if it
+    has a data coverage) cannot be joined: different data sources (empty if they
+    can)."""
+    named = [(f"contribution {i + 1}", data_source(m)) for i, m in enumerate(models)]
+    if (base.coverage or {}).get("data") is not None:
+        named.insert(0, ("the base", data_source(base)))
+    if len({s for _, s in named}) > 1:
+        return [
+            "the data coverages have different data sources ("
+            + ", ".join(f"{n}: {s}" for n, s in named)
+            + "); they cannot be joined"
+        ]
+    return []
+
+
+def check_sources(base, models):
+    """Raise ValueError for different data sources (`source_problems`)."""
+    d = source_problems(base, models)
     if d:
         raise ValueError("; ".join(d))
 
@@ -117,10 +157,15 @@ def record_problems(model, rec, base=None, meta=None, need_base=True) -> dict:
                neuralfuel.model.read_meta) where it has one, differ from the model
       base     rec names no base model (only with need_base), or names another base
                than `base` (with base), or the meta entry names another base than rec
-      region   a run record without the declared region (local_envelope); block
-               and window counts of rec that differ from the declared region; an
-               envelope of the model that is not the union of the envelope of the base
-               and the declared region (with base), or not the envelope of rec
+      region   a run record without the declared region (local_data_coverage);
+               block and window counts of rec that differ from the declared region
+               (data source 'training data'); a data coverage of the model that is
+               not the union of the data coverage of the base and the declared region
+               (with base), or not the data coverage of the coverage of rec; a data
+               source that differs from that of rec; a model coverage of the model
+               that is not the one of its aircraft and constraint settings
+               (support.model_region), not the one of rec or (with base) not the
+               one of the base
     """
     out = {"weights": [], "base": [], "region": []}
     if rec is None:
@@ -146,30 +191,69 @@ def record_problems(model, rec, base=None, meta=None, need_base=True) -> dict:
             "the model file and the run record name different base models "
             "(init_weights_sha256)"
         )
-    local = rec.get("local_envelope")
-    if local is None:
-        out["region"].append("the run record has no declared region (local_envelope)")
+    cov = model.coverage or {}
+    rec_cov = rec.get("coverage") or {}
+    source = cov.get("data_source")
+    local = rec.get("local_data_coverage")
+    out["region"] += _model_region_problems(model, rec_cov, base)
+    if "local_data_coverage" not in rec or (local is None and source != "fuel totals"):
+        out["region"].append(
+            "the run record has no declared region (local_data_coverage)"
+        )
         return out
-    counts = (
-        ("n_train_blocks", local.get("phases", {}).get("all", {}).get("blocks")),
-        ("n_train_windows", local.get("cruise", {}).get("windows")),
-    )
-    for k, v in counts:
-        if k in rec and rec[k] != v:
-            out["region"].append(f"{k} of the run record differs from local_envelope")
+    if rec_cov.get("data_source") != source:
+        out["region"].append(
+            "the data source of the model differs from that of the run record"
+        )
+    if source == "training data":
+        counts = (
+            ("n_train_blocks", local.get("phases", {}).get("all", {}).get("blocks")),
+            ("n_train_windows", local.get("cruise", {}).get("windows")),
+        )
+        for k, v in counts:
+            if k in rec and rec[k] != v:
+                out["region"].append(
+                    f"{k} of the run record differs from local_data_coverage"
+                )
     try:
         if base is not None and init is not None:
-            expected = union_envelope(base.envelope, local)
-            what = "the union of the base envelope and the declared region"
+            expected = union_data((base.coverage or {}).get("data"), local)
+            what = "the union of the base data coverage and the declared region"
         elif init is None:
             expected, what = local, "the declared region (a model from scratch)"
         else:
-            expected, what = rec.get("envelope", model.envelope), "envelope of rec"
+            expected = rec_cov.get("data", cov.get("data"))
+            what = "the data coverage of rec"
     except ValueError as e:
         out["region"].append(f"the declared region does not fit the base: {e}")
         return out
-    if model.envelope != expected:
-        out["region"].append(f"the envelope of the model is not {what}")
+    if cov.get("data") != expected:
+        out["region"].append(f"the data coverage of the model is not {what}")
+    return out
+
+
+def _model_region_problems(model, rec_cov, base) -> list:
+    """Reasons why the model coverage of the model is not the one derived from its
+    aircraft and constraint settings, of the run record coverage rec_cov or of the
+    base (with base)."""
+    reg = (model.coverage or {}).get("model")
+    out = []
+    try:
+        derived = model_region(model.aircraft, model_loss_config(model), model.tier)
+    except (AttributeError, TypeError, ValueError) as e:
+        derived = None
+        out.append(f"the model coverage cannot be derived ({e})")
+    if derived is not None and reg != derived:
+        out.append(
+            "the model coverage of the model is not that of its aircraft and "
+            "constraint settings"
+        )
+    if rec_cov.get("model") != reg:
+        out.append(
+            "the model coverage of the run record differs from that of the model"
+        )
+    if base is not None and (base.coverage or {}).get("model") != reg:
+        out.append("the model coverage of the model differs from that of the base")
     return out
 
 
@@ -197,8 +281,8 @@ def _record(method, base, models, weights):
 def average(base: FuelFlowNet, models, regions, weights=None):
     """Weight average of the contributions `models` (all continued from `base`).
 
-    regions: the declared region of every contribution (the 'local_envelope' of its
-    run record). weights: one finite positive number per contribution (normalized
+    regions: the declared region of every contribution (the 'local_data_coverage' of
+    its run record). weights: one finite positive number per contribution (normalized
     here); default equal. Returns (model, record).
     """
     if not models:
@@ -227,10 +311,23 @@ def average(base: FuelFlowNet, models, regions, weights=None):
     out.eval()
     if not finite_state(out):
         raise ValueError("the merged parameters are not finite")
-    out.envelope = union_envelope(base.envelope, *regions)
+    out.coverage = _merged_coverage(base, models, regions)
     rec = _record("average", base, models, w)
     rec["weights_sha256"] = state_hash(out)
     return out, rec
+
+
+def _merged_coverage(base, models, regions):
+    """Coverage of a merged model: the union of the data coverage of the base and
+    the declared regions, the data source of the contributions and the model
+    coverage of the base."""
+    if base.coverage is None:
+        raise ValueError("the base needs a coverage")
+    return make_coverage(
+        union_data(base.coverage["data"], *regions),
+        data_source(models[0]) or base.coverage["data_source"],
+        base.coverage["model"],
+    )
 
 
 # ---------------------------------------------------------------- output combination
@@ -240,10 +337,11 @@ def _predict_ln(model, x):
         return m(torch.as_tensor(np.asarray(x, dtype=float))).numpy()
 
 
-def combine_points(ac, regions, n, seed, loss_cfg=None):
+def combine_points(ac, regions, n, seed, loss_cfg=None, fill=None):
     """n points (n, 6): half collocation states over the aircraft envelope (of the
     constraint settings loss_cfg) with acc_in uniform in [-0.03, 0.03], half inside
-    the declared regions in equal parts."""
+    the declared regions in equal parts (a variable of a region without a range
+    takes the range of the model coverage `fill`)."""
     from .losses import LossConfig
 
     gen = torch.Generator()
@@ -254,14 +352,14 @@ def combine_points(ac, regions, n, seed, loss_cfg=None):
     x = [np.column_stack([p[:, 0], p[:, 1], p[:, 2], p[:, 3], acc, p[:, 4]])]
     per = (n - len(p)) // len(regions)
     for k, reg in enumerate(regions):
-        x.append(random_inputs(reg, per, seed=seed + k, phase="all"))
+        x.append(random_inputs(reg, per, seed=seed + k, phase="all", fill=fill))
     return np.concatenate(x)
 
 
 def combine_targets(x, base, models, regions):
     """ln F targets: mean of the contributions over the declared regions that hold x,
     the base where no region holds x."""
-    a = np.stack([in_envelope(r, x).astype(float) for r in regions])
+    a = np.stack([_in_data(r, x).astype(float) for r in regions])
     f = np.stack([_predict_ln(m, x) for m in models])
     a0 = np.clip(1 - a.sum(0), 0, None)
     f0 = _predict_ln(base, x)
@@ -291,7 +389,7 @@ def combine(
     log=print,
 ):
     """Output combination of the contributions `models` with their declared regions
-    (envelopes, one per model). cfg: TrainConfig of the student (seed, steps,
+    (data coverages, one per model). cfg: TrainConfig of the student (seed, steps,
     device); the protection term and early stopping are off. Returns (model, record).
     """
     from .train import TrainConfig, train
@@ -301,17 +399,18 @@ def combine(
     if len(regions) != len(models) or any(r is None for r in regions):
         raise ValueError("combine needs the declared region of every contribution")
     check_compatible(base, models)
-    if base.envelope is None:
-        raise ValueError("combine needs a base with a valid envelope")
-    union = union_envelope(base.envelope, *regions)  # ValueError if incompatible
-    rule = base.envelope["phase_rule"]
+    if (base.coverage or {}).get("data") is None:
+        raise ValueError("combine needs a base with a data coverage")
+    union = _merged_coverage(base, models, regions)  # ValueError if incompatible
+    rule = base.coverage["data"]["phase_rule"]
     cfg = copy.deepcopy(cfg) if cfg is not None else TrainConfig()
     cfg.loss = model_loss_config(base)
     cfg.loss.teacher = 0.0
     cfg.patience_steps = 10**9
     ac = base.aircraft
-    xtr = combine_points(ac, regions, n_points, 11 + cfg.seed, cfg.loss)
-    xva = combine_points(ac, regions, n_val, 99 + cfg.seed, cfg.loss)
+    fill = base.coverage["model"]
+    xtr = combine_points(ac, regions, n_points, 11 + cfg.seed, cfg.loss, fill)
+    xva = combine_points(ac, regions, n_val, 99 + cfg.seed, cfg.loss, fill)
     ytr = combine_targets(xtr, base, models, regions)
     yva = combine_targets(xva, base, models, regions)
     lv = rule["level_fpm"]
@@ -334,7 +433,7 @@ def combine(
         log_style="points",
         phase_rule=rule,
     )
-    model.envelope = union
+    model.coverage = union
     rec = _record("combine", base, models, np.full(len(models), 1.0 / len(models)))
     rec.update(
         points=len(xtr),
@@ -355,12 +454,12 @@ def merge_record_path(path) -> Path:
 
 def save_merged(model, rec, path, quality=None):
     """Write the merged model with the aggregation record in its meta entry, and the
-    merge record <name>.merge.json next to it: the aggregation record, the union
-    envelope and `quality` (the result of neuralfuel.quality.check_model of the
+    merge record <name>.merge.json next to it: the aggregation record, the coverage
+    and `quality` (the result of neuralfuel.quality.check_model of the
     merged model against the base). Returns (weights file, merge record file)."""
     meta = {"weights_sha256": rec["weights_sha256"], "aggregation": rec}
     save(model, path, meta=meta)
     mr = merge_record_path(path)
-    full = {**rec, "envelope": model.envelope, "quality_check": quality}
+    full = {**rec, "coverage": model.coverage, "quality_check": quality}
     mr.write_text(dumps(full))
     return Path(path), mr

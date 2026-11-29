@@ -15,14 +15,14 @@ drag_rise         P7: in steady level flight F = TSFC x D and TSFC does not decr
                   aerox drag model (neuralfuel.drag); at level-flight states (eps = 0)
                   with Mach from drag_rise_mach_min to the MMO and CL up to
                   drag_rise_cl_factor x the largest CL of the cruise windows of the
-                  envelope. Only for a type with an aerox drag model with wave drag
+                  data coverage. Only for a type with an aerox drag model with wave drag
                   (see `drag_rise_setup`); otherwise the training runs without it
 
 teacher           protection against forgetting, only when training continues from
                   given weights: mean of w(x) (f(x) - f_teacher(x))^2 on a fixed set
                   of points (teacher_points), with f_teacher the frozen given model
-                  and w(x) = 0 inside the envelope of the local training data, 1
-                  outside
+                  and w(x) = 0 inside the data coverage of the local training
+                  data, 1 outside
 
 P1 to P3 use random collocation states, uniform in the envelope with CAS inside its
 limits (`sample_collocation` draws until it has the requested number of states, or
@@ -42,7 +42,7 @@ from . import drag
 from .aircraft import Aircraft
 from .atmos import T0, cas_from_mach_t, isa_delta_t, isa_temperature_t
 from .privacy import CODE, NUM, SHA256, VERSION, Nums, settings_spec
-from .support import in_envelope, random_inputs
+from .support import _in_data, random_inputs
 
 
 @dataclass
@@ -285,15 +285,16 @@ def range_boundary_penalty(
     return (F.relu(cfg.p6_min + margin - ac.mmo * g[:, 0]) ** 2).mean()
 
 
-def drag_rise_setup(ac: Aircraft, cfg: LossConfig, envelope_=None, stored=None):
+def drag_rise_setup(ac: Aircraft, cfg: LossConfig, data=None, stored=None):
     """(settings, table) of P7. The stored settings of a model (`stored`, from
     FuelFlowNet.constraints['drag_rise']) keep their CL bound and table grid;
     otherwise the CL bound is drag_rise_cl_factor x the largest CL of the cruise
-    windows of the valid envelope `envelope_`. drag.Unavailable (a ValueError, with
-    the reason) if aerox has no drag model with wave drag for the type, if the wing
-    area or the cruise CL is missing, or if the Mach band of P7 is empty. ValueError
-    if the table rebuilt from stored settings does not have their table_sha256 (also
-    when they have none): the installed aerox gives other values."""
+    windows of the data coverage `data` (neuralfuel.support). drag.Unavailable (a
+    ValueError, with the reason) if aerox has no drag model with wave drag for the
+    type, if the wing area or the cruise CL is missing, or if the Mach band of P7 is
+    empty. ValueError if the table rebuilt from stored settings does not have their
+    table_sha256 (also when they have none): the installed aerox gives other
+    values."""
     drag.aerox_drag_model(ac.type)
     if not np.isfinite(ac.wing_area_m2):
         raise drag.Unavailable("the aircraft settings have no wing area")
@@ -307,11 +308,11 @@ def drag_rise_setup(ac: Aircraft, cfg: LossConfig, envelope_=None, stored=None):
     else:
         if cfg.drag_rise_cl_factor <= 0:
             raise ValueError("loss.drag_rise_cl_factor must be positive")
-        max_cl = ((envelope_ or {}).get("cruise") or {}).get("max_cl")
+        max_cl = ((data or {}).get("cruise") or {}).get("max_cl")
         if max_cl is None:
             raise drag.Unavailable(
-                "the envelope has no largest lift coefficient of the cruise windows "
-                "(no steady cruise windows)"
+                "the data coverage has no largest lift coefficient of the cruise "
+                "windows (no steady cruise windows)"
             )
         cl_max = cfg.drag_rise_cl_factor * float(max_cl)
         spec = drag.table_spec(ac, cfg.drag_rise_mach_min, cl_max)
@@ -372,33 +373,33 @@ def still_air_inputs(p):
     return np.column_stack([p[:, :4], np.zeros(len(p)), p[:, 4]])
 
 
-def teacher_points(ac: Aircraft, cfg: LossConfig, shared_envelope=None):
+def teacher_points(ac: Aircraft, cfg: LossConfig, shared_data=None, fill=None):
     """Fixed point set of the teacher term, (n, 6) model inputs (numpy).
 
     Half are collocation states over the aircraft envelope (`sample_collocation`,
-    still air); the other half are drawn inside the valid envelope of the given model
-    (`support.random_inputs`, the 'all' ranges, kept if inside the envelope of their
-    phase), so that the low altitudes and the energy-rate inputs of the shared data
-    are included. Without an envelope (a model not made by `train`) all points are
-    collocation states.
+    still air); the other half are drawn inside the data coverage of the given model
+    (`support.random_inputs`, the 'all' ranges, kept if inside the data coverage of
+    their phase; a variable without a range takes that of the model coverage
+    `fill`), so that the low altitudes and the energy-rate inputs of the shared data
+    are included. Without a data coverage all points are collocation states.
     """
     n = cfg.n_teacher_points
     gen = torch.Generator(device="cpu")
     gen.manual_seed(cfg.teacher_seed)
     p = sample_collocation(n, gen, "cpu", envelope(ac, cfg)).numpy()
     x = still_air_inputs(p)
-    if shared_envelope is None:
+    if shared_data is None:
         return x
     half = len(x) // 2
     m = len(x) - half
-    xs = random_inputs(shared_envelope, m, seed=cfg.teacher_seed, phase="all")
+    xs = random_inputs(shared_data, m, seed=cfg.teacher_seed, phase="all", fill=fill)
     xs = xs[np.random.default_rng(cfg.teacher_seed).permutation(len(xs))[:m]]
     return np.concatenate([x[:half], xs])
 
 
-def teacher_weights(x, local_envelope):
-    """w(x): 0 inside the envelope of the local training data, 1 outside."""
-    return 1.0 - in_envelope(local_envelope, x).astype(float)
+def teacher_weights(x, local_data):
+    """w(x): 0 inside the data coverage of the local training data, 1 outside."""
+    return 1.0 - _in_data(local_data, x).astype(float)
 
 
 def teacher_penalty(model, x, w, f_teacher):

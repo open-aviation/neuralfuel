@@ -157,8 +157,130 @@
  "device": "cuda",
  "torch": "2.15.0+cu132",
  "python": "3.13.16",
- "envelope": {
-  "format": "neuralfuel-envelope-1",
+ "coverage": {
+  "format": "neuralfuel-coverage-1",
+  "data": {
+   "quantiles": [
+    0.01,
+    0.99
+   ],
+   "phase_rule": {
+    "level_fpm": 300.0,
+    "cruise_alt_ft": 25000.0
+   },
+   "phases": {
+    "all": {
+     "blocks": 20000,
+     "mach": [
+      0.71,
+      0.805
+     ],
+     "alt_ft": [
+      30500.0,
+      39500.0
+     ],
+     "mass_kg": [
+      61000.0,
+      71000.0
+     ],
+     "wd_t": [
+      229.0,
+      345.0
+     ],
+     "dT_isa_k": null,
+     "sin_gamma": null,
+     "acc_in": null
+    },
+    "climb": {
+     "blocks": 0,
+     "mach": null,
+     "alt_ft": null,
+     "mass_kg": null,
+     "wd_t": null,
+     "dT_isa_k": null,
+     "sin_gamma": null,
+     "acc_in": null
+    },
+    "level": {
+     "blocks": 20000,
+     "mach": [
+      0.71,
+      0.805
+     ],
+     "alt_ft": [
+      30500.0,
+      39500.0
+     ],
+     "mass_kg": [
+      61000.0,
+      71000.0
+     ],
+     "wd_t": [
+      229.0,
+      345.0
+     ],
+     "dT_isa_k": null,
+     "sin_gamma": null,
+     "acc_in": null
+    },
+    "descent": {
+     "blocks": 0,
+     "mach": null,
+     "alt_ft": null,
+     "mass_kg": null,
+     "wd_t": null,
+     "dT_isa_k": null,
+     "sin_gamma": null,
+     "acc_in": null
+    }
+   },
+   "cruise": {
+    "windows": 20000,
+    "max_wd_t": 345.0,
+    "max_cl": 0.67
+   },
+   "wing_area_m2": 122.4,
+   "runs": 20000,
+   "share_with_temperature": 0.0
+  },
+  "data_source": "fuel totals",
+  "model": {
+   "mach": [
+    0.45,
+    0.82
+   ],
+   "cas_kt": [
+    180.0,
+    350.0
+   ],
+   "alt_ft": [
+    10000.0,
+    39800.0
+   ],
+   "mass_kg": [
+    44300.0,
+    79000.0
+   ],
+   "dT_isa_k": [
+    -15.0,
+    25.0
+   ],
+   "eps": [
+    -0.005,
+    0.08
+   ],
+   "sin_gamma": [
+    -0.08,
+    0.08
+   ],
+   "acc_in": [
+    -0.08,
+    0.08
+   ],
+   "min_vs_fpm": -300.0
+  }
+ },
+ "local_data_coverage": {
   "quantiles": [
    0.01,
    0.99
@@ -169,97 +291,58 @@
   },
   "phases": {
    "all": {
-    "blocks": 45000,
+    "blocks": 20000,
     "mach": [
-     0.5494993405972902,
-     0.82
+     0.71,
+     0.805
     ],
     "alt_ft": [
-     10854.212287707258,
-     39708.184057599254
+     30500.0,
+     39500.0
     ],
     "mass_kg": [
-     59040.355349865626,
-     72359.089565342
+     61000.0,
+     71000.0
     ],
     "wd_t": [
-     96.41359576880988,
-     372.4745455625999
+     229.0,
+     345.0
     ],
-    "dT_isa_k": [
-     -1.5754319639245535,
-     11.171716318552262
-    ],
-    "sin_gamma": [
-     -0.002156436119816274,
-     0.068297939273231
-    ],
-    "acc_in": [
-     -0.006493472252577423,
-     0.009586019232534994
-    ]
+    "dT_isa_k": null,
+    "sin_gamma": null,
+    "acc_in": null
    },
    "climb": {
-    "blocks": 15000,
-    "mach": [
-     0.543964595093652,
-     0.82
-    ],
-    "alt_ft": [
-     10296.44774695741,
-     37764.03363426082
-    ],
-    "mass_kg": [
-     59035.66318812905,
-     72352.58056994014
-    ],
-    "wd_t": [
-     91.52937664801388,
-     331.47965532849037
-    ],
-    "dT_isa_k": [
-     -1.5638389789320624,
-     11.167657587678972
-    ],
-    "sin_gamma": [
-     0.010589480553539818,
-     0.06942512508425656
-    ],
-    "acc_in": [
-     -0.004843924402080383,
-     0.009868677669081784
-    ]
+    "blocks": 0,
+    "mach": null,
+    "alt_ft": null,
+    "mass_kg": null,
+    "wd_t": null,
+    "dT_isa_k": null,
+    "sin_gamma": null,
+    "acc_in": null
    },
    "level": {
-    "blocks": 30000,
+    "blocks": 20000,
     "mach": [
-     0.7367434926200886,
-     0.8022458350102415
+     0.71,
+     0.805
     ],
     "alt_ft": [
-     34061.11723210627,
-     39738.88240023423
+     30500.0,
+     39500.0
     ],
     "mass_kg": [
-     59044.56881059152,
-     72360.51340515175
+     61000.0,
+     71000.0
     ],
     "wd_t": [
-     247.33992572355427,
-     375.26808227352524
+     229.0,
+     345.0
     ],
-    "dT_isa_k": [
-     -1.5793184375470428,
-     11.178035736333166
-    ],
-    "sin_gamma": [
-     -0.0023288916333604895,
-     0.0023748185761568695
-    ],
-    "acc_in": [
-     -0.006900031432424179,
-     0.006902766869643007
-    ]
+    "dT_isa_k": null,
+    "sin_gamma": null,
+    "acc_in": null
    },
    "descent": {
     "blocks": 0,
@@ -273,14 +356,15 @@
    }
   },
   "cruise": {
-   "windows": 30000,
-   "max_wd_t": 386.5620369570309,
-   "max_cl": 0.7875791684452289
+   "windows": 20000,
+   "max_wd_t": 345.0,
+   "max_cl": 0.67
   },
-  "wing_area_m2": 122.4
+  "wing_area_m2": 122.4,
+  "runs": 20000,
+  "share_with_temperature": 0.0
  },
- "local_envelope": {
-  "format": "neuralfuel-envelope-1",
+ "distil_operation": {
   "quantiles": [
    0.01,
    0.99

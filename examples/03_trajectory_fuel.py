@@ -77,12 +77,12 @@ def profile():
 
 
 def fuel_along(model, s, mass_kg):
-    """Fuel flow (kg/h) and outside flags at the states s for the masses mass_kg."""
+    """Fuel flow (kg/h) and coverage codes at the states s for the masses mass_kg."""
     sat = atmos.isa_temperature(s["alt_ft"]) + DT_ISA
     x = surveillance_inputs(
         s["time_s"], s["alt_ft"], s["gs_kt"], mass_kg, sat, mach=s["mach"]
     )
-    return predict(model, x, outside=True)
+    return predict(model, x, coverage=True)
 
 
 def burned(time_s, ff_kgh):
@@ -105,7 +105,7 @@ def main():
     mass = np.full(n, MASS0_KG)
     ff0, _ = fuel_along(model, s, mass)  # constant mass, for comparison
     for it in range(1, 11):  # noqa: B007 (it is used after the loop)
-        ff, outside = fuel_along(model, s, mass)
+        ff, code = fuel_along(model, s, mass)
         new = MASS0_KG - burned(s["time_s"], ff)
         change = np.abs(new - mass).max()
         mass = new
@@ -115,21 +115,26 @@ def main():
     print(f"mass update: {it} iterations, last mass change {change:.2f} kg")
 
     print(
-        f"\n  {'phase':8s} {'states':>6s} {'min':>6s} {'fuel kg':>8s} {'outside':>8s}"
+        f"\n  {'phase':8s} {'states':>6s} {'min':>6s} {'fuel kg':>8s} {'data':>7s} "
+        f"{'model':>7s} {'outside':>7s}"
     )
+    share = {c: 100 * (code == c) for c in ("data", "model", "outside")}
     for ph in ("climb", "cruise", "descent"):
         sel = np.flatnonzero(s["phase"] == ph)
         i, j = sel[0], min(sel[-1] + 1, n - 1)
         minutes = (s["time_s"][j] - s["time_s"][i]) / 60
         print(
             f"  {ph:8s} {len(sel):6d} {minutes:6.1f} {fuel[j] - fuel[i]:8.0f} "
-            f"{100 * outside[sel].mean():7.1f}%"
+            + " ".join(f"{share[c][sel].mean():6.1f}%" for c in share)
         )
     print(
         f"  {'trip':8s} {n:6d} {s['time_s'][-1] / 60:6.1f} {fuel[-1]:8.0f} "
-        f"{100 * outside.mean():7.1f}%"
+        + " ".join(f"{share[c].mean():6.1f}%" for c in share)
     )
-    print("  outside: share of states outside the valid envelope of the model")
+    print(
+        "  share of states in the data coverage (data), in the model coverage only\n"
+        "  (model: physically consistent, not tested by data) and outside both"
+    )
     print(f"\nmass at the last state: {mass[-1]:.0f} kg")
     print(
         f"trip fuel with the mass held at {MASS0_KG:.0f} kg: "

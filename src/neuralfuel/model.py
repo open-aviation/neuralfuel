@@ -13,14 +13,15 @@ Temperature rule (setting `temperature`):
 All settings take the same six inputs.
 
 The model also holds the aircraft-type settings (`aircraft`, neuralfuel.aircraft:
-type, engine family and the envelope values of the constraints), the valid envelope
-(`envelope`, neuralfuel.support: where the model has training data) and the settings
-of the physical constraints that the training used (`constraints`,
-CONSTRAINT_SETTINGS of neuralfuel.losses.LossConfig: the envelope of the collocation
+type, engine family and the aircraft limits of the constraints), the coverage
+(`coverage`, neuralfuel.support: the data coverage, where measurements support the
+model, its data source, and the model coverage, where the physical constraints hold)
+and the settings of the physical constraints that the training used (`constraints`,
+CONSTRAINT_SETTINGS of neuralfuel.losses.LossConfig: the region of the collocation
 states and the limits of P1 to P6, and the P7 settings in 'drag_rise' when the
 training used P7), so that the validation and the quality check test
 the constraints that the model was trained with. `train` sets all three. A network
-made in code (for example FuelFlowNet.from_data) has `envelope` and `constraints`
+made in code (for example FuelFlowNet.from_data) has `coverage` and `constraints`
 None, and `aircraft` None unless it is given; `save` and `load` keep these None
 values. Without `constraints`, the validation and the quality check use the defaults
 of LossConfig.
@@ -36,7 +37,7 @@ The accuracy statement is None or a dict with the keys of ACCURACY: the estimate
 cruise fuel error in per cent (the error of the cruise fuel flow at one state), the
 systematic uncertainty in per cent (the uncertainty of the fuel-flow level, one factor
 for all states; or None) and the phases in which the model is valid (a list from
-PHASES).
+PHASES). The statement holds inside the data coverage.
 
 A network distilled from a grey box (neuralfuel.train.distil) also holds the settings
 of that teacher (`teacher`, neuralfuel.greybox.TEACHER); other models have None. A
@@ -51,8 +52,8 @@ recorder model and, if the type has only an open-tier model, takes that one and 
 an OpenTierWarning once per file.
 
 `load` reads only files of WEIGHTS_FORMAT. It refuses a file larger than
-MAX_FILE_BYTES and an architecture outside MAX_LAYERS and MAX_HIDDEN before it builds
-the network.
+MAX_FILE_BYTES, an architecture outside MAX_LAYERS and MAX_HIDDEN and a coverage that
+neuralfuel.support.coverage_problems refuses before it builds the network.
 """
 
 import hashlib
@@ -72,6 +73,7 @@ from .aircraft import SIZES, Aircraft, from_dict, size_of
 from .greybox import teacher_problems
 from .prep import FEATURES
 from .privacy import NUM, enum
+from .support import coverage_problems
 
 WEIGHTS_FORMAT = "neuralfuel-weights-1"
 TEMPERATURE_RULES = ("fixed", "learn", "free")
@@ -114,7 +116,7 @@ class FuelFlowNet(nn.Module):
     ):
         super().__init__()
         self.aircraft = aircraft
-        self.envelope = None  # valid envelope (dict, neuralfuel.support) or None
+        self.coverage = None  # coverage (dict, neuralfuel.support) or None
         self.constraints = None  # constraint settings (dict) of the training or None
         self.tier = "recorder"  # one of TIERS
         self.accuracy = None  # accuracy statement (dict, ACCURACY) or None
@@ -249,12 +251,16 @@ def accuracy_problems(tier, accuracy) -> list:
 
 def save(model: FuelFlowNet, path, meta=None):
     """Weights file: architecture, input names, temperature rule, aircraft settings,
-    tier, accuracy statement, teacher settings and the state (with standardization).
-    ValueError for a tier or accuracy statement that accuracy_problems refuses and for
-    teacher settings that neuralfuel.greybox.teacher_problems refuses."""
+    coverage, tier, accuracy statement, teacher settings and the state (with
+    standardization). ValueError for a tier or accuracy statement that
+    accuracy_problems refuses, for teacher settings that
+    neuralfuel.greybox.teacher_problems refuses and for a coverage that
+    neuralfuel.support.coverage_problems refuses."""
     problems = accuracy_problems(model.tier, model.accuracy)
     if model.teacher is not None:
         problems += teacher_problems(model.teacher)
+    if model.coverage is not None:
+        problems += coverage_problems(model.coverage)
     if problems:
         raise ValueError("; ".join(problems))
     torch.save(
@@ -266,7 +272,7 @@ def save(model: FuelFlowNet, path, meta=None):
             "temperature": model.temperature,
             "theta_exp": model.exponent(),
             "aircraft": model.aircraft.as_dict() if model.aircraft else None,
-            "envelope": model.envelope,
+            "coverage": model.coverage,
             "constraints": model.constraints,
             "tier": model.tier,
             "accuracy": model.accuracy,
@@ -280,8 +286,8 @@ def save(model: FuelFlowNet, path, meta=None):
 
 def _read(path) -> dict:
     """The checkpoint dict of a weights file; ValueError for a file that is too large
-    or not a weights file, of another format or with an invalid tier or accuracy
-    statement."""
+    or not a weights file, of another format or with an invalid tier, accuracy
+    statement, teacher settings or coverage."""
     if os.path.getsize(path) > MAX_FILE_BYTES:
         raise ValueError(f"{path}: larger than {MAX_FILE_BYTES} bytes")
     try:
@@ -296,6 +302,8 @@ def _read(path) -> dict:
     problems = accuracy_problems(ck.get("tier", "recorder"), ck.get("accuracy"))
     if ck.get("teacher") is not None:
         problems += teacher_problems(ck["teacher"])
+    if ck.get("coverage") is not None:
+        problems += coverage_problems(ck["coverage"])
     if problems:
         raise ValueError(f"{path}: " + "; ".join(problems))
     return ck
@@ -328,7 +336,7 @@ def _load_file(path, device="cpu") -> FuelFlowNet:
         model.load_state_dict(ck["state"])
     except (KeyError, TypeError, RuntimeError) as e:
         raise ValueError(f"{path}: invalid {WEIGHTS_FORMAT} file ({e})") from e
-    model.envelope = ck.get("envelope")
+    model.coverage = ck.get("coverage")
     model.constraints = ck.get("constraints")
     model.tier = ck.get("tier", "recorder")
     model.accuracy = ck.get("accuracy")
@@ -338,14 +346,21 @@ def _load_file(path, device="cpu") -> FuelFlowNet:
 
 def models_dir(models=None) -> Path:
     """The models folder: `models` if given, else the environment variable
-    NEURALFUEL_MODELS, else the folder 'models' in the current working directory."""
-    return Path(models or os.environ.get(MODELS_ENV) or "models")
+    NEURALFUEL_MODELS, else the shared models of the installed package
+    (neuralfuel/models), else the folder 'models' of the repository that holds this
+    source file (an editable install of a clone). Does not depend on the current
+    working directory."""
+    if models or os.environ.get(MODELS_ENV):
+        return Path(models or os.environ[MODELS_ENV])
+    packaged = Path(__file__).parent / "models"
+    return packaged if packaged.is_dir() else Path(__file__).parents[2] / "models"
 
 
 def read_info(path) -> dict:
-    """Type, engine family, tier, size and accuracy statement of a model file (from
-    its metadata), and its path; type and engine are None for a file without aircraft
-    settings. Does not build the network."""
+    """Type, engine family, tier, size, accuracy statement and data source of the
+    coverage of a model file (from its metadata), and its path; type and engine are
+    None for a file without aircraft settings, the data source None for a file
+    without a coverage. Does not build the network."""
     ck = _read(path)
     ac = ck.get("aircraft")
     hidden, layers = ck.get("hidden"), ck.get("layers")
@@ -359,15 +374,16 @@ def read_info(path) -> dict:
         "tier": ck.get("tier", "recorder"),
         "size": size_of(hidden, layers),
         "accuracy": ck.get("accuracy"),
+        "data_source": (ck.get("coverage") or {}).get("data_source"),
         "path": str(path),
     }
 
 
 def _no_models(folder) -> FileNotFoundError:
     return FileNotFoundError(
-        f"no models folder {folder}: the shared models are in the repository, not in "
-        f"the installed package. Clone {REPOSITORY} and run from its root, or give "
-        f"the folder with models=... or the environment variable {MODELS_ENV}"
+        f"no models folder {folder}: give an existing folder with models=... or the "
+        f"environment variable {MODELS_ENV}. The shared models are part of the "
+        f"package and of {REPOSITORY}"
     )
 
 
@@ -501,7 +517,8 @@ def load(
     the metadata of the file raises ValueError.
 
     For a type designator, the model is chosen among the files models/<type>/*.pt of
-    the models folder (models_dir: `models`, else NEURALFUEL_MODELS, else ./models)
+    the models folder (models_dir: `models`, else NEURALFUEL_MODELS, else the
+    shared models of the package)
     by their metadata:
       tier    None: the recorder model, else the open-tier model with an
               OpenTierWarning once per file; 'recorder' or 'open': only this tier

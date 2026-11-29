@@ -18,7 +18,7 @@
    "note": ""
   },
   {
-   "check": "envelope",
+   "check": "coverage",
    "value": true,
    "warn": null,
    "fail": null,
@@ -31,7 +31,7 @@
    "warn": null,
    "fail": 0.05,
    "status": "pass",
-   "note": "envelope"
+   "note": "the operation box"
   },
   {
    "check": "drag_table",
@@ -71,8 +71,9 @@
    "warn": 0.4046,
    "fail": 1.102,
    "status": "pass",
-   "note": "median fuel flow model / teacher 1.0000 at 72 cruise grid states inside the envelope of the model",
-   "states": 72
+   "note": "median fuel flow model / teacher 1.0000 at 72 cruise grid states inside the operation box, ISA +5 K",
+   "states": 72,
+   "dT_isa_k": 5.0
   },
   {
    "check": "mach_mean",
@@ -80,7 +81,8 @@
    "warn": 0.08061,
    "fail": 0.1395,
    "status": "pass",
-   "note": "mean change +0.0415, 72 states"
+   "note": "mean change +0.0415, 72 states",
+   "dT_isa_k": 5.0
   },
   {
    "check": "mach_max",
@@ -88,7 +90,8 @@
    "warn": 0.2558,
    "fail": 0.7488,
    "status": "pass",
-   "note": "largest change +0.1179, 72 states"
+   "note": "largest change +0.1179, 72 states",
+   "dT_isa_k": 5.0
   },
   {
    "check": "best_mach",
@@ -96,14 +99,135 @@
    "warn": 0.01125,
    "fail": 0.01625,
    "status": "pass",
-   "note": "18 of 18 points evaluated; left out: 0 with the optimum of the teacher outside the envelope of the model, 0 on a search bound; 0 of the model at the MMO",
+   "note": "18 of 18 points evaluated; left out: 0 with the optimum of the teacher outside the operation box, 0 on a search bound; 0 of the model at the MMO",
    "points": 18,
    "evaluated": 18,
    "excluded": {
-    "no_state_inside_envelope": 48,
-    "reference_outside_envelope": 0,
+    "no_state_inside": 48,
+    "reference_outside": 0,
     "reference_at_search_bound": 0
-   }
+   },
+   "dT_isa_k": 5.0
+  },
+  {
+   "check": "teacher_mean_data",
+   "value": 0.1913140619523137,
+   "warn": null,
+   "fail": null,
+   "status": "info",
+   "note": "50000 states inside the data coverage"
+  },
+  {
+   "check": "teacher_p99_data",
+   "value": 0.49677396989871436,
+   "warn": null,
+   "fail": null,
+   "status": "info",
+   "note": "50000 states inside the data coverage"
+  },
+  {
+   "check": "fuel_level_data",
+   "value": 0.1330029139407496,
+   "warn": null,
+   "fail": null,
+   "status": "info",
+   "note": "median fuel flow model / teacher 0.9987 at 120 cruise grid states inside the data coverage, ISA +0 K",
+   "states": 120,
+   "dT_isa_k": 0.0
+  },
+  {
+   "check": "mach_mean_data",
+   "value": 0.06617922846532255,
+   "warn": null,
+   "fail": null,
+   "status": "info",
+   "note": "mean change +0.0662, 120 states",
+   "dT_isa_k": 0.0
+  },
+  {
+   "check": "mach_max_data",
+   "value": 0.12968526699956295,
+   "warn": null,
+   "fail": null,
+   "status": "info",
+   "note": "largest change +0.1297, 120 states",
+   "dT_isa_k": 0.0
+  },
+  {
+   "check": "best_mach_data",
+   "value": 0.01100000000000001,
+   "warn": null,
+   "fail": null,
+   "status": "info",
+   "note": "20 of 21 points evaluated; left out: 1 with the optimum of the teacher outside the data coverage, 0 on a search bound; 0 of the model at the MMO",
+   "points": 20,
+   "evaluated": 21,
+   "excluded": {
+    "no_state_inside": 45,
+    "reference_outside": 1,
+    "reference_at_search_bound": 0
+   },
+   "dT_isa_k": 0.0
+  },
+  {
+   "check": "teacher_mean_model",
+   "value": 0.14949895637799035,
+   "warn": null,
+   "fail": null,
+   "status": "info",
+   "note": "50000 states inside the model coverage"
+  },
+  {
+   "check": "teacher_p99_model",
+   "value": 0.5579117851312702,
+   "warn": null,
+   "fail": null,
+   "status": "info",
+   "note": "50000 states inside the model coverage"
+  },
+  {
+   "check": "fuel_level_model",
+   "value": 0.16774318327308357,
+   "warn": null,
+   "fail": null,
+   "status": "info",
+   "note": "median fuel flow model / teacher 0.9983 at 726 cruise grid states inside the model coverage, ISA +5 K",
+   "states": 726,
+   "dT_isa_k": 5.0
+  },
+  {
+   "check": "mach_mean_model",
+   "value": 0.016760687674315235,
+   "warn": null,
+   "fail": null,
+   "status": "info",
+   "note": "mean change +0.0168, 726 states",
+   "dT_isa_k": 5.0
+  },
+  {
+   "check": "mach_max_model",
+   "value": 0.1397498262615804,
+   "warn": null,
+   "fail": null,
+   "status": "info",
+   "note": "largest change +0.1397, 726 states",
+   "dT_isa_k": 5.0
+  },
+  {
+   "check": "best_mach_model",
+   "value": 0.01100000000000001,
+   "warn": null,
+   "fail": null,
+   "status": "info",
+   "note": "66 of 66 points evaluated; left out: 0 with the optimum of the teacher outside the model coverage, 0 on a search bound; 0 of the model at the MMO",
+   "points": 66,
+   "evaluated": 66,
+   "excluded": {
+    "no_state_inside": 0,
+    "reference_outside": 0,
+    "reference_at_search_bound": 0
+   },
+   "dT_isa_k": 5.0
   }
  ],
  "skipped": [
@@ -140,6 +264,7 @@
    "reason": "needs a base model"
   }
  ],
+ "complete": true,
  "finite_outputs": true,
  "ok": true,
  "warnings": 0

@@ -24,7 +24,7 @@ from neuralfuel.losses import (
 from neuralfuel.model import load, save, state_hash
 from neuralfuel.privacy import allowed, clean_json
 from neuralfuel.quality import check_model
-from neuralfuel.support import union_envelope
+from neuralfuel.support import union_data
 from neuralfuel.train import RUN_RECORD, TrainConfig, train, write_run
 from neuralfuel.validate import REPORT, drag_rise_test, validate
 from neuralfuel.validate import drag_rise_states as vdrag_states
@@ -331,11 +331,12 @@ def test_merge_without_quality_check_fails(capsys, tmp_path):
         c = load(shared)
         with torch.no_grad():
             c.net[-1].bias.add_(b)
-        c.envelope = union_envelope(base.envelope, base.envelope)
+        c.coverage["data"] = union_data(base.coverage["data"], base.coverage["data"])
         rec = {
             "weights_sha256": state_hash(c),
             "init_weights_sha256": state_hash(base),
-            "local_envelope": base.envelope,
+            "local_data_coverage": base.coverage["data"],
+            "coverage": c.coverage,
         }
         write_run(c, rec, tmp_path / f"c{i}")
         dirs.append(str(tmp_path / f"c{i}"))

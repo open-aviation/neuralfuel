@@ -1,5 +1,6 @@
 """End-to-end CLI cycle on the synthetic dataset."""
 
+import copy
 import json
 import shutil
 
@@ -231,12 +232,12 @@ def test_contribute_writes_onnx_from_the_weights(capsys, cycle, tmp_path):
     assert code == 0
     model = load(tmp_path / "s" / "model.pt")
     assert state_hash(model) == state_hash(load(run / "model.pt"))
-    x = random_inputs(model.envelope, 200, seed=1).astype(np.float32)
+    x = random_inputs(model.coverage["data"], 200, seed=1).astype(np.float32)
     sess = ort.InferenceSession(str(tmp_path / "s" / "model.onnx"))
     (y,) = sess.run(None, {"x": x})
     with torch.no_grad():
         np.testing.assert_allclose(y.ravel(), model(torch.from_numpy(x)), atol=1e-4)
-    assert onnx_metadata(tmp_path / "s" / "model.onnx")["envelope"] == model.envelope
+    assert onnx_metadata(tmp_path / "s" / "model.onnx")["coverage"] == model.coverage
 
 
 def test_contribute_needs_new_or_empty_folder(capsys, cycle, tmp_path):
@@ -262,7 +263,16 @@ def test_contribute_copies_allowed_fields_only(capsys, cycle, tmp_path):
     run = tmp_path / "run"
     shutil.copytree(cycle / "run", run)
     model = load(run / "model.pt")
-    model.envelope["note"] = f"local/{mark}.csv"
+    # a coverage with an unknown key is not saved, and not loaded
+    bad = copy.deepcopy(model)
+    bad.coverage["data"]["note"] = f"local/{mark}.csv"
+    with pytest.raises(ValueError, match="another shape"):
+        save(bad, tmp_path / "bad.pt")
+    ck = torch.load(run / "model.pt", weights_only=True)
+    ck["coverage"] = bad.coverage
+    torch.save(ck, tmp_path / "bad.pt")
+    with pytest.raises(ValueError, match="another shape"):
+        load(tmp_path / "bad.pt")
     meta = {**read_meta(run / "model.pt"), "source_path": f"local/{mark}.csv"}
     save(model, run / "model.pt", meta=meta)
     rec = json.loads((run / "run.json").read_text())
@@ -300,18 +310,17 @@ def test_contribute_copies_allowed_fields_only(capsys, cycle, tmp_path):
         "validation.json.trip_fuel.flights",
         "validation.json.temperature_test.point",
         "validation.json.coverage.train.variables.mach.counts",
-        "model.pt.envelope.note",
         "model.pt.meta.source_path",
     }
     share = tmp_path / "share"
     for f in share.iterdir():  # every file of the bundle, the binary ones included
         assert mark.encode() not in f.read_bytes(), f.name
     manifest = json.loads((share / "MANIFEST.json").read_text())
-    assert manifest["dropped_field_count"] == 16 and "dropped_fields" not in manifest
+    assert manifest["dropped_field_count"] == 15 and "dropped_fields" not in manifest
     shared_rec = json.loads((share / "run.json").read_text())
     assert "device" not in shared_rec and "device" not in shared_rec["config"]
     assert "private-example" not in json.dumps(read_meta(share / "model.pt"))
-    assert "note" not in load(share / "model.pt").envelope
+    assert load(share / "model.pt").coverage == model.coverage
     assert set(read_meta(share / "model.pt")) == {
         "weights_sha256",
         "init_weights_sha256",
@@ -452,7 +461,8 @@ def test_train_takes_phase_rule_from_prep(capsys, cycle, tmp_path):
         "--set",
         "loss.n_colloc=256",
     )
-    assert code == 0 and out["envelope"]["phase_rule"]["level_fpm"] == 250.0
+    assert code == 0
+    assert out["coverage"]["data"]["phase_rule"]["level_fpm"] == 250.0
     assert out["prep"]["level_fpm"] == 250.0
 
 

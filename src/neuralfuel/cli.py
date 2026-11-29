@@ -61,9 +61,10 @@ def read_json(path, name=None):
 def read_run_record(path, name=None):
     """The run record at path (read_json); InputError if a part that the checks read
     has another shape: 'protection' an object with a numeric teacher weight, the
-    envelopes 'local_envelope' and 'envelope' complete envelopes, the counts numbers
-    (neuralfuel.support.envelope_problems)."""
-    from .support import envelope_problems
+    counts numbers, 'coverage' a complete coverage and 'local_data_coverage' and
+    'distil_operation' complete data coverages (neuralfuel.support.coverage_problems
+    and data_problems)."""
+    from .support import coverage_problems, data_problems
 
     name = name or path
     rec = read_json(path, name)
@@ -75,12 +76,13 @@ def read_run_record(path, name=None):
     for k in ("n_train_blocks", "n_train_windows"):
         if not _number_or_none(rec.get(k)):
             raise InputError(f"{name}: '{k}' is not a number")
-    for k in ("local_envelope", "envelope"):
-        if rec.get(k) is not None and envelope_problems(rec[k]):
-            raise InputError(
-                f"{name}: '{k}' is not an envelope: "
-                + "; ".join(envelope_problems(rec[k]))
-            )
+    for k, fn in (
+        ("coverage", coverage_problems),
+        ("local_data_coverage", data_problems),
+        ("distil_operation", data_problems),
+    ):
+        if rec.get(k) is not None and fn(rec[k]):
+            raise InputError(f"{name}: '{k}' is not complete: " + "; ".join(fn(rec[k])))
     return rec
 
 
@@ -467,7 +469,7 @@ def cmd_train(args):
         model, rec = train(
             blocks, windows, cfg, init=init, log=log, prep_config=prep_cfg
         )
-    except ValueError as e:  # for example a non-finite loss or an empty envelope
+    except ValueError as e:  # for example a non-finite loss or an empty region
         raise InputError(str(e)) from e
     mp, rp = write_run(model, rec, args.out)
     if rec.get("drag_rise_note"):
@@ -642,13 +644,15 @@ def cmd_release(args):
     )
 
 
-def _distil_run(teacher, ac, blocks, windows, accuracy, cfg, dcfg):
+def _distil_run(teacher, ac, blocks, windows, accuracy, cfg, dcfg, data):
     """One training of 'release-open' in a worker process (no log lines)."""
     from .greybox import GreyBox
     from .train import distil
 
     t = GreyBox(teacher, ac)
-    return distil(t, blocks, windows, accuracy, cfg, dcfg, log=lambda *a: None)
+    return distil(
+        t, blocks, windows, accuracy, cfg, dcfg, log=lambda *a: None, data=data
+    )
 
 
 def cmd_release_open(args):
@@ -722,13 +726,15 @@ def cmd_release_open(args):
         raise InputError(f"{args.settings}: {e}") from e
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
-    acc = st["accuracy"]
+    acc, data = st["accuracy"], st["data_coverage"]
     try:
         if args.jobs == 1:
             done = []
             for (size, seed), cfg in zip(tasks, cfgs, strict=True):
                 log(f"size {size}, seed {seed}")
-                done.append(distil(teacher, blocks, windows, acc, cfg, dcfg, log=log))
+                done.append(
+                    distil(teacher, blocks, windows, acc, cfg, dcfg, log=log, data=data)
+                )
         else:  # independent trainings: one process for each, args.jobs at a time
             import multiprocessing as mp
             from concurrent.futures import ProcessPoolExecutor
@@ -738,7 +744,15 @@ def cmd_release_open(args):
             with ProcessPoolExecutor(args.jobs, mp_context=ctx) as ex:
                 futs = [
                     ex.submit(
-                        _distil_run, st["teacher"], ac, blocks, windows, acc, c, dcfg
+                        _distil_run,
+                        st["teacher"],
+                        ac,
+                        blocks,
+                        windows,
+                        acc,
+                        c,
+                        dcfg,
+                        data,
                     )
                     for c in cfgs
                 ]
@@ -843,6 +857,18 @@ def cmd_validate(args):
                 f"  MAPE {k:8s} {v['MAPE_pct']:.2f} %  bias {v['bias_pct']:+.2f} %  "
                 f"(n {v['n']})"
             )
+    sh = rep["coverage_share"]["evaluated_pct"]["all"]
+    text.append(
+        "  evaluated blocks: "
+        + ", ".join(
+            f"{fmt_number(sh[c])} % {w}"
+            for c, w in (
+                ("data", "in the data coverage"),
+                ("model", "in the model coverage only"),
+                ("outside", "outside both"),
+            )
+        )
+    )
     tf = rep["trip_fuel"]
     text.append(
         f"  trip fuel median |error| {tf['median_abs_error_pct']:.2f} % over "
@@ -894,7 +920,7 @@ def cmd_contribute(args):
     from .losses import CONSTRAINTS
     from .model import load, read_meta, save, state_hash
     from .privacy import CODE, CODE_OR_EMPTY, allowed, dumps, find_identifiers
-    from .support import ENVELOPE
+    from .support import COVERAGE
     from .train import RUN_RECORD
     from .validate import REPORT
 
@@ -947,8 +973,8 @@ def cmd_contribute(args):
             "validation.json was computed with other weights than model.pt"
         )
     # the shared model file holds only the typed fields of the model
-    if model.envelope is not None:
-        model.envelope, d = allowed(model.envelope, ENVELOPE, "model.pt.envelope")
+    if model.coverage is not None:
+        model.coverage, d = allowed(model.coverage, COVERAGE, "model.pt.coverage")
         dropped += d
     if model.constraints is not None:
         model.constraints, d = allowed(
@@ -1057,10 +1083,11 @@ def cmd_merge(args):
         merge_record_path,
         run_record_problems,
         save_merged,
+        source_problems,
     )
     from .model import read_meta, state_hash
     from .quality import check_model
-    from .support import union_envelope
+    from .support import union_data
 
     positive("--threads", args.threads)
     out = Path(args.out)
@@ -1104,7 +1131,11 @@ def cmd_merge(args):
     d = duplicates(base, models)
     if d:
         return refused(", ".join(args.contributions), d)
-    regions = [r["local_envelope"] for r in recs]  # checked by run_record_problems
+    d = source_problems(base, models)
+    if d:
+        return refused(", ".join(args.contributions), d)
+    # checked by run_record_problems
+    regions = [r["local_data_coverage"] for r in recs]
     if args.method == "average":
         weights = None
         if args.weights == "blocks":
@@ -1122,11 +1153,11 @@ def cmd_merge(args):
         cfg = train_config(args)
         try:
             model, rec = combine(base, models, regions, cfg, log=train_log(args))
-        except ValueError as e:  # for example envelopes that cannot be joined
+        except ValueError as e:  # for example data coverages that cannot be joined
             raise InputError(str(e)) from e
     try:
-        quality = check_model(model, base, declared=union_envelope(*regions))
-    except ValueError as e:  # for example a base without an envelope
+        quality = check_model(model, base, declared=union_data(*regions))
+    except ValueError as e:  # for example a base without a data coverage
         quality = {"ok": None, "error": str(e), "checks": [], "warnings": 0}
     out.parent.mkdir(parents=True, exist_ok=True)
     _, mr = save_merged(model, rec, out, quality)
@@ -1223,6 +1254,7 @@ def check_text(res) -> list:
         + (f" with {res['warnings']} warnings" if res.get("warnings") else "")
         if res["ok"]
         else "QUALITY CHECK FAILED"
+        + (" (incomplete)" if res.get("complete") is False else "")
     )
     return text
 
@@ -1241,7 +1273,7 @@ def cmd_models(args):
     text = [
         f"{'type':6s} {'engine':12s} {'tier':8s} {'size':8s} "
         f"{'cruise fuel error %':>19s} {'systematic uncertainty %':>24s}  "
-        f"{'valid phases':22s} file"
+        f"{'valid phases':22s} {'data coverage from':18s} file"
     ]
     for i in infos:
         a = i["accuracy"] or {}
@@ -1249,7 +1281,8 @@ def cmd_models(args):
             f"{i['type']:6s} {i['engine'] or '-':12s} {i['tier']:8s} {i['size']:8s} "
             f"{pct(a.get('cruise_fuel_error_pct')):>19s} "
             f"{pct(a.get('systematic_uncertainty_pct')):>24s}  "
-            f"{','.join(a.get('valid_phases') or ['-']):22s} {i['path']}"
+            f"{','.join(a.get('valid_phases') or ['-']):22s} "
+            f"{i['data_source'] or '-':18s} {i['path']}"
         )
     if not infos:
         text = ["no models"]
@@ -1295,7 +1328,11 @@ def cmd_compare(args):
         except ValueError as e:
             raise InputError(str(e)) from e
         out["references"][name] = res
-        text.append(f"model / {name}" + (" (ratios only)" if ratios_only else ""))
+        text.append(
+            f"model / {name}"
+            + (" (ratios only)" if ratios_only else "")
+            + f", grid at ISA {res['dT_isa_k']:+g} K"
+        )
         text.append(f"  {'phase':8s} {'n':>6s} {'median':>8s} {'p05':>8s} {'p95':>8s}")
         for ph, q in res["phases"].items():
             text.append(
@@ -1326,7 +1363,8 @@ def cmd_compare(args):
                 mark[k] = (
                     ("*" if r[f"{k}_at_upper_bound"] else "")
                     + ("_" if r[f"{k}_at_lower_bound"] else "")
-                    + ("!" if r[f"{k}_outside_envelope"] else "")
+                    + ("!" if r[f"{k}_outside_data_coverage"] else "")
+                    + ("#" if r[f"{k}_outside_model_coverage"] else "")
                 )
                 marks |= set(mark[k])
             if "model" in r:
@@ -1343,7 +1381,8 @@ def cmd_compare(args):
         legend = {
             "*": "at the upper bound of the search (the MMO)",
             "_": "at the lower bound of the search",
-            "!": "outside the valid envelope of the model",
+            "!": "outside the data coverage of the model (not tested by data)",
+            "#": "outside the model coverage of the model (an extrapolation)",
         }
         text += [f"  {k} {v}" for k, v in legend.items() if k in marks]
     return EXIT_OK, out, "\n".join(text)
@@ -1617,12 +1656,15 @@ def parser():
     s = add("models", cmd_models, "list the models of the models folder")
     s.add_argument("type", nargs="?", help="ICAO type designator, for example a320")
     s.add_argument(
-        "--dir", help="models folder (default: NEURALFUEL_MODELS, else ./models)"
+        "--dir",
+        help="models folder (default: NEURALFUEL_MODELS, else the shared models of "
+        "the package)",
     )
     s = add(
         "compare",
         cmd_compare,
-        "compare a model with reference fuel models on a grid inside its envelope",
+        "compare a model with reference fuel models on a grid inside its model "
+        "coverage",
     )
     s.add_argument("--model", required=True, help="model.pt")
     s.add_argument(

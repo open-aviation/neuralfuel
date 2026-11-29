@@ -11,9 +11,9 @@ For the recorder models, all numbers below come from the run record (`.run.json`
 
 | file | content | load |
 |---|---|---|
-| `nf-a320-cfm56_5b.pt` | standard size, PyTorch weights with the standardization, the temperature rule, the aircraft settings and the valid envelope; tier `recorder` (the file has no tier entry) | `neuralfuel.model.load("a320")` |
-| `nf-a320-cfm56_5b.onnx` | the same network as ONNX; the aircraft settings and the envelope are in the metadata | `onnxruntime.InferenceSession("models/a320/nf-a320-cfm56_5b.onnx")`, or CasADi: `neuralfuel.inference.casadi_function("models/a320/nf-a320-cfm56_5b.onnx")` |
-| `nf-a320-cfm56_5b.run.json` | run record: training settings, data counts, envelope, weights hash | JSON |
+| `nf-a320-cfm56_5b.pt` | standard size, PyTorch weights with the standardization, the temperature rule, the aircraft settings and the coverage; tier `recorder` | `neuralfuel.model.load("a320")` |
+| `nf-a320-cfm56_5b.onnx` | the same network as ONNX; the aircraft settings and the coverage are in the metadata | `onnxruntime.InferenceSession("models/a320/nf-a320-cfm56_5b.onnx")`, or CasADi: `neuralfuel.inference.casadi_function("models/a320/nf-a320-cfm56_5b.onnx")` |
+| `nf-a320-cfm56_5b.run.json` | run record: training settings, data counts, coverage, weights hash | JSON |
 | `nf-a320-cfm56_5b.validation.json` | validation report on the test split | JSON |
 | `nf-a320-cfm56_5b-xs.*` | the same four files for the `xs` size | `neuralfuel.model.load("a320", size="xs")` |
 
@@ -85,7 +85,7 @@ Inputs, in this order (array `x` of shape (n, 6)):
 
 Output: `ln_fuel_flow`, ln of the total fuel flow of both engines in kg/h.
 
-Physical constraints of the training (see "Loss and physical constraints" in [`docs/model.md`](../../docs/model.md)), with the violation rates of the validation report (%). P1 to P3: on the regular constraint grid of the envelope of the type, all states and inside the training data support; P1 and P2 only at powered states (energy rate eps >= -0.005). P6 and P7: on their own grids (P6 at the MMO; P7 in level flight, a violation is d ln F / dM below d ln D / dM - 0.05):
+Physical constraints of the training (see "Loss and physical constraints" in [`docs/model.md`](../../docs/model.md)), with the violation rates of the validation report (%). P1 to P3: on the regular constraint grid of the model coverage, all states and inside the training data support; P1 and P2 only at powered states (energy rate eps >= -0.005). P6 and P7: on their own grids (P6 at the MMO; P7 in level flight, a violation is d ln F / dM below d ln D / dM - 0.05):
 
 | constraint | weight | condition | standard: all / inside | xs: all / inside |
 |---|---|---|---|---|
@@ -99,7 +99,7 @@ P2 is tested and trained only at powered states. The required thrust is T = D + 
 
 P7 follows from F = TSFC x D in steady level flight: TSFC does not decrease with Mach, so the Mach slope of fuel flow is at least that of drag. The P7 settings, the aerox version and the SHA-256 of the drag-slope table are in the `.pt` file (`constraints.drag_rise`), in the run record (`drag_rise`) and in the validation report (`constraint_settings.drag_rise`). The smallest margin d ln F / dM - d ln D / dM on the P7 grid is -0.35 (standard) and -0.55 (xs); the smallest M d ln F / dM at the MMO is 1.61 and 1.44.
 
-Aircraft settings: MMO 0.82, VMO 350 kt, mass 42,600 to 78,000 kg, altitude 10,000 to 39,800 ft, wing area 122.0 m². These are the aerox values for the A320 with CFM56-5B engines. They are in the `.pt` file (entry `aircraft`), in the ONNX metadata (`neuralfuel_aircraft`), in the run record (`aircraft`) and in the validation report (`model.aircraft`). The wing area is also in every copy of the envelope (`wing_area_m2`).
+Aircraft settings: MMO 0.82, VMO 350 kt, mass 42,600 to 78,000 kg, altitude 10,000 to 39,800 ft, wing area 122.0 m². These are the aerox values for the A320 with CFM56-5B engines. They are in the `.pt` file (entry `aircraft`), in the ONNX metadata (`neuralfuel_aircraft`), in the run record (`aircraft`) and in the validation report (`model.aircraft`). The wing area is also in every copy of the data coverage (`wing_area_m2`).
 
 ## Training data
 
@@ -111,9 +111,11 @@ Aircraft settings: MMO 0.82, VMO 350 kt, mass 42,600 to 78,000 kg, altitude 10,0
 
 The data stays with its owner. Only the model files and the aggregate records are shared.
 
-## Valid envelope
+## Data coverage and model coverage
 
-The envelope is the same for both models. Each range is the 1 % to 99 % quantile of the training blocks of the phase. Phases: climb above +300 ft/min and descent below -300 ft/min geometric vertical speed, else level; cruise is level flight above 25,000 ft.
+The coverage is the same for both models (entry `coverage` of the model file and `neuralfuel_coverage` of the ONNX metadata). The accuracy of the next section holds in the data coverage. In the model coverage only, the model is physically consistent, but not tested by data: use it with care. See "Coverage" in [`../README.md`](../README.md).
+
+Data coverage, data source training data. Each range is the 1 % to 99 % quantile of the training blocks of the phase. Phases: climb above +300 ft/min and descent below -300 ft/min geometric vertical speed, else level; cruise is level flight above 25,000 ft.
 
 | variable | climb | level | descent |
 |---|---|---|---|
@@ -128,7 +130,19 @@ The envelope is the same for both models. Each range is the 1 % to 99 % quantile
 
 Cruise maxima from the 5,866 training windows: W/delta 339.6 t, lift coefficient 0.678.
 
-`predict(model, x, outside=True)` returns a flag for states outside the envelope. Of the test blocks, 8.0 % are outside (climb 6.8 %, level 8.6 %, descent 6.6 %), because the ranges are 1 % to 99 % quantiles.
+`predict(model, x, coverage=True)` gives the code `data`, `model` or `outside` of each state. Of the test blocks, 8.0 % are outside the data coverage (climb 6.8 %, level 8.6 %, descent 6.6 %), because the ranges are 1 % to 99 % quantiles. The data coverage takes precedence: the climb and descent blocks below 10,000 ft in the data are `data`, although the constraints do not apply there.
+
+Model coverage, the region of the physical constraints, bounded by the aircraft limits:
+
+| variable | range |
+|---|---|
+| Mach | 0.45 to 0.82 (MMO) |
+| CAS (kt) | 180 to 350 (VMO) |
+| pressure altitude (ft) | 10,000 to 39,800 |
+| mass (kg) | 42,600 to 78,000 |
+| ISA deviation (K) | -15 to +25 |
+| energy rate eps | -0.08 to 0.08 |
+| sin_gamma, acc_in (each) | -0.08 to 0.08 |
 
 ## Accuracy on the test split
 
@@ -166,33 +180,33 @@ Speed-change pairs (steady windows of one flight, at most 200 ft apart, at least
 
 ## Comparison with OpenAP
 
-Output of `uv run --group reference neuralfuel compare --model models/a320/<name>.pt` (OpenAP A320). The ratio is model / OpenAP fuel flow on a grid of states inside the envelope of the model. OpenAP sees the pressure, the static temperature, the Mach and the flight-path angle of each state (see "Comparison with reference models" in [`docs/federated.md`](../../docs/federated.md)). The grid uses the ISA deviation in the middle of each phase range of the envelope (+9.7 K in cruise).
+Output of `uv run --group reference neuralfuel compare --model models/a320/<name>.pt` (OpenAP A320). The ratio is model / OpenAP fuel flow on a grid of states inside the model coverage of the model: cruise above 25,000 ft, climb and descent at half the highest and the lowest energy rate of the model coverage. OpenAP sees the pressure, the static temperature, the Mach and the flight-path angle of each state (see "Comparison with reference models" in [`docs/federated.md`](../../docs/federated.md)). The grid uses the ISA deviation in the middle of the model coverage (+5 K). Most of the grid is outside the data coverage, so the ratios describe the model coverage, where the model is not tested by data.
 
 | phase | states | median standard | 5 % to 95 % standard | median xs | 5 % to 95 % xs |
 |---|---|---|---|---|---|
-| cruise | 1,138 | 0.926 | 0.881 to 1.006 | 0.923 | 0.883 to 1.007 |
-| climb | 1,782 | 0.820 | 0.647 to 1.208 | 0.881 | 0.667 to 1.206 |
-| descent | 1,826 | 1.153 | 0.618 to 1.629 | 1.121 | 0.701 to 1.588 |
+| cruise | 2,150 | 0.918 | 0.849 to 1.029 | 0.904 | 0.770 to 1.035 |
+| climb | 1,090 | 0.881 | 0.773 to 1.066 | 0.903 | 0.777 to 1.043 |
+| descent | 1,090 | 1.309 | 0.884 to 1.459 | 1.253 | 0.882 to 1.411 |
 
-The cruise grid includes the states on the bounds of the envelope (the lowest and the highest mass of level flight).
+The cruise grid includes the states on the bounds of the model coverage (the lowest and the highest mass of the type).
 
-Cruise Mach sensitivity d ln F / dM, median on the grid: 1.319 (standard) and 1.383 (xs), OpenAP 0.781. The median of the pointwise ratios model / OpenAP is 1.659 (standard) and 1.798 (xs).
+Cruise Mach sensitivity d ln F / dM, median on the grid: 1.192 (standard) and 1.220 (xs), OpenAP 0.539. The median of the pointwise ratios model / OpenAP is 1.519 (standard) and 1.578 (xs).
 
-Mach of maximum specific air range at ISA +9.7 K (search from MMO - 0.22 to the MMO; `*`: at the upper bound of the search, the MMO; `_`: at the lower bound of the search; `!`: outside the valid envelope of the model, which ends at Mach 0.786 in level flight). A marked Mach is a limit of the search or an extrapolation, not an optimum inside the envelope:
+Mach of maximum specific air range at ISA +5 K (search from MMO - 0.22 to the MMO; `*`: at the upper bound of the search, the MMO; `_`: at the lower bound of the search; `!`: outside the data coverage of the model, which ends at Mach 0.786 in level flight; `#`: outside the model coverage, which no Mach of this table is). A Mach with `!` is not tested by data; a Mach at a search bound is a limit of the search, not an optimum:
 
 | altitude (ft) | mass (kg) | standard | xs | OpenAP |
 |---|---|---|---|---|
-| 26,000 | 52,000 | 0.600_ | 0.600_ | 0.656 |
-| 26,000 | 60,400 | 0.626 | 0.634 | 0.710 |
-| 26,000 | 68,800 | 0.668 | 0.664 | 0.762 |
-| 30,000 | 52,000 | 0.634 | 0.646 | 0.716 |
-| 30,000 | 60,400 | 0.692 | 0.684 | 0.776 |
-| 30,000 | 68,800 | 0.726 | 0.708 | 0.820*! |
-| 36,000 | 52,000 | 0.742 | 0.732 | 0.820*! |
-| 36,000 | 60,400 | 0.766 | 0.754 | 0.820*! |
-| 36,000 | 68,800 | 0.774 | 0.758 | 0.820*! |
+| 27,000 | 42,600 | 0.600_! | 0.600_! | 0.606! |
+| 27,000 | 60,300 | 0.640 | 0.646 | 0.724 |
+| 27,000 | 78,000 | 0.712! | 0.696! | 0.820*! |
+| 32,000 | 42,600 | 0.600_! | 0.622! | 0.680! |
+| 32,000 | 60,300 | 0.726 | 0.710 | 0.812! |
+| 32,000 | 78,000 | 0.756! | 0.734! | 0.820*! |
+| 38,000 | 42,600 | 0.722! | 0.714! | 0.784! |
+| 38,000 | 60,300 | 0.778 | 0.774 | 0.820*! |
+| 38,000 | 78,000 | 0.782! | 0.766! | 0.820*! |
 
-Best-range Mach of the models in level flight at ISA +10 K (search MMO - 0.22 to the MMO, step 0.001; with the fixed temperature rule the result is the same at ISA). These values are not in the validation reports; they come from the model files. `!`: the state is outside the valid envelope (`neuralfuel.support.in_envelope`). On a grid of cruise states from 29,000 to 39,800 ft and 42.6 to 78 t (1,971 states with a lift coefficient at Mach 0.78 not above 1.1 x 0.678), no best-range Mach is above 0.80 for either model.
+Best-range Mach of the models in level flight at ISA +10 K (search MMO - 0.22 to the MMO, step 0.001; with the fixed temperature rule the result is the same at ISA). These values are not in the validation reports; they come from the model files. `!`: the state is outside the data coverage (`neuralfuel.support.coverage_of` gives `model`); all states of this table are inside the model coverage. On a grid of cruise states from 29,000 to 39,800 ft and 42.6 to 78 t (1,971 states with a lift coefficient at Mach 0.78 not above 1.1 x 0.678), no best-range Mach is above 0.80 for either model.
 
 | mass (t) | altitude (ft) | standard | xs |
 |---|---|---|---|
@@ -218,10 +232,10 @@ OpenAP is a reference, not the truth. A BADA 4 comparison needs a licensed local
 
 - Clean configuration only: flaps and slats retracted, speed brake retracted, landing gear up. The models do not cover take-off, approach and landing configurations.
 - Descent error is about 7 % (MAPE), much higher than in climb and level flight.
-- The temperature exponent 0.5 is provisional. It is fixed, not learned. The temperature test shows no change of the best-range Mach between ISA -20 K and +20 K by construction, and the valid envelope covers only ISA deviations of about +3 K to +19 K.
+- The temperature exponent 0.5 is provisional. It is fixed, not learned. The temperature test shows no change of the best-range Mach between ISA -20 K and +20 K by construction, and the data coverage covers only ISA deviations of about +3 K to +19 K.
 - The models come from one dataset with two aircraft. Other aircraft, engines and operations can differ.
 - The high-Mach behaviour above the data Mach limit (0.786 in level flight) comes from the aerox drag model and the assumption that TSFC does not decrease with Mach (constraint P7), not from data. The same holds for the condition P6 at the MMO.
-- The models are not valid outside the stored envelope. Check states with `predict(model, x, outside=True)` or `neuralfuel.support.in_envelope`.
+- The accuracy above holds in the data coverage. In the model coverage only, the models are physically consistent, but not tested by data; outside the model coverage they are not valid. Check states with `predict(model, x, coverage=True)`.
 
 ## Open-tier models
 
@@ -233,9 +247,9 @@ The open-tier models of the A320 have the shape of the fuel flow from physics an
 
 | file | content | load |
 |---|---|---|
-| `nf-a320-cfm56_5b-open.pt` | standard size, PyTorch weights with the standardization, the temperature rule, the aircraft settings, the valid envelope, the tier `open`, the accuracy statement and the settings of the grey box | `neuralfuel.model.load("a320", tier="open", engine="cfm56_5b")` |
+| `nf-a320-cfm56_5b-open.pt` | standard size, PyTorch weights with the standardization, the temperature rule, the aircraft settings, the coverage, the tier `open`, the accuracy statement and the settings of the grey box | `neuralfuel.model.load("a320", tier="open", engine="cfm56_5b")` |
 | `nf-a320-cfm56_5b-open.onnx` | the same network as ONNX; the settings and the accuracy statement are in the metadata | onnxruntime or `neuralfuel.inference.casadi_function("models/a320/nf-a320-cfm56_5b-open.onnx")` |
-| `nf-a320-cfm56_5b-open.run.json` | run record of the distillation: settings, grey box, envelope, weights hash | JSON |
+| `nf-a320-cfm56_5b-open.run.json` | run record of the distillation: settings, grey box, coverage, box of the assumed operation, weights hash | JSON |
 | `nf-a320-cfm56_5b-open.check.json` | result of the checks of a model of a new type (`check-model` without `--base`), written by `release-open` | JSON |
 | `nf-a320-cfm56_5b-open-xs.*` | the same four files for the `xs` size | `neuralfuel.model.load("a320", tier="open", engine="cfm56_5b", size="xs")` |
 
@@ -247,7 +261,7 @@ model = load("a320", tier="open", engine="cfm56_5b")
 fuel_flow(model, mach=0.783, alt_ft=35000, mass_kg=65000, sat_k=224.8)  # kg/h, ISA +6 K
 ```
 
-The state of the example is the median flown cruise state of the evidence (Mach, pressure altitude and mass) at the ISA deviation in the middle of the level-flight range of the envelope; it is inside the valid envelope.
+The state of the example is the median flown cruise state of the evidence (Mach, pressure altitude and mass) at the ISA deviation in the middle of the range of the assumed operation; it is inside the data coverage.
 
 The SHA-256 of the weights (`neuralfuel.model.state_hash`) is in `weights_sha256` of the run record:
 
@@ -302,37 +316,59 @@ The cruise fuel error is 4.0 %: the base value of 3.0 % for a level from flights
 
 #### Checks
 
-Result of `uv run neuralfuel check-model models/a320/<file>.pt` (the checks of a model of a new type, see "Quality check of a model of a new type" in [`docs/federated.md`](../../docs/federated.md)). The deviation from the grey box is 100 |ln F - ln F_grey box| at 200,000 powered states over the type envelope.
+Result of `uv run neuralfuel check-model models/a320/<file>.pt` (the checks of a model of a new type, see "Quality check of a model of a new type" in [`docs/federated.md`](../../docs/federated.md)). The deviation from the grey box is 100 |ln F - ln F_grey box| at 200,000 powered states over the type envelope. The report-only rows give it in the data coverage and in the whole model coverage (50,000 states each); they have no limits.
 
 | check | `nf-a320-cfm56_5b-open` | `nf-a320-cfm56_5b-open-xs` |
 |---|---|---|
 | deviation from the grey box, mean (%) | 0.12 | 0.21 |
 | deviation from the grey box, 99 % quantile (%) | 0.57 | 0.87 |
+| deviation from the grey box in the data coverage, mean (%, report only) | 0.10 | 0.10 |
+| deviation from the grey box in the data coverage, 99 % quantile (%, report only) | 0.36 | 0.41 |
+| deviation from the grey box in the model coverage, mean (%, report only) | 0.12 | 0.21 |
+| deviation from the grey box in the model coverage, 99 % quantile (%, report only) | 0.56 | 0.88 |
 | largest violation rate of P1 to P3, P6, P7 (%) | 0.00 | 0.07 |
 | change of the cruise fuel level against the grey box (%) | 0.02 | 0.01 |
 | mean change of the Mach sensitivity against the grey box | 0.024 | 0.022 |
 | `check-model` | passed | passed |
 
-#### Valid envelope
+#### Data coverage and model coverage
 
-The envelope is the same for both sizes. It is the envelope of the assumed operation of the settings file, not of measured flight data (1 % to 99 % quantiles of the states of climb and cruise). It has no descent states.
+The coverage is the same for both sizes (entry `coverage` of the model file and `neuralfuel_coverage` of the ONNX metadata). The accuracy statement holds in the data coverage. In the model coverage only, the model is physically consistent, but not tested by data: use it with care. See "Coverage" in [`../README.md`](../README.md).
 
-| variable | climb | level (cruise) |
-|---|---|---|
-| Mach | 0.544 to 0.820 | 0.755 to 0.800 |
-| pressure altitude (ft) | 10,265 to 34,789 | 33,053 to 37,948 |
-| mass (kg) | 58,539 to 72,149 | 58,548 to 72,157 |
-| ISA deviation (K) | 0.8 to 11.7 | 0.8 to 11.7 |
+Data coverage, data source fuel totals. The evidence is cruise only: it has no climb and no descent states. The ranges are the 1 % to 99 % quantiles of the run means of about 32,000 runs, rounded outward. The evidence has a temperature in 96 % of the runs; the ISA range comes from these runs.
 
-Cruise maxima: W/delta 353.6 t, lift coefficient 0.699.
+| variable | level flight (cruise) |
+|---|---|
+| Mach | 0.750 to 0.800 |
+| pressure altitude (ft) | 31,000 to 39,000 |
+| mass (kg) | 60,000 to 73,000 |
+| W/delta (t) | 228 to 336 |
+| ISA deviation (K) | -3 to +14 |
+
+Cruise maxima (99 % quantiles of the runs): W/delta 336 t, lift coefficient 0.63.
+
+Model coverage, the region of the physical constraints, bounded by the aircraft limits. Climb is here, not in the data coverage.
+
+| variable | range |
+|---|---|
+| Mach | 0.45 to 0.82 (MMO) |
+| CAS (kt) | 180 to 350 (VMO) |
+| pressure altitude (ft) | 10,000 to 39,800 |
+| mass (kg) | 42,600 to 78,000 |
+| ISA deviation (K) | -15 to +25 |
+| energy rate eps | -0.005 to 0.08 |
+| sin_gamma, acc_in (each) | -0.08 to 0.08 |
+| geometric vertical speed (ft/min) | -300 and more (no descent) |
+
+The distillation also used states of an assumed operation of the settings file (`distil_operation` of the run record). They are a training input, not a coverage; the limits of the checks were set on them.
 
 #### Limits
 
 - This folder also holds the recorder model of the A320 with CFM56-5B engines. At the cruise states of the comparison, the fuel flow of the open-tier model is 0.997 times that of the recorder model (with the level from flights with known mass it would be 1.003). This is the only open-tier model with a comparison against flight-recorder data.
-- State by state, at 44 cruise states inside both valid envelopes (level flight, ISA +6 K), the fuel flow of the open-tier model differs from that of the recorder model by -0.3 % on average and from +0.4 % to -1.9 %. The open-tier model is lower at the lower altitudes: the mean difference over the masses is -1.2 % at 33,500 ft, -0.4 % at 35,000 ft and +0.3 % at 37,500 ft. All states are inside the systematic uncertainty of ±2.9 % ([`examples/10_open_tier.py`](../../examples/10_open_tier.py)).
+- State by state, at 41 cruise states inside the data coverage of both models (level flight, ISA +6 K), the fuel flow of the open-tier model differs from that of the recorder model by -0.35 % on average and from +0.4 % to -2.1 %. The open-tier model is lower at the lower altitudes: the mean difference over the masses is -1.4 % at 33,000 ft, -0.3 % at 35,000 ft and +0.4 % at 38,000 ft. All states are inside the systematic uncertainty of ±2.9 % ([`examples/10_open_tier.py`](../../examples/10_open_tier.py)).
 - Not valid in descent. The grey box has the ICAO idle fuel flow as its floor, which is too low in flight.
 - The shape of the fuel flow (the change with Mach, altitude, mass and energy rate) comes from the grey box: the aerox drag model and one engine law. No flight-recorder data was used. The fuel totals fix only the level.
-- Clean configuration only. The models are not valid outside the stored envelope. Check states with `predict(model, x, outside=True)` or `neuralfuel.support.in_envelope`.
+- Clean configuration only. The accuracy statement holds in the data coverage, which is cruise only. Climb and the other states in the model coverage only are physically consistent, but not tested by data; outside the model coverage the models are not valid. Check states with `predict(model, x, coverage=True)`.
 
 ### V2500, open tier
 
@@ -340,9 +376,9 @@ Cruise maxima: W/delta 353.6 t, lift coefficient 0.699.
 
 | file | content | load |
 |---|---|---|
-| `nf-a320-v2500-open.pt` | standard size, PyTorch weights with the standardization, the temperature rule, the aircraft settings, the valid envelope, the tier `open`, the accuracy statement and the settings of the grey box | `neuralfuel.model.load("a320", tier="open", engine="v2500")` |
+| `nf-a320-v2500-open.pt` | standard size, PyTorch weights with the standardization, the temperature rule, the aircraft settings, the coverage, the tier `open`, the accuracy statement and the settings of the grey box | `neuralfuel.model.load("a320", tier="open", engine="v2500")` |
 | `nf-a320-v2500-open.onnx` | the same network as ONNX; the settings and the accuracy statement are in the metadata | onnxruntime or `neuralfuel.inference.casadi_function("models/a320/nf-a320-v2500-open.onnx")` |
-| `nf-a320-v2500-open.run.json` | run record of the distillation: settings, grey box, envelope, weights hash | JSON |
+| `nf-a320-v2500-open.run.json` | run record of the distillation: settings, grey box, coverage, box of the assumed operation, weights hash | JSON |
 | `nf-a320-v2500-open.check.json` | result of the checks of a model of a new type (`check-model` without `--base`), written by `release-open` | JSON |
 | `nf-a320-v2500-open-xs.*` | the same four files for the `xs` size | `neuralfuel.model.load("a320", tier="open", engine="v2500", size="xs")` |
 
@@ -354,7 +390,7 @@ model = load("a320", tier="open", engine="v2500")
 fuel_flow(model, mach=0.783, alt_ft=35000, mass_kg=65000, sat_k=224.8)  # kg/h, ISA +6 K
 ```
 
-The state of the example is the median flown cruise state of the evidence (Mach, pressure altitude and mass) at the ISA deviation in the middle of the level-flight range of the envelope; it is inside the valid envelope.
+The state of the example is the median flown cruise state of the evidence (Mach, pressure altitude and mass) at the ISA deviation in the middle of the range of the assumed operation; it is inside the data coverage.
 
 The SHA-256 of the weights (`neuralfuel.model.state_hash`) is in `weights_sha256` of the run record:
 
@@ -409,33 +445,55 @@ The cruise fuel error is 3.5 %: the base value of 3.0 % for a level from flights
 
 #### Checks
 
-Result of `uv run neuralfuel check-model models/a320/<file>.pt` (the checks of a model of a new type, see "Quality check of a model of a new type" in [`docs/federated.md`](../../docs/federated.md)). The deviation from the grey box is 100 |ln F - ln F_grey box| at 200,000 powered states over the type envelope.
+Result of `uv run neuralfuel check-model models/a320/<file>.pt` (the checks of a model of a new type, see "Quality check of a model of a new type" in [`docs/federated.md`](../../docs/federated.md)). The deviation from the grey box is 100 |ln F - ln F_grey box| at 200,000 powered states over the type envelope. The report-only rows give it in the data coverage and in the whole model coverage (50,000 states each); they have no limits.
 
 | check | `nf-a320-v2500-open` | `nf-a320-v2500-open-xs` |
 |---|---|---|
 | deviation from the grey box, mean (%) | 0.14 | 0.22 |
 | deviation from the grey box, 99 % quantile (%) | 0.65 | 0.96 |
+| deviation from the grey box in the data coverage, mean (%, report only) | 0.11 | 0.13 |
+| deviation from the grey box in the data coverage, 99 % quantile (%, report only) | 0.36 | 0.35 |
+| deviation from the grey box in the model coverage, mean (%, report only) | 0.14 | 0.23 |
+| deviation from the grey box in the model coverage, 99 % quantile (%, report only) | 0.65 | 0.95 |
 | largest violation rate of P1 to P3, P6, P7 (%) | 0.00 | 0.02 |
 | change of the cruise fuel level against the grey box (%) | 0.03 | 0.03 |
 | mean change of the Mach sensitivity against the grey box | 0.008 | 0.009 |
 | `check-model` | passed | passed |
 
-#### Valid envelope
+#### Data coverage and model coverage
 
-The envelope is the same for both sizes. It is the envelope of the assumed operation of the settings file, not of measured flight data (1 % to 99 % quantiles of the states of climb and cruise). It has no descent states.
+The coverage is the same for both sizes (entry `coverage` of the model file and `neuralfuel_coverage` of the ONNX metadata). The accuracy statement holds in the data coverage. In the model coverage only, the model is physically consistent, but not tested by data: use it with care. See "Coverage" in [`../README.md`](../README.md).
 
-| variable | climb | level (cruise) |
-|---|---|---|
-| Mach | 0.544 to 0.820 | 0.727 to 0.801 |
-| pressure altitude (ft) | 10,275 to 35,781 | 32,074 to 38,927 |
-| mass (kg) | 57,549 to 72,138 | 57,558 to 72,147 |
-| ISA deviation (K) | 0.8 to 11.7 | 0.8 to 11.7 |
+Data coverage, data source fuel totals. The evidence is cruise only: it has no climb and no descent states. The ranges are the 1 % to 99 % quantiles of the run means of about 14,000 runs, rounded outward. The evidence has no temperature (share of runs with a temperature 0.03): the data coverage has no limit of the ISA deviation.
 
-Cruise maxima: W/delta 370.8 t, lift coefficient 0.788.
+| variable | level flight (cruise) |
+|---|---|
+| Mach | 0.695 to 0.805 |
+| pressure altitude (ft) | 29,500 to 39,500 |
+| mass (kg) | 59,000 to 70,000 |
+| W/delta (t) | 208 to 335 |
+| ISA deviation (K) | no limit (no temperature in the evidence) |
+
+Cruise maxima (99 % quantiles of the runs): W/delta 335 t, lift coefficient 0.66.
+
+Model coverage, the region of the physical constraints, bounded by the aircraft limits. Climb is here, not in the data coverage.
+
+| variable | range |
+|---|---|
+| Mach | 0.45 to 0.82 (MMO) |
+| CAS (kt) | 180 to 350 (VMO) |
+| pressure altitude (ft) | 10,000 to 39,800 |
+| mass (kg) | 42,600 to 78,000 |
+| ISA deviation (K) | -15 to +25 |
+| energy rate eps | -0.005 to 0.08 |
+| sin_gamma, acc_in (each) | -0.08 to 0.08 |
+| geometric vertical speed (ft/min) | -300 and more (no descent) |
+
+The distillation also used states of an assumed operation of the settings file (`distil_operation` of the run record). They are a training input, not a coverage; the limits of the checks were set on them.
 
 #### Limits
 
 - At the cruise states of the comparison, the fuel flow of this model is 0.979 times that of the A320 CFM56-5B recorder model of this folder. The engines differ, so this ratio is not an error of the model.
 - Not valid in descent. The grey box has the ICAO idle fuel flow as its floor, which is too low in flight.
 - The shape of the fuel flow (the change with Mach, altitude, mass and energy rate) comes from the grey box: the aerox drag model and one engine law. No flight-recorder data was used. The fuel totals fix only the level.
-- Clean configuration only. The models are not valid outside the stored envelope. Check states with `predict(model, x, outside=True)` or `neuralfuel.support.in_envelope`.
+- Clean configuration only. The accuracy statement holds in the data coverage, which is cruise only. Climb and the other states in the model coverage only are physically consistent, but not tested by data; outside the model coverage the models are not valid. Check states with `predict(model, x, coverage=True)`.

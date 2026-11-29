@@ -15,11 +15,11 @@ from .atmos import FT, KT, T0
 from .model import FuelFlowNet, state_hash
 from .prep import FEATURES, energy_inputs
 from .privacy import dumps
-from .support import in_envelope, random_inputs
+from .support import _in_model, coverage_of, random_model_inputs
 
 # float32 exp overflows above about 88.7; the export with casadi=True (Softplus as
-# log(1 + exp(x))) is refused when a hidden pre-activation inside the envelope exceeds
-# this value
+# log(1 + exp(x))) is refused when a hidden pre-activation inside the model coverage
+# exceeds this value
 MAX_PREACTIVATION = 80.0
 # largest relative fuel-flow difference ONNX / PyTorch of an export that is accepted
 ONNX_TOLERANCE = 1e-4
@@ -31,13 +31,15 @@ def onnx_agrees(max_rel_diff_ff) -> bool:
     return math.isfinite(max_rel_diff_ff) and max_rel_diff_ff < ONNX_TOLERANCE
 
 
-def predict(model: FuelFlowNet, x, outside=False, offsets=None):
+def predict(model: FuelFlowNet, x, coverage=False, offsets=None):
     """Fuel flow (kg/h) from model inputs: an (n, 6) array in the order of FEATURES,
     or a DataFrame with these columns.
 
-    outside=True returns (fuel flow, flag) with the flag True for the states outside
-    the valid envelope of the model (neuralfuel.support.in_envelope); a model without
-    an envelope raises ValueError.
+    coverage=True returns (fuel flow, code) with the code of each state
+    (neuralfuel.support.coverage_of): 'data' inside the data coverage of the model
+    (the accuracy statement holds there), 'model' inside the model coverage only
+    (physically consistent, not tested by data) and 'outside'; a model without a
+    coverage raises ValueError.
     offsets: the private local offsets of one aircraft (neuralfuel.local.offsets_for),
     added to ln fuel flow by phase. They make a step at the phase borders: use them for
     fuel estimation, not inside an optimizer. A warning is given when they were fitted
@@ -65,9 +67,9 @@ def predict(model: FuelFlowNet, x, outside=False, offsets=None):
         ff = ff * np.exp(
             offset_values(x.reshape(-1, len(FEATURES)), offsets).reshape(ff.shape)
         )
-    if not outside:
+    if not coverage:
         return ff
-    return ff, ~in_envelope(model.envelope, x.reshape(-1, len(FEATURES))).reshape(
+    return ff, coverage_of(model.coverage, x.reshape(-1, len(FEATURES))).reshape(
         ff.shape
     )
 
@@ -259,6 +261,30 @@ def _softplus_to_log1pexp(onnx_model):
     return onnx_model
 
 
+def guard_inputs(region, n=4096, seed=0):
+    """Model inputs inside the model coverage `region` for the overflow guard of
+    export_onnx: n still-air states, n states with sin_gamma and acc_in drawn
+    separately (random_model_inputs) and, at the inputs of the second set, the
+    splits of the energy rate with sin_gamma and acc_in of opposite extremes: the
+    lowest sin_gamma (at min_vs_fpm if that is higher) with the highest acc_in that
+    eps allows, and the lowest acc_in with the highest sin_gamma that eps allows."""
+    a = random_model_inputs(region, n, seed)
+    b = random_model_inputs(region, n, seed + 1, still_air=False)
+    sg, acc, eps = region["sin_gamma"], region["acc_in"], region["eps"]
+    lo = np.full(len(b), sg[0])
+    if region["min_vs_fpm"] is not None:  # sin_gamma = vs / TAS
+        tas_fpm = b[:, 0] * atmos.sound_speed(T0 * np.exp(b[:, 5])) / FT * 60.0
+        lo = np.maximum(lo, region["min_vs_fpm"] / tas_fpm)
+    c = b.copy()
+    c[:, 3] = lo
+    c[:, 4] = np.minimum(acc[1], eps[1] - lo)
+    d = b.copy()
+    d[:, 4] = acc[0]
+    d[:, 3] = np.minimum(sg[1], eps[1] - acc[0])
+    x = np.concatenate([a, b, c, d])
+    return x[_in_model(region, x)]
+
+
 def max_preactivation(model: FuelFlowNet, x) -> float:
     """Largest input of a Softplus unit of the network at the model inputs x (n, 6)."""
     m = model.cpu().float().eval()
@@ -281,16 +307,17 @@ def export_onnx(model: FuelFlowNet, path, casadi=False, opset=17, n_check=1000, 
     every temperature setting; output 'ln_fuel_flow' (n, 1), ln of fuel flow in kg/h.
     For 'fixed' and 'learn' the graph computes c ln theta inside (c is a constant of
     the graph). The graph has no Squeeze node. The metadata entries hold JSON: the
-    aircraft settings of the model in 'neuralfuel_aircraft', the valid envelope
-    (neuralfuel.support) in 'neuralfuel_envelope' if the model has one, the tier
+    aircraft settings of the model in 'neuralfuel_aircraft', the coverage
+    (neuralfuel.support) in 'neuralfuel_coverage' if the model has one, the tier
     (neuralfuel.model) in 'neuralfuel_tier', the accuracy statement in
     'neuralfuel_accuracy' and the settings of the grey-box teacher
     (neuralfuel.greybox) in 'neuralfuel_teacher' if the model has them.
     casadi=True also writes Softplus as Log(1 + Exp(x)), which the CasADi ONNX importer
     can read. This form is smooth for an optimizer, but exp overflows in float32 for a
     large pre-activation: casadi=True raises ValueError (before it writes a file) when
-    the largest hidden pre-activation at 4,096 states inside the envelope (and at the
-    check inputs) exceeds MAX_PREACTIVATION.
+    the largest hidden pre-activation at the states of guard_inputs inside the model
+    coverage (still air, separate sin_gamma and acc_in, and their opposite extremes)
+    and at the check inputs exceeds MAX_PREACTIVATION.
     Returns a dict with the operators and the largest differences on n_check random
     inputs around the standardization means.
     """
@@ -308,13 +335,14 @@ def export_onnx(model: FuelFlowNet, path, casadi=False, opset=17, n_check=1000, 
     info = {}
     if casadi:
         states = [x.numpy()]
-        if model.envelope is not None:
-            states.append(random_inputs(model.envelope, 4096, seed=seed))
+        if model.coverage is not None:
+            states.append(guard_inputs(model.coverage["model"], 4096, seed))
         top = max_preactivation(model, np.concatenate(states))
         info["max_preactivation"] = top
         if not top <= MAX_PREACTIVATION:
             raise ValueError(
-                f"the largest hidden pre-activation inside the envelope is {top:.1f}: "
+                f"the largest hidden pre-activation inside the model coverage is "
+                f"{top:.1f}: "
                 "Softplus as log(1 + exp(x)) can overflow in float32 above "
                 f"{MAX_PREACTIVATION:g}; export without --casadi (casadi_function "
                 "rewrites Softplus in float64 itself)"
@@ -335,8 +363,8 @@ def export_onnx(model: FuelFlowNet, path, casadi=False, opset=17, n_check=1000, 
     props = {"neuralfuel_tier": dumps(model.tier, indent=None)}
     if model.aircraft is not None:
         props["neuralfuel_aircraft"] = dumps(model.aircraft.as_dict(), indent=None)
-    if model.envelope is not None:
-        props["neuralfuel_envelope"] = dumps(model.envelope, indent=None)
+    if model.coverage is not None:
+        props["neuralfuel_coverage"] = dumps(model.coverage, indent=None)
     if model.accuracy is not None:
         props["neuralfuel_accuracy"] = dumps(model.accuracy, indent=None)
     if getattr(model, "teacher", None) is not None:
@@ -362,16 +390,16 @@ def export_onnx(model: FuelFlowNet, path, casadi=False, opset=17, n_check=1000, 
 
 
 def onnx_metadata(path) -> dict:
-    """The aircraft settings, the valid envelope, the tier, the accuracy statement and
-    the teacher settings stored in an exported ONNX file (None for an entry that the
-    file does not have; the tier of a file without one is 'recorder')."""
+    """The aircraft settings, the coverage, the tier, the accuracy statement and the
+    teacher settings stored in an exported ONNX file (None for an entry that the file
+    does not have; the tier of a file without one is 'recorder')."""
     import onnx
 
     m = onnx.load(str(path), load_external_data=False)
     props = {p.key: p.value for p in m.metadata_props}
     out = {
         k: json.loads(props[f"neuralfuel_{k}"]) if f"neuralfuel_{k}" in props else None
-        for k in ("aircraft", "envelope", "tier", "accuracy", "teacher")
+        for k in ("aircraft", "coverage", "tier", "accuracy", "teacher")
     }
     out["tier"] = out["tier"] or "recorder"
     return out

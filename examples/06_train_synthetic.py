@@ -93,9 +93,10 @@ def run(out, flights, steps, threads):
             f"{k.removesuffix('_violation_pct')} {v:.2f}" for k, v in viol.items()
         )
     )
+    sh = rep["coverage_share"]["evaluated_pct"]["all"]
     print(
-        f"  test blocks outside the valid envelope: "
-        f"{rep['envelope']['evaluated_outside_pct']['all']:.1f} %"
+        f"  test blocks: {sh['data']:.1f} % in the data coverage, {sh['model']:.1f} % "
+        f"in the model coverage only, {sh['outside']:.1f} % outside both"
     )
 
     # 6. ONNX export, checked against PyTorch

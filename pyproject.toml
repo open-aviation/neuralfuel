@@ -2,7 +2,7 @@
 name = "neuralfuel"
 version = "0.1"
 description = "Federated learning of neural aircraft fuel-flow models: train on local flight data with fuel records, share only the model"
-readme = "README.md"
+dynamic = ["readme"]
 license = "GPL-3.0-only"
 license-files = ["LICENSE"]
 keywords = ["federated learning", "fuel flow", "aircraft performance", "flight data", "QAR", "ADS-B"]
@@ -33,13 +33,32 @@ dependencies = [
 
 [project.urls]
 Repository = "https://github.com/open-aviation/neuralfuel"
+Documentation = "https://github.com/open-aviation/neuralfuel/blob/main/docs/index.md"
+Issues = "https://github.com/open-aviation/neuralfuel/issues"
 
 [project.scripts]
 neuralfuel = "neuralfuel.cli:main"
 
 [build-system]
-requires = ["hatchling>=1.27"]
+requires = ["hatchling>=1.27", "hatch-fancy-pypi-readme>=24.1"]
 build-backend = "hatchling.build"
+
+# the PyPI readme: README.md with absolute links to the files of the tag v<version>
+[tool.hatch.metadata.hooks.fancy-pypi-readme]
+content-type = "text/markdown"
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.fragments]]
+path = "README.md"
+
+# relative image targets: the raw files of the tag
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '(!\[[^\]]*\]\()(?!https?://|#)([^)\s]+)\)'
+replacement = '\1https://raw.githubusercontent.com/open-aviation/neuralfuel/v$HFPR_VERSION/\2)'
+
+# relative link targets: the files of the tag on GitHub
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '(\]\()(?!https?://|#)([^)\s]+)\)'
+replacement = '\1https://github.com/open-aviation/neuralfuel/blob/v$HFPR_VERSION/\2)'
 
 # the shared models in models/ are installed as neuralfuel/models
 [tool.hatch.build.targets.sdist]

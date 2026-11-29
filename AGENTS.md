@@ -176,6 +176,7 @@ A maintainer reviews contributions and builds the next shared model. No flight d
 - Format and lint every Python and Markdown file you change: `uvx ruff@0.17.6 format <file>` and `uvx ruff@0.17.6 check`. CI runs `uvx ruff@0.17.6 format --check` and `uvx ruff@0.17.6 check`.
 - Run `uvx pre-commit install` once after you clone the repository. The hook then runs the ruff lint with fixes and the ruff format on each commit.
 - The wheel and the sdist hold the folder `models/`. The wheel installs it as `neuralfuel/models` (`[tool.hatch.build]` in `pyproject.toml`). `neuralfuel.model.models_dir` finds it there, or in `models/` of the clone for an editable install.
+- The readme on PyPI is `README.md` with absolute links to the files of the tag `v<version>` on GitHub. The plugin `hatch-fancy-pypi-readme` makes it at build time (`[tool.hatch.metadata.hooks.fancy-pypi-readme]` in `pyproject.toml`), so keep the links in `README.md` relative.
 - Add a test in `tests/` for every change. Tests use only the synthetic dataset (`neuralfuel.synthetic`) and the shared models, never real data.
 - Keep the documentation in `docs/` and the examples in `examples/` in step with the code. `tests/test_examples.py` runs every example.
 - A new loss term gets a weight in `LossConfig` (`src/neuralfuel/losses.py`), a function in the same file, and two lines in the training step (`src/neuralfuel/train.py`).

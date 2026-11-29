@@ -34,7 +34,7 @@ it (neuralfuel.train.distil) stores them in the model file (FuelFlowNet.teacher)
 the run record, so the deviation from the teacher can be checked later
 (`teacher_deviation`).
 
-`read_settings` reads the settings file of an open-tier model (TOML): the aircraft
+`read_settings` reads the settings file of an OSINT-tier model (TOML): the aircraft
 type, the grey box, the assumed operation, the accuracy statement and the data
 coverage of the evidence of the level (`data_coverage_box`).
 `operation_blocks` draws states of the assumed operation; they give a part of the
@@ -254,7 +254,7 @@ class GreyBox(nn.Module):
         self.aircraft = aircraft
         self.coverage = None
         self.constraints = None
-        self.tier = "open"
+        self.tier = "osint"
         self.accuracy = None
 
     @property
@@ -483,7 +483,7 @@ TEACHER_KEYS = ("engine", "level", "n_engines", *ENGINE_KEYS, *DEFAULTS)
 
 
 def read_settings(path) -> dict:
-    """The settings file of an open-tier model (TOML, see docs/training.md):
+    """The settings file of an OSINT-tier model (TOML, see docs/training.md):
     {'aircraft': Aircraft, 'teacher': grey-box settings (TEACHER), 'operation': the
     assumed operation (`operation`), 'accuracy': the accuracy statement,
     'data_coverage': the data coverage of the evidence (`data_coverage_box`)}. The
@@ -533,7 +533,7 @@ def read_settings(path) -> dict:
     )
     if "cruise_fuel_error_pct" not in acc:
         raise ValueError("[accuracy] needs cruise_fuel_error_pct")
-    problems = accuracy_problems("open", acc)
+    problems = accuracy_problems("osint", acc)
     if problems:
         raise ValueError("[accuracy]: " + "; ".join(problems))
     acc["valid_phases"] = [p for p in PHASES if p in acc["valid_phases"]]

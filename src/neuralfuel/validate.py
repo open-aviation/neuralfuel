@@ -1110,7 +1110,7 @@ REPORT = {
         },
         "aircraft_from_file": NUM,
         "tier": enum(*TIERS),
-        "name": Text(r"nf(-[a-z0-9_]{1,16}){1,2}(-open)?(-xs)?"),
+        "name": Text(r"nf(-[a-z0-9_]{1,16}){1,2}(-osint)?(-xs)?"),
     },
     "evaluated_splits": [enum(*SPLITS)],
     "accuracy": dict.fromkeys((*_PHASES, "cruise"), _ACC),

@@ -1,5 +1,5 @@
-"""Model tiers (recorder, open), the accuracy statement and the lookup of a model by
-its type designator in the models folder. The open-tier models here are synthetic
+"""Model tiers (recorder, osint), the accuracy statement and the lookup of a model by
+its type designator in the models folder. The OSINT-tier models here are synthetic
 copies of the shared A320 xs model with other metadata."""
 
 import copy
@@ -13,7 +13,7 @@ import torch
 from conftest import run_cli, write_prep
 
 import neuralfuel.model
-from neuralfuel import OpenTierWarning
+from neuralfuel import OsintTierWarning
 from neuralfuel.cli import InputError, release_tier
 from neuralfuel.inference import export_onnx, onnx_metadata
 from neuralfuel.model import (
@@ -21,7 +21,7 @@ from neuralfuel.model import (
     list_models,
     load,
     models_dir,
-    open_tier_warning,
+    osint_tier_warning,
     read_info,
     save,
     state_hash,
@@ -29,7 +29,7 @@ from neuralfuel.model import (
 
 ROOT = Path(__file__).parent.parent
 SHARED = ROOT / "models" / "a320"
-OPEN = {
+OSINT = {
     "cruise_fuel_error_pct": 3.0,
     "systematic_uncertainty_pct": 1.5,
     "valid_phases": ["climb", "cruise"],
@@ -52,7 +52,7 @@ def write(base, folder, name, engine="cfm56_5b", tier="recorder", accuracy=None)
 
 
 def test_shared_files_are_recorder():
-    paths = sorted(p for p in SHARED.glob("*.pt") if "-open" not in p.stem)
+    paths = sorted(p for p in SHARED.glob("*.pt") if "-osint" not in p.stem)
     assert [p.name for p in paths] == ["nf-a320-cfm56_5b-xs.pt", "nf-a320-cfm56_5b.pt"]
     for p in paths:
         assert torch.load(p, weights_only=True)["tier"] == "recorder"
@@ -66,7 +66,7 @@ def test_load_by_path_checks_arguments():
     m = load(p, tier="recorder", engine="CFM56_5B", size="xs")
     assert m.size == "xs"
     assert load(str(p)).size == "xs"
-    for kw in ({"tier": "open"}, {"engine": "v2500"}, {"size": "standard"}):
+    for kw in ({"tier": "osint"}, {"engine": "v2500"}, {"size": "standard"}):
         with pytest.raises(ValueError, match=next(iter(kw))):
             load(p, **kw)
     with pytest.raises(FileNotFoundError, match="not found"):
@@ -116,55 +116,55 @@ def test_missing_models_folder(monkeypatch, tmp_path):
 def test_default_tier_prefers_recorder(base, tmp_path):
     d = tmp_path / "models" / "a320"
     rec = write(base, d, "nf-a320-cfm56_5b-xs")
-    write(base, d, "nf-a320-cfm56_5b-open-xs", tier="open", accuracy=OPEN)
+    write(base, d, "nf-a320-cfm56_5b-osint-xs", tier="osint", accuracy=OSINT)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         m = load("a320", size="xs", models=tmp_path / "models")
     assert m.tier == "recorder" and read_info(rec)["tier"] == "recorder"
-    m = load("a320", tier="open", size="xs", models=tmp_path / "models")
-    assert m.tier == "open" and m.accuracy == OPEN
+    m = load("a320", tier="osint", size="xs", models=tmp_path / "models")
+    assert m.tier == "osint" and m.accuracy == OSINT
 
 
-def test_only_open_tier_warns_once(base, tmp_path):
+def test_only_osint_tier_warns_once(base, tmp_path):
     d = tmp_path / "models" / "a320"
-    write(base, d, "nf-a320-cfm56_5b-open-xs", tier="open", accuracy=OPEN)
+    write(base, d, "nf-a320-cfm56_5b-osint-xs", tier="osint", accuracy=OSINT)
     models = tmp_path / "models"
-    with pytest.warns(OpenTierWarning) as w:
+    with pytest.warns(OsintTierWarning) as w:
         m = load("a320", size="xs", models=models)
-    assert m.tier == "open" and len(w) == 1
+    assert m.tier == "osint" and len(w) == 1
     text = str(w[0].message)
-    assert "only an open-tier model" in text
+    assert "only an OSINT-tier model" in text
     assert "cruise fuel error 3 %" in text
     assert "systematic uncertainty 1.5 %" in text
     assert "valid phases: climb, cruise; not valid: descent" in text
     with warnings.catch_warnings():
         warnings.simplefilter("error")  # once per model
         load("a320", size="xs", models=models)
-    # an explicit open tier, in a new folder, gives no warning
+    # an explicit OSINT tier, in a new folder, gives no warning
     d2 = tmp_path / "other" / "a320"
-    write(base, d2, "nf-a320-cfm56_5b-open-xs", tier="open", accuracy=OPEN)
+    write(base, d2, "nf-a320-cfm56_5b-osint-xs", tier="osint", accuracy=OSINT)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        load("a320", tier="open", size="xs", models=tmp_path / "other")
+        load("a320", tier="osint", size="xs", models=tmp_path / "other")
     with pytest.raises(ValueError, match="no A320 model of tier 'recorder'"):
         load("a320", tier="recorder", size="xs", models=models)
 
 
 def test_warning_as_error_raises_at_each_load(base, tmp_path, monkeypatch):
-    """With the OpenTierWarning turned into an error, each implicit load raises: the
+    """With the OsintTierWarning turned into an error, each implicit load raises: the
     file is marked as warned only after the warning returns."""
     import neuralfuel.model as nfm
 
     monkeypatch.setattr(nfm, "_WARNED", set())
     d = tmp_path / "models" / "a320"
-    write(base, d, "nf-a320-cfm56_5b-open-xs", tier="open", accuracy=OPEN)
+    write(base, d, "nf-a320-cfm56_5b-osint-xs", tier="osint", accuracy=OSINT)
     models = tmp_path / "models"
     with warnings.catch_warnings():
-        warnings.simplefilter("error", OpenTierWarning)
+        warnings.simplefilter("error", OsintTierWarning)
         for _ in range(2):
-            with pytest.raises(OpenTierWarning):
+            with pytest.raises(OsintTierWarning):
                 load("a320", size="xs", models=models)
-    with pytest.warns(OpenTierWarning):  # not yet warned
+    with pytest.warns(OsintTierWarning):  # not yet warned
         load("a320", size="xs", models=models)
 
 
@@ -187,14 +187,14 @@ def test_warning_without_systematic_uncertainty():
     info = {
         "type": "a320",
         "engine": "",
-        "path": "nf-a320-open.pt",
+        "path": "nf-a320-osint.pt",
         "accuracy": {
-            **OPEN,
+            **OSINT,
             "systematic_uncertainty_pct": None,
             "valid_phases": ["cruise"],
         },
     }
-    text = open_tier_warning(info)
+    text = osint_tier_warning(info)
     assert (
         "systematic uncertainty not given" in text
         and "not valid: climb, descent" in text
@@ -212,8 +212,8 @@ def test_missing_and_ambiguous_choices(base, tmp_path):
     assert load("a320", engine="v2500", size="xs", models=models).aircraft.engine == (
         "v2500"
     )
-    with pytest.raises(ValueError, match="tier 'open' with engine 'v2500'.*cfm56_5b"):
-        load("a320", tier="open", engine="v2500", models=models)
+    with pytest.raises(ValueError, match="tier 'osint' with engine 'v2500'.*cfm56_5b"):
+        load("a320", tier="osint", engine="v2500", models=models)
     with pytest.raises(ValueError, match="engine 'pw1100g'"):
         load("a320", engine="pw1100g", models=models)
     with pytest.raises(ValueError, match="size 'standard'.*engine 'v2500'"):
@@ -228,44 +228,44 @@ def test_missing_and_ambiguous_choices(base, tmp_path):
 def test_list_models_and_cli(base, tmp_path, capsys):
     d = tmp_path / "models" / "a320"
     write(base, d, "nf-a320-cfm56_5b-xs")
-    write(base, d, "nf-a320-cfm56_5b-open-xs", tier="open", accuracy=OPEN)
+    write(base, d, "nf-a320-cfm56_5b-osint-xs", tier="osint", accuracy=OSINT)
     infos = list_models(tmp_path / "models")
     assert [(i["type"], i["engine"], i["tier"], i["size"]) for i in infos] == [
         ("a320", "cfm56_5b", "recorder", "xs"),
-        ("a320", "cfm56_5b", "open", "xs"),
+        ("a320", "cfm56_5b", "osint", "xs"),
     ]
-    assert infos[1]["accuracy"] == OPEN
+    assert infos[1]["accuracy"] == OSINT
     assert list_models(tmp_path / "models", "A321") == []
     code, out = run_cli(capsys, "models", "a320", "--dir", str(tmp_path / "models"))
-    assert code == 0 and [i["tier"] for i in out["models"]] == ["recorder", "open"]
+    assert code == 0 and [i["tier"] for i in out["models"]] == ["recorder", "osint"]
     code, out = run_cli(capsys, "models", "--dir", str(tmp_path / "none"))
     assert code == 2 and "no models folder" in out["error"]
 
 
 def test_cli_model_by_type(base, tmp_path, capsys, monkeypatch):
     d = tmp_path / "models" / "a320"
-    write(base, d, "nf-a320-cfm56_5b-open-xs", tier="open", accuracy=OPEN)
+    write(base, d, "nf-a320-cfm56_5b-osint-xs", tier="osint", accuracy=OSINT)
     monkeypatch.setenv(MODELS_ENV, str(tmp_path / "models"))
     code, out = run_cli(
         capsys, "export", "--model", "a320", "--out", str(tmp_path / "m.onnx")
     )
     assert code == 2 and "size 'standard'" in out["error"]
     standard = load(SHARED / "nf-a320-cfm56_5b.pt")
-    write(standard, d, "nf-a320-cfm56_5b-open", tier="open", accuracy=OPEN)
-    with pytest.warns(OpenTierWarning):
+    write(standard, d, "nf-a320-cfm56_5b-osint", tier="osint", accuracy=OSINT)
+    with pytest.warns(OsintTierWarning):
         code, out = run_cli(
             capsys, "export", "--model", "a320", "--out", str(tmp_path / "m.onnx")
         )
-    assert code == 0 and onnx_metadata(tmp_path / "m.onnx")["tier"] == "open"
+    assert code == 0 and onnx_metadata(tmp_path / "m.onnx")["tier"] == "osint"
 
 
 def test_metadata_round_trip(base, tmp_path):
-    p = write(base, tmp_path, "m", tier="open", accuracy=OPEN)
+    p = write(base, tmp_path, "m", tier="osint", accuracy=OSINT)
     m = load(p)
-    assert (m.tier, m.accuracy) == ("open", OPEN)
+    assert (m.tier, m.accuracy) == ("osint", OSINT)
     export_onnx(m, tmp_path / "m.onnx", n_check=10)
     meta = onnx_metadata(tmp_path / "m.onnx")
-    assert meta["tier"] == "open" and meta["accuracy"] == OPEN
+    assert meta["tier"] == "osint" and meta["accuracy"] == OSINT
     assert meta["aircraft"]["engine"] == "cfm56_5b" and meta["coverage"] is not None
     # a recorder model without an accuracy statement
     export_onnx(base, tmp_path / "r.onnx", n_check=10)
@@ -276,24 +276,24 @@ def test_metadata_round_trip(base, tmp_path):
 @pytest.mark.parametrize(
     ("tier", "accuracy", "match"),
     [
-        ("open", None, "needs an accuracy statement"),
+        ("osint", None, "needs an accuracy statement"),
         ("best", None, "tier must be one of"),
-        ("recorder", {**OPEN, "cruise_fuel_error_pct": True}, "cruise_fuel_error_pct"),
+        ("recorder", {**OSINT, "cruise_fuel_error_pct": True}, "cruise_fuel_error_pct"),
         (
             "recorder",
-            {**OPEN, "cruise_fuel_error_pct": float("nan")},
+            {**OSINT, "cruise_fuel_error_pct": float("nan")},
             "cruise_fuel_error_pct",
         ),
         (
-            "open",
-            {**OPEN, "systematic_uncertainty_pct": "2"},
+            "osint",
+            {**OSINT, "systematic_uncertainty_pct": "2"},
             "systematic_uncertainty_pct",
         ),
-        ("open", {**OPEN, "valid_phases": ["climb", "level"]}, "valid_phases"),
-        ("open", {**OPEN, "valid_phases": []}, "valid_phases"),
-        ("open", {**OPEN, "valid_phases": ["climb", "climb"]}, "valid_phases"),
-        ("open", {**OPEN, "note": "x"}, "keys"),
-        ("open", [3.0], "keys"),
+        ("osint", {**OSINT, "valid_phases": ["climb", "level"]}, "valid_phases"),
+        ("osint", {**OSINT, "valid_phases": []}, "valid_phases"),
+        ("osint", {**OSINT, "valid_phases": ["climb", "climb"]}, "valid_phases"),
+        ("osint", {**OSINT, "note": "x"}, "keys"),
+        ("osint", [3.0], "keys"),
     ],
 )
 def test_strict_accuracy_types(base, tmp_path, tier, accuracy, match):
@@ -324,11 +324,11 @@ def test_release_tier_options():
         ["climb", "cruise", "descent"],
     )
     assert release_tier(
-        ns(tier="open", cruise_fuel_error_pct=3.0, systematic_uncertainty_pct=2.0)
-    ) == ("open", 3.0, 2.0, ["climb", "cruise"])
+        ns(tier="osint", cruise_fuel_error_pct=3.0, systematic_uncertainty_pct=2.0)
+    ) == ("osint", 3.0, 2.0, ["climb", "cruise"])
     assert release_tier(ns(valid_phases="cruise,climb"))[3] == ["climb", "cruise"]
     for kw in (
-        {"tier": "open", "cruise_fuel_error_pct": 3.0},
+        {"tier": "osint", "cruise_fuel_error_pct": 3.0},
         {"cruise_fuel_error_pct": -1.0},
         {"systematic_uncertainty_pct": float("inf")},
         {"valid_phases": "climb,level"},
@@ -342,21 +342,21 @@ def test_run_record_keeps_tier():
     from neuralfuel.privacy import allowed
     from neuralfuel.train import RUN_RECORD
 
-    rec = {"tier": "open", "accuracy": OPEN}
+    rec = {"tier": "osint", "accuracy": OSINT}
     assert allowed(rec, RUN_RECORD) == (rec, [])
-    bad = {"tier": "best", "accuracy": {**OPEN, "valid_phases": ["taxi"]}}
+    bad = {"tier": "best", "accuracy": {**OSINT, "valid_phases": ["taxi"]}}
     out, dropped = allowed(bad, RUN_RECORD)
     assert "$.tier" in dropped and out["accuracy"]["valid_phases"] == [None]
     assert json.loads(json.dumps(out))  # standard JSON
 
 
-def test_release_open_tier(capsys, syn_prepared, tmp_path):
+def test_release_osint_tier(capsys, syn_prepared, tmp_path):
     blocks, windows, _ = syn_prepared
     prep = write_prep(tmp_path / "prep", blocks, windows)
     out_dir = tmp_path / "a320"
     args = ("release", str(prep), "--out", str(out_dir), "--sizes", "xs")
     fast = ("--steps", "2", "--set", "loss.n_colloc=256", "--device", "cpu")
-    code, out = run_cli(capsys, *args, "--tier", "open", *fast)
+    code, out = run_cli(capsys, *args, "--tier", "osint", *fast)
     assert code == 2 and "--cruise-fuel-error-pct" in out["error"]
     assert not out_dir.exists()  # refused before the training
     code, out = run_cli(
@@ -364,7 +364,7 @@ def test_release_open_tier(capsys, syn_prepared, tmp_path):
         *args,
         *(
             "--tier",
-            "open",
+            "osint",
             "--cruise-fuel-error-pct",
             "3",
             "--systematic-uncertainty-pct",
@@ -373,7 +373,7 @@ def test_release_open_tier(capsys, syn_prepared, tmp_path):
         *fast,
     )
     assert code == 0, out
-    stem = "nf-a320-open-xs"
+    stem = "nf-a320-osint-xs"
     assert out["models"]["xs"]["name"] == stem
     acc = {
         "cruise_fuel_error_pct": 3.0,
@@ -381,19 +381,19 @@ def test_release_open_tier(capsys, syn_prepared, tmp_path):
         "valid_phases": ["climb", "cruise"],
     }
     m = load(out_dir / f"{stem}.pt")
-    assert (m.tier, m.accuracy) == ("open", acc)
+    assert (m.tier, m.accuracy) == ("osint", acc)
     rec = json.loads((out_dir / f"{stem}.run.json").read_text())
     rep = json.loads((out_dir / f"{stem}.validation.json").read_text())
-    assert (rec["tier"], rec["accuracy"]) == ("open", acc)
-    assert rep["model"]["tier"] == "open" and rep["model"]["name"] == stem
+    assert (rec["tier"], rec["accuracy"]) == ("osint", acc)
+    assert rep["model"]["tier"] == "osint" and rep["model"]["name"] == stem
     assert onnx_metadata(out_dir / f"{stem}.onnx")["accuracy"] == acc
-    with pytest.warns(OpenTierWarning, match="error 3 %"):
-        assert load("a320", size="xs", models=tmp_path).tier == "open"
+    with pytest.warns(OsintTierWarning, match="error 3 %"):
+        assert load("a320", size="xs", models=tmp_path).tier == "osint"
 
 
-# the open-tier models of models/: (type, engine) -> (cruise fuel error %,
+# the OSINT-tier models of models/: (type, engine) -> (cruise fuel error %,
 # systematic uncertainty %, sizes)
-SHIPPED_OPEN = {
+SHIPPED_OSINT = {
     ("a20n", "leap_1a"): (2.5, 2.6, ("standard", "xs")),
     ("a20n", "pw1100g"): (5.5, 4.4, ("standard", "xs")),
     ("a21n", "pw1100g"): (3.5, 4.0, ("standard", "xs")),
@@ -416,23 +416,23 @@ SHIPPED_OPEN = {
 
 
 def test_shipped_models():
-    """The models folder holds the two A320 recorder models and the open-tier
-    models of SHIPPED_OPEN, each with its accuracy statement and a plausible cruise
+    """The models folder holds the two A320 recorder models and the OSINT-tier
+    models of SHIPPED_OSINT, each with its accuracy statement and a plausible cruise
     fuel flow (between 20 and 50 kg/h per tonne of mass in the middle of the level
     range of the data coverage)."""
     from neuralfuel import atmos
     from neuralfuel.inference import fuel_flow
 
     infos = list_models(ROOT / "models")
-    rec = [(i["type"], i["engine"], i["size"]) for i in infos if i["tier"] != "open"]
+    rec = [(i["type"], i["engine"], i["size"]) for i in infos if i["tier"] != "osint"]
     assert rec == [("a320", "cfm56_5b", "standard"), ("a320", "cfm56_5b", "xs")]
     got = {}
     for i in infos:
-        if i["tier"] == "open":
+        if i["tier"] == "osint":
             got.setdefault((i["type"], i["engine"]), []).append(i)
-    assert set(got) == set(SHIPPED_OPEN)
+    assert set(got) == set(SHIPPED_OSINT)
     for key, files in got.items():
-        cruise, level, sizes = SHIPPED_OPEN[key]
+        cruise, level, sizes = SHIPPED_OSINT[key]
         assert tuple(i["size"] for i in files) == sizes, key
         for i in files:
             assert i["accuracy"] == {
@@ -455,20 +455,20 @@ def test_shipped_lookup(monkeypatch):
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         assert load("a320", models=models).tier == "recorder"
-        m = load("a320", tier="open", engine="v2500", models=models)
-        assert (m.tier, m.aircraft.engine) == ("open", "v2500")
+        m = load("a320", tier="osint", engine="v2500", models=models)
+        assert (m.tier, m.aircraft.engine) == ("osint", "v2500")
     with pytest.raises(ValueError, match="several engine families"):
-        load("a320", tier="open", models=models)
-    assert load("b789", tier="open", models=models).size == "standard"
-    # an engine family without a recorder model: its open-tier model, with the warning
-    with pytest.warns(OpenTierWarning, match="A320 v2500"):
+        load("a320", tier="osint", models=models)
+    assert load("b789", tier="osint", models=models).size == "standard"
+    # an engine family without a recorder model: its OSINT-tier model, with the warning
+    with pytest.warns(OsintTierWarning, match="A320 v2500"):
         m = load("a320", engine="v2500", models=models)
-    assert (m.tier, m.aircraft.engine) == ("open", "v2500")
-    with pytest.raises(ValueError, match="A20N has open standard models of several"):
+    assert (m.tier, m.aircraft.engine) == ("osint", "v2500")
+    with pytest.raises(ValueError, match="A20N has osint standard models of several"):
         load("a20n", models=models)
-    with pytest.warns(OpenTierWarning):
-        assert load("a20n", engine="leap_1a", models=models).tier == "open"
+    with pytest.warns(OsintTierWarning):
+        assert load("a20n", engine="leap_1a", models=models).tier == "osint"
     with pytest.warns(
-        OpenTierWarning, match="B744.*systematic uncertainty 7.7 %.*not valid: descent"
+        OsintTierWarning, match="B744.*systematic uncertainty 7.7 %.*not valid: descent"
     ):
-        assert load("b744", models=models).tier == "open"
+        assert load("b744", models=models).tier == "osint"

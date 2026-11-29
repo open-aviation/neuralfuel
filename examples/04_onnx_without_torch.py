@@ -96,7 +96,7 @@ def coverage_of(cov, mach, alt_ft, mass_kg, sat_k, vs_fpm=0.0, acc_in=0.0):
     s["eps"] = s["sin_gamma"] + acc_in  # energy rate
     s["cas_kt"] = cas_kt(mach, alt_ft)
     # the model coverage: the region where the physical constraints hold; a range of
-    # each variable and, for an open-tier model, the lowest vertical speed (no
+    # each variable and, for an OSINT-tier model, the lowest vertical speed (no
     # descent; None: no limit)
     reg = cov["model"]
     finite = np.isfinite(np.column_stack(list(s.values()))).all(axis=1)

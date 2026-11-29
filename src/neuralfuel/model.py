@@ -30,7 +30,7 @@ Each model also has a tier and an accuracy statement (`tier`, `accuracy`):
 
   recorder  trained on flight-recorder data (the default; a file without `tier` is a
             recorder model)
-  open      made from open data (fuel totals and a physics shape); it needs an
+  osint     made from open data (fuel totals and a physics shape); it needs an
             accuracy statement
 
 The accuracy statement is None or a dict with the keys of ACCURACY: the estimated
@@ -48,8 +48,8 @@ statement.
 the models folder (`models_dir`): the folder `models/<type>/` holds the model files
 of the type. The tier, the engine family and the size come from the metadata of each
 file, not from its name; `list_models` lists them. With `tier=None`, `load` takes the
-recorder model and, if the type has only an open-tier model, takes that one and gives
-an OpenTierWarning once per file.
+recorder model and, if the type has only an OSINT-tier model, takes that one and gives
+an OsintTierWarning once per file.
 
 `load` reads only files of WEIGHTS_FORMAT. It refuses a file larger than
 MAX_FILE_BYTES, an architecture outside MAX_LAYERS and MAX_HIDDEN and a coverage that
@@ -68,7 +68,7 @@ import numpy as np
 import torch
 from torch import nn
 
-from . import OpenTierWarning
+from . import OsintTierWarning
 from .aircraft import SIZES, Aircraft, from_dict, size_of
 from .greybox import teacher_problems
 from .prep import FEATURES
@@ -82,7 +82,7 @@ MAX_LAYERS, MAX_HIDDEN = 8, 1024
 # a spread of an input below this share of its magnitude is a constant input
 CONSTANT_RTOL = 1e-9
 assert FEATURES[-1] == "ln_theta"
-TIERS = ("recorder", "open")
+TIERS = ("recorder", "osint")
 PHASES = ("climb", "cruise", "descent")
 # the accuracy statement (format of neuralfuel.privacy.allowed; accuracy_problems
 # checks the types strictly)
@@ -211,7 +211,7 @@ class FuelFlowNet(nn.Module):
 
 def accuracy_problems(tier, accuracy) -> list:
     """What is wrong with a tier and an accuracy statement (empty if nothing): the
-    tier one of TIERS; the statement None (not for 'open') or a dict with exactly the
+    tier one of TIERS; the statement None (not for 'osint') or a dict with exactly the
     keys of ACCURACY, a finite cruise fuel error of 0 or more, a systematic
     uncertainty that is None or a finite number of 0 or more, and a non-empty list of
     distinct PHASES."""
@@ -227,7 +227,7 @@ def accuracy_problems(tier, accuracy) -> list:
     if tier not in TIERS:
         return [f"tier must be one of {TIERS}, got {tier!r}"]
     if accuracy is None:
-        return ["an open-tier model needs an accuracy statement"] * (tier == "open")
+        return ["an OSINT-tier model needs an accuracy statement"] * (tier == "osint")
     if not isinstance(accuracy, dict) or set(accuracy) != set(ACCURACY):
         return [f"the accuracy statement must be a dict with the keys {list(ACCURACY)}"]
     out = []
@@ -416,23 +416,23 @@ def _describe(infos) -> str:
     )
 
 
-_WARNED = set()  # files of an OpenTierWarning
+_WARNED = set()  # files of an OsintTierWarning
 
 
-def open_tier_warning(info) -> str:
-    """The text of the OpenTierWarning of the model file `info` (read_info)."""
+def osint_tier_warning(info) -> str:
+    """The text of the OsintTierWarning of the model file `info` (read_info)."""
     acc = info["accuracy"]
     su = acc["systematic_uncertainty_pct"]
     invalid = [p for p in PHASES if p not in acc["valid_phases"]]
     return (
-        f"only an open-tier model is available for {info['type'].upper()}"
+        f"only an OSINT-tier model is available for {info['type'].upper()}"
         + (f" {info['engine']}" if info["engine"] else "")
         + f" ({Path(info['path']).name}): estimated cruise fuel error "
         f"{acc['cruise_fuel_error_pct']:g} %, systematic uncertainty "
         + (f"{su:g} %" if su is not None else "not given")
         + f", valid phases: {', '.join(acc['valid_phases'])}"
         + (f"; not valid: {', '.join(invalid)}" if invalid else "")
-        + ". Give tier='open' to load it without this warning."
+        + ". Give tier='osint' to load it without this warning."
     )
 
 
@@ -464,7 +464,7 @@ def find(name, tier=None, engine=None, size=None, models=None) -> dict:
                 + _describe(infos)
             )
     if tier is None:
-        tier = "recorder" if any(i["tier"] == "recorder" for i in found) else "open"
+        tier = "recorder" if any(i["tier"] == "recorder" for i in found) else "osint"
     found = [i for i in found if i["tier"] == tier]
     if not found:
         raise ValueError(
@@ -520,8 +520,8 @@ def load(
     the models folder (models_dir: `models`, else NEURALFUEL_MODELS, else the
     shared models of the package)
     by their metadata:
-      tier    None: the recorder model, else the open-tier model with an
-              OpenTierWarning once per file; 'recorder' or 'open': only this tier
+      tier    None: the recorder model, else the OSINT-tier model with an
+              OsintTierWarning once per file; 'recorder' or 'osint': only this tier
       engine  None: the only engine family of the chosen tier (ValueError if there
               are several); a code such as 'cfm56_5b', or '' for the model of all
               engines of the type
@@ -540,12 +540,12 @@ def load(
     if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_]{1,16}", name):
         raise FileNotFoundError(f"weights file not found: {name}")
     info = find(name, tier, engine, size, models)
-    if tier is None and info["tier"] == "open":
+    if tier is None and info["tier"] == "osint":
         key = str(Path(info["path"]).resolve())
         if key not in _WARNED:
             # marked after warn returns: a filter that makes the warning an error
             # raises at each load
-            warnings.warn(open_tier_warning(info), OpenTierWarning, stacklevel=2)
+            warnings.warn(osint_tier_warning(info), OsintTierWarning, stacklevel=2)
             _WARNED.add(key)
     return _load_file(info["path"], device)
 

@@ -1,5 +1,5 @@
 """The grey box (neuralfuel.greybox), the distillation mode (neuralfuel.train.distil),
-the command release-open and the checks of a model of a new type
+the command release-osint and the checks of a model of a new type
 (neuralfuel.quality.check_new). The step budgets are tiny: the tests check the
 workflow, not the accuracy of the distilled models."""
 
@@ -45,7 +45,7 @@ from neuralfuel.train import (
 from neuralfuel.validate import ValidationConfig, validate
 
 SHARED_XS = Path(__file__).parent.parent / "models/a320/nf-a320-cfm56_5b-xs.pt"
-B789_XS = Path(__file__).parent.parent / "models/b789/nf-b789-open-xs.pt"
+B789_XS = Path(__file__).parent.parent / "models/b789/nf-b789-osint-xs.pt"
 ACC = {
     "cruise_fuel_error_pct": 3.0,
     "systematic_uncertainty_pct": 2.0,
@@ -103,14 +103,14 @@ def teacher(ac):
 
 @pytest.fixture(scope="module")
 def released(tmp_path_factory):
-    """release-open of the xs size with a tiny budget: (output folder, JSON output)."""
-    d = tmp_path_factory.mktemp("open")
+    """release-osint of the xs size with a tiny budget: (output folder, JSON output)."""
+    d = tmp_path_factory.mktemp("osint")
     (d / "a320.toml").write_text(SETTINGS)
     from neuralfuel.cli import main
 
     out = d / "models"
     code = main(
-        ["release-open", str(d / "a320.toml"), "--out", str(out), "--sizes", "xs"]
+        ["release-osint", str(d / "a320.toml"), "--out", str(out), "--sizes", "xs"]
         + [*FAST, *FAST_SET, "--json"]
     )
     return out, code
@@ -178,7 +178,7 @@ def test_validate_runs_on_the_greybox(syn_prepared, teacher):
     blocks, windows, _ = syn_prepared
     cfg = ValidationConfig(grid_n=(6, 5, 4, 5, 3))
     rep = validate(teacher, blocks, windows, cfg=cfg)
-    assert rep["model"]["tier"] == "open" and rep["model"]["name"] is None
+    assert rep["model"]["tier"] == "osint" and rep["model"]["name"] is None
     t = rep["teacher"]
     assert t["type_envelope_powered"]["mean_pct"] == 0.0  # the teacher, itself
     assert t["model_coverage"]["mean_pct"] == 0.0
@@ -279,11 +279,11 @@ def test_read_settings_data_coverage(tmp_path):
     p.write_text(SETTINGS[: SETTINGS.index("[data_coverage]")])
     with pytest.raises(ValueError, match="table \\[data_coverage\\]"):
         G.read_settings(p)
-    # release-open stops with exit code 2 for an invalid table
+    # release-osint stops with exit code 2 for an invalid table
     from neuralfuel.cli import main
 
     p.write_text(SETTINGS.replace("runs = 1200", "runs = 0"))
-    assert main(["release-open", str(p), "--out", str(tmp_path / "o"), "--json"]) == 2
+    assert main(["release-osint", str(p), "--out", str(tmp_path / "o"), "--json"]) == 2
 
 
 def test_operation_blocks(teacher, ac, tmp_path):
@@ -335,7 +335,7 @@ def test_distil(teacher, ac, tmp_path):
     with pytest.raises(ValueError, match="distil.margin_mass"):
         distil(teacher, b, w, ACC, cfg, DistilConfig(margin_mass=-1.0))
     m, rec = distil(teacher, b, w, ACC, cfg, d, log=lambda *a: None)
-    assert (m.tier, m.accuracy, m.teacher) == ("open", ACC, teacher.teacher)
+    assert (m.tier, m.accuracy, m.teacher) == ("osint", ACC, teacher.teacher)
     # without a data coverage: the coverage has the model coverage only; the box of
     # the assumed operation is a training input, kept as distil_operation
     assert m.coverage["data"] is None and m.coverage["data_source"] == "fuel totals"
@@ -364,9 +364,9 @@ def test_distil(teacher, ac, tmp_path):
         distil(teacher, b, w, ACC, other, d)
 
 
-def test_release_open(released, capsys):
+def test_release_osint(released, capsys):
     out, code = released
-    stem = "nf-a320-cfm56_5b-open-xs"
+    stem = "nf-a320-cfm56_5b-osint-xs"
     assert {p.name for p in out.iterdir()} == {
         f"{stem}.pt",
         f"{stem}.onnx",
@@ -375,14 +375,14 @@ def test_release_open(released, capsys):
     }
     assert code == 1  # four steps: the checks of the new model fail
     m = load(out / f"{stem}.pt")
-    assert m.tier == "open" and m.size == "xs"
+    assert m.tier == "osint" and m.size == "xs"
     assert m.accuracy == ACC and m.teacher["level"] == 0.2
     rec = json.loads((out / f"{stem}.run.json").read_text())
     assert allowed(rec, RUN_RECORD)[1] == []
     assert rec["teacher"] == m.teacher and rec["distillation"]["pool"] == 4096
     assert rec["config"]["weight_decay"] == 1e-4
     meta = onnx_metadata(out / f"{stem}.onnx")
-    assert meta["tier"] == "open" and meta["teacher"] == m.teacher
+    assert meta["tier"] == "osint" and meta["teacher"] == m.teacher
     chk = json.loads((out / f"{stem}.check.json").read_text())
     assert {r["check"] for r in chk["skipped"]} == set(NEEDS_BASE)
     names = [r["check"] for r in chk["checks"]]
@@ -397,14 +397,14 @@ def test_release_open(released, capsys):
     assert res["checks"][0]["status"] == "pass"
 
 
-def test_release_open_input_errors(capsys, tmp_path):
+def test_release_osint_input_errors(capsys, tmp_path):
     p = tmp_path / "s.toml"
     p.write_text(SETTINGS.replace("level = 0.2", ""))
     out = tmp_path / "out"
-    code, res = run_cli(capsys, "release-open", str(p), "--out", str(out), *FAST)
+    code, res = run_cli(capsys, "release-osint", str(p), "--out", str(out), *FAST)
     assert code == 2 and "needs the level" in res["error"] and not out.exists()
     p.write_text(SETTINGS.replace('engine = "cfm56_5b"', "engine = 5"))
-    code, res = run_cli(capsys, "release-open", str(p), "--out", str(out), *FAST)
+    code, res = run_cli(capsys, "release-osint", str(p), "--out", str(out), *FAST)
     assert code == 2 and "aircraft.engine" in res["error"] and not out.exists()
     p.write_text(SETTINGS)
     for sets, match in (
@@ -414,7 +414,7 @@ def test_release_open_input_errors(capsys, tmp_path):
         (("--set", "distil.nothing=1"), "unknown setting"),
     ):
         code, res = run_cli(
-            capsys, "release-open", str(p), "--out", str(out), *FAST, *sets
+            capsys, "release-osint", str(p), "--out", str(out), *FAST, *sets
         )
         assert code == 2 and match in res["error"], res
     assert not out.exists()
@@ -427,7 +427,7 @@ def test_check_model_of_a_distilled_model_without_the_operation_box(
     the partial diagnostics with 'complete' False and exit code 1 (a failed check),
     also when every other check would pass."""
     out, _ = released
-    stem = "nf-a320-cfm56_5b-open-xs"
+    stem = "nf-a320-cfm56_5b-osint-xs"
     d = tmp_path / "m"
     d.mkdir()
     for suffix in (".pt", ".onnx"):
@@ -454,8 +454,8 @@ def test_middle_of_a_narrow_isa_range():
     assert _middle([-15.0, 25.0]) == 5.0
 
 
-def test_release_open_data_coverage_rules(capsys, tmp_path):
-    """release-open refuses a [data_coverage] value that is not rounded to the
+def test_release_osint_data_coverage_rules(capsys, tmp_path):
+    """release-osint refuses a [data_coverage] value that is not rounded to the
     publication increments, and a table whose ranges do not fit together, with
     exit code 2 before the training (no model file is written)."""
     p = tmp_path / "s.toml"
@@ -482,7 +482,7 @@ def test_release_open_data_coverage_rules(capsys, tmp_path):
     G.read_settings(p)  # each value is valid alone
     out = tmp_path / "out"
     code, res = run_cli(
-        capsys, "release-open", str(p), "--out", str(out), "--sizes", "xs", *FAST
+        capsys, "release-osint", str(p), "--out", str(out), "--sizes", "xs", *FAST
     )
     assert code == 2 and "cannot be sampled" in res["error"], res
     assert not list(out.glob("*.pt")) and not list(out.glob("*.onnx"))
@@ -522,7 +522,7 @@ def b789_box():
 
 
 def best_mach_row(model, ref, env=None, support=True):
-    m = load(B789_XS, tier="open")
+    m = load(B789_XS, tier="osint")
     env = env or b789_box()
     names = {"model": "model", "ref": "teacher", "env": "the operation box"}
 
@@ -622,12 +622,12 @@ def test_check_new_refuses_a_continued_model(capsys, syn_prepared, tmp_path):
     assert code == 2 and "--base" in out["error"]
 
 
-def test_open_tier_model_is_not_continued(capsys, released, syn_prepared, tmp_path):
-    """train --init refuses every open-tier base, with or without a data coverage:
+def test_osint_tier_model_is_not_continued(capsys, released, syn_prepared, tmp_path):
+    """train --init refuses every OSINT-tier base, with or without a data coverage:
     a first model from flight data for such a type is trained from scratch (exit
     code 2 in the command line)."""
     out, _ = released
-    path = out / "nf-a320-cfm56_5b-open-xs.pt"
+    path = out / "nf-a320-cfm56_5b-osint-xs.pt"
     base = load(path)
     blocks, windows, _ = syn_prepared
     cfg = TrainConfig(max_steps=2, eval_every=1, device="cpu", threads=2)
@@ -635,7 +635,7 @@ def test_open_tier_model_is_not_continued(capsys, released, syn_prepared, tmp_pa
     for data in (base.coverage["data"], None):
         b = copy.deepcopy(base)
         b.coverage = {**b.coverage, "data": data}
-        with pytest.raises(ValueError, match="open-tier model.*from scratch"):
+        with pytest.raises(ValueError, match="OSINT-tier model.*from scratch"):
             train(blocks, windows, cfg, init=b, log=lambda *a: None)
     prep = write_prep(tmp_path / "prep", blocks, windows)
     code, res = run_cli(
@@ -739,7 +739,7 @@ def test_check_new_fails_non_finite_outputs(path):
     outputs of a model with finite parameters, without a teacher (the A320
     recorder model) and with one (B789); comparisons with NaN are not passed as
     'no violation'."""
-    m = load(path, tier="recorder" if path == SHARED_XS else "open")
+    m = load(path, tier="recorder" if path == SHARED_XS else "osint")
     z = copy.deepcopy(m)
     with torch.no_grad():
         z.x_std[1] = 0.0
@@ -781,7 +781,7 @@ def test_check_new_report_only_rows(released):
     the data coverage and over the model coverage are report-only rows (status
     'info', no limits) that never fail."""
     out, _ = released
-    stem = "nf-a320-cfm56_5b-open-xs"
+    stem = "nf-a320-cfm56_5b-osint-xs"
     m = load(out / f"{stem}.pt")
     rec = json.loads((out / f"{stem}.run.json").read_text())
     res = check_new(m, rec)

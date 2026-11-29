@@ -1,26 +1,26 @@
 # A332 models
 
-This folder holds the open-tier neuralfuel models of the Airbus A330-200, for all engines of the type. They are models of the `open` tier: the shape of the fuel flow comes from physics and the level from fuel totals in public ACARS messages; no flight-recorder data was used. They are valid in climb and cruise, not in descent. The open tier, the accuracy statement and the table of all models are explained in [`../README.md`](../README.md). How to use the models: [`docs/use.md`](../../docs/use.md).
+This folder holds the OSINT-tier neuralfuel models of the Airbus A330-200, for all engines of the type. They are models of the `osint` tier: the shape of the fuel flow comes from physics and the level from fuel totals in public ACARS messages; no flight-recorder data was used. They are valid in climb and cruise, not in descent. The OSINT tier, the accuracy statement and the table of all models are explained in [`../README.md`](../README.md). How to use the models: [`docs/use.md`](../../docs/use.md).
 
 All numbers below come from the files of each model (`.pt`, `.run.json`, `.check.json`), except the evidence and the parts of the accuracy statement, which come from the fit of the level.
 
-`load` gives an `OpenTierWarning` once per file when it takes an open-tier model by default; `tier="open"` loads it without the warning.
+`load` gives an `OsintTierWarning` once per file when it takes an OSINT-tier model by default; `tier="osint"` loads it without the warning.
 
 ## Files
 
 | file | content | load |
 |---|---|---|
-| `nf-a332-open.pt` | standard size, PyTorch weights with the standardization, the temperature rule, the aircraft settings, the coverage, the tier `open`, the accuracy statement and the settings of the grey box | `neuralfuel.model.load("a332")` |
-| `nf-a332-open.onnx` | the same network as ONNX; the settings and the accuracy statement are in the metadata | onnxruntime or `neuralfuel.inference.casadi_function("models/a332/nf-a332-open.onnx")` |
-| `nf-a332-open.run.json` | run record of the distillation: settings, grey box, coverage, box of the assumed operation, weights hash | JSON |
-| `nf-a332-open.check.json` | result of the checks of a model of a new type (`check-model` without `--base`), written by `release-open` | JSON |
-| `nf-a332-open-xs.*` | the same four files for the `xs` size | `neuralfuel.model.load("a332", size="xs")` |
+| `nf-a332-osint.pt` | standard size, PyTorch weights with the standardization, the temperature rule, the aircraft settings, the coverage, the tier `osint`, the accuracy statement and the settings of the grey box | `neuralfuel.model.load("a332")` |
+| `nf-a332-osint.onnx` | the same network as ONNX; the settings and the accuracy statement are in the metadata | onnxruntime or `neuralfuel.inference.casadi_function("models/a332/nf-a332-osint.onnx")` |
+| `nf-a332-osint.run.json` | run record of the distillation: settings, grey box, coverage, box of the assumed operation, weights hash | JSON |
+| `nf-a332-osint.check.json` | result of the checks of a model of a new type (`check-model` without `--base`), written by `release-osint` | JSON |
+| `nf-a332-osint-xs.*` | the same four files for the `xs` size | `neuralfuel.model.load("a332", size="xs")` |
 
 ```python
 from neuralfuel.inference import fuel_flow
 from neuralfuel.model import load
 
-model = load("a332")  # OpenTierWarning, once per file
+model = load("a332")  # OsintTierWarning, once per file
 fuel_flow(model, mach=0.81, alt_ft=38000, mass_kg=181000, sat_k=221.7)  # kg/h, ISA +5 K
 ```
 
@@ -30,12 +30,12 @@ The SHA-256 of the weights (`neuralfuel.model.state_hash`) is in `weights_sha256
 
 | model | weights SHA-256 |
 |---|---|
-| `nf-a332-open` | `9dcbd1f9a4dfaa013f7b523f907ca3c9090b60cc6352c48cf61df8449ae087a8` |
-| `nf-a332-open-xs` | `473a04d2a2daed3539229528b3e204c463290e6cbe2a3dcf5d22c0de57e528f7` |
+| `nf-a332-osint` | `9dcbd1f9a4dfaa013f7b523f907ca3c9090b60cc6352c48cf61df8449ae087a8` |
+| `nf-a332-osint-xs` | `473a04d2a2daed3539229528b3e204c463290e6cbe2a3dcf5d22c0de57e528f7` |
 
 ## Model
 
-| | `nf-a332-open` | `nf-a332-open-xs` |
+| | `nf-a332-osint` | `nf-a332-osint-xs` |
 |---|---|---|
 | aircraft type | A332 | A332 |
 | engine family | all engines of the type (no engine family) | all engines of the type (no engine family) |
@@ -81,7 +81,7 @@ The cruise fuel error is 5.5 %: the base value of 3.0 % for a level from flights
 
 Result of `uv run neuralfuel check-model models/a332/<file>.pt` (the checks of a model of a new type, see "Quality check of a model of a new type" in [`docs/federated.md`](../../docs/federated.md)). The deviation from the grey box is 100 |ln F - ln F_grey box| at 200,000 powered states over the type envelope. The report-only rows give it in the data coverage and in the whole model coverage (50,000 states each); they have no limits.
 
-| check | `nf-a332-open` | `nf-a332-open-xs` |
+| check | `nf-a332-osint` | `nf-a332-osint-xs` |
 |---|---|---|
 | deviation from the grey box, mean (%) | 0.25 | 0.26 |
 | deviation from the grey box, 99 % quantile (%) | 0.96 | 1.03 |
@@ -129,8 +129,8 @@ The distillation also used states of an assumed operation of the settings file (
 
 - The model is for all engines of the type (mixed engines).
 - The two kinds of evidence differ: the level from flights with known mass is 4.7 points above the level from flights with assumed mass, which the model uses. Half of the difference is in the systematic uncertainty. The A333 model has the same problem (3.5 points). The cause is in the mass data, not in the drag model.
-- The held-out aircraft show a median bias of -11.2 %. The test set is small, but this is the largest bias of all open-tier models.
-- The cruise fuel error of 5.5 % is among the highest of the open-tier models.
+- The held-out aircraft show a median bias of -11.2 %. The test set is small, but this is the largest bias of all OSINT-tier models.
+- The cruise fuel error of 5.5 % is among the highest of the OSINT-tier models.
 - Not valid in descent. The grey box has the ICAO idle fuel flow as its floor, which is too low in flight.
 - The shape of the fuel flow (the change with Mach, altitude, mass and energy rate) comes from the grey box: the aerox drag model and one engine law. No flight-recorder data was used. The fuel totals fix only the level.
 - Clean configuration only. The accuracy statement holds in the data coverage, which is cruise only. Climb and the other states in the model coverage only are physically consistent, but not tested by data; outside the model coverage the models are not valid. Check states with `predict(model, x, coverage=True)`.

@@ -1,26 +1,26 @@
 # A359 Trent XWB models
 
-This folder holds the open-tier neuralfuel models of the Airbus A350-900 with Trent XWB engines. They are models of the `open` tier: the shape of the fuel flow comes from physics and the level from fuel totals in public ACARS messages; no flight-recorder data was used. They are valid in climb and cruise, not in descent. The open tier, the accuracy statement and the table of all models are explained in [`../README.md`](../README.md). How to use the models: [`docs/use.md`](../../docs/use.md).
+This folder holds the OSINT-tier neuralfuel models of the Airbus A350-900 with Trent XWB engines. They are models of the `osint` tier: the shape of the fuel flow comes from physics and the level from fuel totals in public ACARS messages; no flight-recorder data was used. They are valid in climb and cruise, not in descent. The OSINT tier, the accuracy statement and the table of all models are explained in [`../README.md`](../README.md). How to use the models: [`docs/use.md`](../../docs/use.md).
 
 All numbers below come from the files of each model (`.pt`, `.run.json`, `.check.json`), except the evidence and the parts of the accuracy statement, which come from the fit of the level.
 
-`load` gives an `OpenTierWarning` once per file when it takes an open-tier model by default; `tier="open"` loads it without the warning.
+`load` gives an `OsintTierWarning` once per file when it takes an OSINT-tier model by default; `tier="osint"` loads it without the warning.
 
 ## Files
 
 | file | content | load |
 |---|---|---|
-| `nf-a359-trent_xwb-open.pt` | standard size, PyTorch weights with the standardization, the temperature rule, the aircraft settings, the coverage, the tier `open`, the accuracy statement and the settings of the grey box | `neuralfuel.model.load("a359")` |
-| `nf-a359-trent_xwb-open.onnx` | the same network as ONNX; the settings and the accuracy statement are in the metadata | onnxruntime or `neuralfuel.inference.casadi_function("models/a359/nf-a359-trent_xwb-open.onnx")` |
-| `nf-a359-trent_xwb-open.run.json` | run record of the distillation: settings, grey box, coverage, box of the assumed operation, weights hash | JSON |
-| `nf-a359-trent_xwb-open.check.json` | result of the checks of a model of a new type (`check-model` without `--base`), written by `release-open` | JSON |
-| `nf-a359-trent_xwb-open-xs.*` | the same four files for the `xs` size | `neuralfuel.model.load("a359", size="xs")` |
+| `nf-a359-trent_xwb-osint.pt` | standard size, PyTorch weights with the standardization, the temperature rule, the aircraft settings, the coverage, the tier `osint`, the accuracy statement and the settings of the grey box | `neuralfuel.model.load("a359")` |
+| `nf-a359-trent_xwb-osint.onnx` | the same network as ONNX; the settings and the accuracy statement are in the metadata | onnxruntime or `neuralfuel.inference.casadi_function("models/a359/nf-a359-trent_xwb-osint.onnx")` |
+| `nf-a359-trent_xwb-osint.run.json` | run record of the distillation: settings, grey box, coverage, box of the assumed operation, weights hash | JSON |
+| `nf-a359-trent_xwb-osint.check.json` | result of the checks of a model of a new type (`check-model` without `--base`), written by `release-osint` | JSON |
+| `nf-a359-trent_xwb-osint-xs.*` | the same four files for the `xs` size | `neuralfuel.model.load("a359", size="xs")` |
 
 ```python
 from neuralfuel.inference import fuel_flow
 from neuralfuel.model import load
 
-model = load("a359")  # OpenTierWarning, once per file
+model = load("a359")  # OsintTierWarning, once per file
 fuel_flow(model, mach=0.85, alt_ft=38000, mass_kg=224000, sat_k=220.7)  # kg/h, ISA +4 K
 ```
 
@@ -30,12 +30,12 @@ The SHA-256 of the weights (`neuralfuel.model.state_hash`) is in `weights_sha256
 
 | model | weights SHA-256 |
 |---|---|
-| `nf-a359-trent_xwb-open` | `5a369fcaa11f99f857bef221ce54b0dd6945530622f108a5a190100cbbed6192` |
-| `nf-a359-trent_xwb-open-xs` | `f03a135d66ab4b4cefa806ae22ad0cd2f45c425be50cc1dbf81180eb9172c2d5` |
+| `nf-a359-trent_xwb-osint` | `5a369fcaa11f99f857bef221ce54b0dd6945530622f108a5a190100cbbed6192` |
+| `nf-a359-trent_xwb-osint-xs` | `f03a135d66ab4b4cefa806ae22ad0cd2f45c425be50cc1dbf81180eb9172c2d5` |
 
 ## Model
 
-| | `nf-a359-trent_xwb-open` | `nf-a359-trent_xwb-open-xs` |
+| | `nf-a359-trent_xwb-osint` | `nf-a359-trent_xwb-osint-xs` |
 |---|---|---|
 | aircraft type | A359 | A359 |
 | engine family | Trent XWB | Trent XWB |
@@ -81,7 +81,7 @@ The cruise fuel error is the base value of 2.5 % for a level from flights with k
 
 Result of `uv run neuralfuel check-model models/a359/<file>.pt` (the checks of a model of a new type, see "Quality check of a model of a new type" in [`docs/federated.md`](../../docs/federated.md)). The deviation from the grey box is 100 |ln F - ln F_grey box| at 200,000 powered states over the type envelope. The report-only rows give it in the data coverage and in the whole model coverage (50,000 states each); they have no limits.
 
-| check | `nf-a359-trent_xwb-open` | `nf-a359-trent_xwb-open-xs` |
+| check | `nf-a359-trent_xwb-osint` | `nf-a359-trent_xwb-osint-xs` |
 |---|---|---|
 | deviation from the grey box, mean (%) | 0.21 | 0.23 |
 | deviation from the grey box, 99 % quantile (%) | 0.96 | 1.06 |

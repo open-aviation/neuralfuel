@@ -1,26 +1,26 @@
 # B772 models
 
-This folder holds the open-tier neuralfuel models of the Boeing 777-200, for all engines of the type. They are models of the `open` tier: the shape of the fuel flow comes from physics and the level from fuel totals in public ACARS messages; no flight-recorder data was used. They are valid in climb and cruise, not in descent. The open tier, the accuracy statement and the table of all models are explained in [`../README.md`](../README.md). How to use the models: [`docs/use.md`](../../docs/use.md).
+This folder holds the OSINT-tier neuralfuel models of the Boeing 777-200, for all engines of the type. They are models of the `osint` tier: the shape of the fuel flow comes from physics and the level from fuel totals in public ACARS messages; no flight-recorder data was used. They are valid in climb and cruise, not in descent. The OSINT tier, the accuracy statement and the table of all models are explained in [`../README.md`](../README.md). How to use the models: [`docs/use.md`](../../docs/use.md).
 
 All numbers below come from the files of each model (`.pt`, `.run.json`, `.check.json`), except the evidence and the parts of the accuracy statement, which come from the fit of the level.
 
-`load` gives an `OpenTierWarning` once per file when it takes an open-tier model by default; `tier="open"` loads it without the warning.
+`load` gives an `OsintTierWarning` once per file when it takes an OSINT-tier model by default; `tier="osint"` loads it without the warning.
 
 ## Files
 
 | file | content | load |
 |---|---|---|
-| `nf-b772-open.pt` | standard size, PyTorch weights with the standardization, the temperature rule, the aircraft settings, the coverage, the tier `open`, the accuracy statement and the settings of the grey box | `neuralfuel.model.load("b772")` |
-| `nf-b772-open.onnx` | the same network as ONNX; the settings and the accuracy statement are in the metadata | onnxruntime or `neuralfuel.inference.casadi_function("models/b772/nf-b772-open.onnx")` |
-| `nf-b772-open.run.json` | run record of the distillation: settings, grey box, coverage, box of the assumed operation, weights hash | JSON |
-| `nf-b772-open.check.json` | result of the checks of a model of a new type (`check-model` without `--base`), written by `release-open` | JSON |
-| `nf-b772-open-xs.*` | the same four files for the `xs` size | `neuralfuel.model.load("b772", size="xs")` |
+| `nf-b772-osint.pt` | standard size, PyTorch weights with the standardization, the temperature rule, the aircraft settings, the coverage, the tier `osint`, the accuracy statement and the settings of the grey box | `neuralfuel.model.load("b772")` |
+| `nf-b772-osint.onnx` | the same network as ONNX; the settings and the accuracy statement are in the metadata | onnxruntime or `neuralfuel.inference.casadi_function("models/b772/nf-b772-osint.onnx")` |
+| `nf-b772-osint.run.json` | run record of the distillation: settings, grey box, coverage, box of the assumed operation, weights hash | JSON |
+| `nf-b772-osint.check.json` | result of the checks of a model of a new type (`check-model` without `--base`), written by `release-osint` | JSON |
+| `nf-b772-osint-xs.*` | the same four files for the `xs` size | `neuralfuel.model.load("b772", size="xs")` |
 
 ```python
 from neuralfuel.inference import fuel_flow
 from neuralfuel.model import load
 
-model = load("b772")  # OpenTierWarning, once per file
+model = load("b772")  # OsintTierWarning, once per file
 fuel_flow(model, mach=0.83, alt_ft=33000, mass_kg=256000, sat_k=227.8)  # kg/h, ISA +5 K
 ```
 
@@ -30,12 +30,12 @@ The SHA-256 of the weights (`neuralfuel.model.state_hash`) is in `weights_sha256
 
 | model | weights SHA-256 |
 |---|---|
-| `nf-b772-open` | `8248d7c8aadd6e08454ed373c0a03f82aa83545ec41e4366585b1227c8ac2b5f` |
-| `nf-b772-open-xs` | `0fbf493932e43c324b94dd8905d956767a71e85d033e8c5a4c8b74ecbce9d578` |
+| `nf-b772-osint` | `8248d7c8aadd6e08454ed373c0a03f82aa83545ec41e4366585b1227c8ac2b5f` |
+| `nf-b772-osint-xs` | `0fbf493932e43c324b94dd8905d956767a71e85d033e8c5a4c8b74ecbce9d578` |
 
 ## Model
 
-| | `nf-b772-open` | `nf-b772-open-xs` |
+| | `nf-b772-osint` | `nf-b772-osint-xs` |
 |---|---|---|
 | aircraft type | B772 | B772 |
 | engine family | all engines of the type (no engine family) | all engines of the type (no engine family) |
@@ -81,7 +81,7 @@ The cruise fuel error is 3.0 %: the base value of 2.5 % for a level from flights
 
 Result of `uv run neuralfuel check-model models/b772/<file>.pt` (the checks of a model of a new type, see "Quality check of a model of a new type" in [`docs/federated.md`](../../docs/federated.md)). The deviation from the grey box is 100 |ln F - ln F_grey box| at 200,000 powered states over the type envelope. The report-only rows give it in the data coverage and in the whole model coverage (50,000 states each); they have no limits.
 
-| check | `nf-b772-open` | `nf-b772-open-xs` |
+| check | `nf-b772-osint` | `nf-b772-osint-xs` |
 |---|---|---|
 | deviation from the grey box, mean (%) | 0.22 | 0.18 |
 | deviation from the grey box, 99 % quantile (%) | 0.95 | 0.80 |

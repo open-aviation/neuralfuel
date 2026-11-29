@@ -1,26 +1,26 @@
 # B739 CFM56-7B models
 
-This folder holds the open-tier neuralfuel models of the Boeing 737-900 with CFM56-7B engines. They are models of the `open` tier: the shape of the fuel flow comes from physics and the level from fuel totals in public ACARS messages; no flight-recorder data was used. They are valid in climb and cruise, not in descent. The open tier, the accuracy statement and the table of all models are explained in [`../README.md`](../README.md). How to use the models: [`docs/use.md`](../../docs/use.md).
+This folder holds the OSINT-tier neuralfuel models of the Boeing 737-900 with CFM56-7B engines. They are models of the `osint` tier: the shape of the fuel flow comes from physics and the level from fuel totals in public ACARS messages; no flight-recorder data was used. They are valid in climb and cruise, not in descent. The OSINT tier, the accuracy statement and the table of all models are explained in [`../README.md`](../README.md). How to use the models: [`docs/use.md`](../../docs/use.md).
 
 All numbers below come from the files of each model (`.pt`, `.run.json`, `.check.json`), except the evidence and the parts of the accuracy statement, which come from the fit of the level.
 
-`load` gives an `OpenTierWarning` once per file when it takes an open-tier model by default; `tier="open"` loads it without the warning.
+`load` gives an `OsintTierWarning` once per file when it takes an OSINT-tier model by default; `tier="osint"` loads it without the warning.
 
 ## Files
 
 | file | content | load |
 |---|---|---|
-| `nf-b739-cfm56_7b-open.pt` | standard size, PyTorch weights with the standardization, the temperature rule, the aircraft settings, the coverage, the tier `open`, the accuracy statement and the settings of the grey box | `neuralfuel.model.load("b739")` |
-| `nf-b739-cfm56_7b-open.onnx` | the same network as ONNX; the settings and the accuracy statement are in the metadata | onnxruntime or `neuralfuel.inference.casadi_function("models/b739/nf-b739-cfm56_7b-open.onnx")` |
-| `nf-b739-cfm56_7b-open.run.json` | run record of the distillation: settings, grey box, coverage, box of the assumed operation, weights hash | JSON |
-| `nf-b739-cfm56_7b-open.check.json` | result of the checks of a model of a new type (`check-model` without `--base`), written by `release-open` | JSON |
-| `nf-b739-cfm56_7b-open-xs.*` | the same four files for the `xs` size | `neuralfuel.model.load("b739", size="xs")` |
+| `nf-b739-cfm56_7b-osint.pt` | standard size, PyTorch weights with the standardization, the temperature rule, the aircraft settings, the coverage, the tier `osint`, the accuracy statement and the settings of the grey box | `neuralfuel.model.load("b739")` |
+| `nf-b739-cfm56_7b-osint.onnx` | the same network as ONNX; the settings and the accuracy statement are in the metadata | onnxruntime or `neuralfuel.inference.casadi_function("models/b739/nf-b739-cfm56_7b-osint.onnx")` |
+| `nf-b739-cfm56_7b-osint.run.json` | run record of the distillation: settings, grey box, coverage, box of the assumed operation, weights hash | JSON |
+| `nf-b739-cfm56_7b-osint.check.json` | result of the checks of a model of a new type (`check-model` without `--base`), written by `release-osint` | JSON |
+| `nf-b739-cfm56_7b-osint-xs.*` | the same four files for the `xs` size | `neuralfuel.model.load("b739", size="xs")` |
 
 ```python
 from neuralfuel.inference import fuel_flow
 from neuralfuel.model import load
 
-model = load("b739")  # OpenTierWarning, once per file
+model = load("b739")  # OsintTierWarning, once per file
 fuel_flow(model, mach=0.79, alt_ft=37000, mass_kg=65000, sat_k=221.7)  # kg/h, ISA +5 K
 ```
 
@@ -30,12 +30,12 @@ The SHA-256 of the weights (`neuralfuel.model.state_hash`) is in `weights_sha256
 
 | model | weights SHA-256 |
 |---|---|
-| `nf-b739-cfm56_7b-open` | `268590de6ebd3a5196beb12b48e00318457713cd52fee9201074eb8350cc37fc` |
-| `nf-b739-cfm56_7b-open-xs` | `9df6570fb2fa0d614aa65eb6e6f7ff9322bc2ec67fc322c92d9f48af3b9ac67c` |
+| `nf-b739-cfm56_7b-osint` | `268590de6ebd3a5196beb12b48e00318457713cd52fee9201074eb8350cc37fc` |
+| `nf-b739-cfm56_7b-osint-xs` | `9df6570fb2fa0d614aa65eb6e6f7ff9322bc2ec67fc322c92d9f48af3b9ac67c` |
 
 ## Model
 
-| | `nf-b739-cfm56_7b-open` | `nf-b739-cfm56_7b-open-xs` |
+| | `nf-b739-cfm56_7b-osint` | `nf-b739-cfm56_7b-osint-xs` |
 |---|---|---|
 | aircraft type | B739 | B739 |
 | engine family | CFM56-7B | CFM56-7B |
@@ -81,7 +81,7 @@ The cruise fuel error is 4.5 %: the base value of 3.0 % for a level from flights
 
 Result of `uv run neuralfuel check-model models/b739/<file>.pt` (the checks of a model of a new type, see "Quality check of a model of a new type" in [`docs/federated.md`](../../docs/federated.md)). The deviation from the grey box is 100 |ln F - ln F_grey box| at 200,000 powered states over the type envelope. The report-only rows give it in the data coverage and in the whole model coverage (50,000 states each); they have no limits.
 
-| check | `nf-b739-cfm56_7b-open` | `nf-b739-cfm56_7b-open-xs` |
+| check | `nf-b739-cfm56_7b-osint` | `nf-b739-cfm56_7b-osint-xs` |
 |---|---|---|
 | deviation from the grey box, mean (%) | 0.15 | 0.21 |
 | deviation from the grey box, 99 % quantile (%) | 0.56 | 0.74 |

@@ -26,7 +26,7 @@ You contribute a model, not data. You train on your own flight data on your own 
    uv run neuralfuel validate work/prep --model models/a320/nf-a320-cfm56_5b.pt --out work/shared_validation.json
    ```
 
-5. Continue the training from the shared model in `models/<type code>/`. Use the model of your aircraft type and engine family. Keep the protection against forgetting on: do not add `--no-protect`. Keep the default budget of 19,500 update steps. If `train` stops because the drag table of the shared model cannot be reproduced, install the aerox version of the shared model that the message names. `train --init` refuses every open-tier model (exit code 2). If your type has only open-tier models, train a first model from scratch instead (path B in [`AGENTS.md`](AGENTS.md)).
+5. Continue the training from the shared model in `models/<type code>/`. Use the model of your aircraft type and engine family. Keep the protection against forgetting on: do not add `--no-protect`. Keep the default budget of 19,500 update steps. If `train` stops because the drag table of the shared model cannot be reproduced, install the aerox version of the shared model that the message names. `train --init` refuses every OSINT-tier model (exit code 2). If your type has only OSINT-tier models, train a first model from scratch instead (path B in [`AGENTS.md`](AGENTS.md)).
 
    ```sh
    uv run neuralfuel train work/prep --init models/a320/nf-a320-cfm56_5b.pt --out work/run

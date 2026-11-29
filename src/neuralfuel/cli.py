@@ -498,12 +498,12 @@ def _release_run(blocks, windows, cfg, prep_cfg):
 def release_tier(args):
     """(tier, cruise fuel error in % or None, systematic uncertainty in % or None, valid
     phases) of the options of 'release'; InputError for a value out of range, and for
-    the tier 'open' without its two numbers."""
+    the tier 'osint' without its two numbers."""
     import math
 
     from .model import PHASES
 
-    default = "climb,cruise" if args.tier == "open" else ",".join(PHASES)
+    default = "climb,cruise" if args.tier == "osint" else ",".join(PHASES)
     phases = (args.valid_phases or default).split(",")
     if len(set(phases)) != len(phases) or not set(phases) <= set(PHASES):
         raise InputError(
@@ -517,9 +517,10 @@ def release_tier(args):
     ):
         if v is not None and not (math.isfinite(v) and v >= 0):
             raise InputError(f"{name} must be a finite number of 0 or more")
-    if args.tier == "open" and None in pcts:
+    if args.tier == "osint" and None in pcts:
         raise InputError(
-            "--tier open needs --cruise-fuel-error-pct and --systematic-uncertainty-pct"
+            "--tier osint needs --cruise-fuel-error-pct and "
+            "--systematic-uncertainty-pct"
         )
     return args.tier, *pcts, phases
 
@@ -645,7 +646,7 @@ def cmd_release(args):
 
 
 def _distil_run(teacher, ac, blocks, windows, accuracy, cfg, dcfg, data):
-    """One training of 'release-open' in a worker process (no log lines)."""
+    """One training of 'release-osint' in a worker process (no log lines)."""
     from .greybox import GreyBox
     from .train import distil
 
@@ -655,7 +656,7 @@ def _distil_run(teacher, ac, blocks, windows, accuracy, cfg, dcfg, data):
     )
 
 
-def cmd_release_open(args):
+def cmd_release_osint(args):
     """Distil the grey box of a settings file into both sizes, check and export."""
     from .aircraft import SIZES, model_name
     from .greybox import GreyBox, operation_blocks, read_settings
@@ -692,7 +693,7 @@ def cmd_release_open(args):
         key = kv.split("=", 1)[0]
         if key in ("hidden", "layers") or key.startswith("aircraft."):
             raise InputError(
-                "release-open takes the network size from --sizes and the aircraft "
+                "release-osint takes the network size from --sizes and the aircraft "
                 "settings from the settings file; --set hidden, layers and aircraft.* "
                 "are not allowed"
             )
@@ -1504,34 +1505,34 @@ def parser():
     s.add_argument(
         "--tier",
         default="recorder",
-        choices=["recorder", "open"],
-        help="recorder (flight-recorder data, default) or open (open data)",
+        choices=["recorder", "osint"],
+        help="recorder (flight-recorder data, default) or osint (open data)",
     )
     s.add_argument(
         "--cruise-fuel-error-pct",
         type=float,
         help="estimated cruise fuel error in %% (default: the cruise MAPE of "
-        "the test split; required with --tier open)",
+        "the test split; required with --tier osint)",
     )
     s.add_argument(
         "--systematic-uncertainty-pct",
         type=float,
         help="systematic uncertainty (uncertainty of the fuel-flow level) in %% "
-        "(required with --tier open)",
+        "(required with --tier osint)",
     )
     s.add_argument(
         "--valid-phases",
         help="comma-separated phases in which the model is valid (default "
-        "climb,cruise,descent; climb,cruise with --tier open)",
+        "climb,cruise,descent; climb,cruise with --tier osint)",
     )
     s = add(
-        "release-open",
-        cmd_release_open,
-        "distil the grey box of a settings file into an open-tier model of both "
+        "release-osint",
+        cmd_release_osint,
+        "distil the grey box of a settings file into an OSINT-tier model of both "
         "sizes, check and export ONNX",
     )
-    s.add_argument("settings", help="settings file (TOML) of the open-tier model")
-    s.add_argument("--out", required=True, help="folder for the nf-*-open files")
+    s.add_argument("settings", help="settings file (TOML) of the OSINT-tier model")
+    s.add_argument("--out", required=True, help="folder for the nf-*-osint files")
     s.add_argument("--seeds", default="0", help="comma-separated seeds (default 0)")
     s.add_argument(
         "--jobs",

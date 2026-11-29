@@ -82,9 +82,9 @@ Run every command from the repository root with `uv run`. Add `--json` when you 
    uv run neuralfuel train work/prep --init models/a320/nf-a320-cfm56_5b.pt --out work/run --seed 0 --device auto --json
    ```
 
-   The standardization constants, the temperature rule, the aircraft settings and the constraint settings of the shared model are kept, the settings of the drag-rise term P7 included. If the training stops because the drag table of the shared model cannot be reproduced, tell the user the two aerox versions of the message; the fix is to install the aerox version of the model. `--aircraft` and `--engine` are ignored with `--init`. The protection against forgetting is on; do not add `--no-protect` and do not change `--set temperature`. Keep the default budget of 19,500 update steps (about 10 minutes on a CPU, 3 minutes on a GPU). The first progress line names the base model hash and the protection setting. If the run record has a `protection.warning`, tell the user: the given model file has no data coverage. `train --init` stops with exit code 2 for every open-tier model; for such a type use path B.
+   The standardization constants, the temperature rule, the aircraft settings and the constraint settings of the shared model are kept, the settings of the drag-rise term P7 included. If the training stops because the drag table of the shared model cannot be reproduced, tell the user the two aerox versions of the message; the fix is to install the aerox version of the model. `--aircraft` and `--engine` are ignored with `--init`. The protection against forgetting is on; do not add `--no-protect` and do not change `--set temperature`. Keep the default budget of 19,500 update steps (about 10 minutes on a CPU, 3 minutes on a GPU). The first progress line names the base model hash and the protection setting. If the run record has a `protection.warning`, tell the user: the given model file has no data coverage. `train --init` stops with exit code 2 for every OSINT-tier model; for such a type use path B.
 
-   **Path B, model from scratch: a new aircraft type, or a first model of a type (also a type with only open-tier models).** Give the aircraft type and, for an engine-specific model, the engine family.
+   **Path B, model from scratch: a new aircraft type, or a first model of a type (also a type with only OSINT-tier models).** Give the aircraft type and, for an engine-specific model, the engine family.
 
    ```sh
    uv run neuralfuel train work/prep --out work/run --seed 0 --aircraft a320 --engine cfm56_5b --device auto --json
@@ -98,7 +98,7 @@ Run every command from the repository root with `uv run`. Add `--json` when you 
 
    A model from scratch has no base model. `check-model` without `--base` runs the checks of a model of a new type on it (`uv run neuralfuel check-model work/run/model.pt --json`); the output lists the checks that need a base model as skipped.
 
-   **Path C, open-tier model without flight data.** This path is for a maintainer, not for a user with flight data. A grey box with a level fitted to sparse fuel totals from open data is distilled into the network with `uv run neuralfuel release-open SETTINGS.toml --out work/open --json`. The settings file is described in `docs/training.md`, section "Open-tier model from a grey box: release-open". Never write its output to `models/` unless the maintainer asks for it.
+   **Path C, OSINT-tier model without flight data.** This path is for a maintainer, not for a user with flight data. A grey box with a level fitted to sparse fuel totals from open data is distilled into the network with `uv run neuralfuel release-osint SETTINGS.toml --out work/osint --json`. The settings file is described in `docs/training.md`, section "OSINT-tier model from a grey box: release-osint". Never write its output to `models/` unless the maintainer asks for it.
 
 8. Validate on the test split.
 

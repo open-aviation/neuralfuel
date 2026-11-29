@@ -1,26 +1,26 @@
 # A21N PW1100G models
 
-This folder holds the open-tier neuralfuel models of the Airbus A321neo with PW1100G engines. They are models of the `open` tier: the shape of the fuel flow comes from physics and the level from fuel totals in public ACARS messages; no flight-recorder data was used. They are valid in climb and cruise, not in descent. The open tier, the accuracy statement and the table of all models are explained in [`../README.md`](../README.md). How to use the models: [`docs/use.md`](../../docs/use.md).
+This folder holds the OSINT-tier neuralfuel models of the Airbus A321neo with PW1100G engines. They are models of the `osint` tier: the shape of the fuel flow comes from physics and the level from fuel totals in public ACARS messages; no flight-recorder data was used. They are valid in climb and cruise, not in descent. The OSINT tier, the accuracy statement and the table of all models are explained in [`../README.md`](../README.md). How to use the models: [`docs/use.md`](../../docs/use.md).
 
 All numbers below come from the files of each model (`.pt`, `.run.json`, `.check.json`), except the evidence and the parts of the accuracy statement, which come from the fit of the level.
 
-`load` gives an `OpenTierWarning` once per file when it takes an open-tier model by default; `tier="open"` loads it without the warning.
+`load` gives an `OsintTierWarning` once per file when it takes an OSINT-tier model by default; `tier="osint"` loads it without the warning.
 
 ## Files
 
 | file | content | load |
 |---|---|---|
-| `nf-a21n-pw1100g-open.pt` | standard size, PyTorch weights with the standardization, the temperature rule, the aircraft settings, the coverage, the tier `open`, the accuracy statement and the settings of the grey box | `neuralfuel.model.load("a21n")` |
-| `nf-a21n-pw1100g-open.onnx` | the same network as ONNX; the settings and the accuracy statement are in the metadata | onnxruntime or `neuralfuel.inference.casadi_function("models/a21n/nf-a21n-pw1100g-open.onnx")` |
-| `nf-a21n-pw1100g-open.run.json` | run record of the distillation: settings, grey box, coverage, box of the assumed operation, weights hash | JSON |
-| `nf-a21n-pw1100g-open.check.json` | result of the checks of a model of a new type (`check-model` without `--base`), written by `release-open` | JSON |
-| `nf-a21n-pw1100g-open-xs.*` | the same four files for the `xs` size | `neuralfuel.model.load("a21n", size="xs")` |
+| `nf-a21n-pw1100g-osint.pt` | standard size, PyTorch weights with the standardization, the temperature rule, the aircraft settings, the coverage, the tier `osint`, the accuracy statement and the settings of the grey box | `neuralfuel.model.load("a21n")` |
+| `nf-a21n-pw1100g-osint.onnx` | the same network as ONNX; the settings and the accuracy statement are in the metadata | onnxruntime or `neuralfuel.inference.casadi_function("models/a21n/nf-a21n-pw1100g-osint.onnx")` |
+| `nf-a21n-pw1100g-osint.run.json` | run record of the distillation: settings, grey box, coverage, box of the assumed operation, weights hash | JSON |
+| `nf-a21n-pw1100g-osint.check.json` | result of the checks of a model of a new type (`check-model` without `--base`), written by `release-osint` | JSON |
+| `nf-a21n-pw1100g-osint-xs.*` | the same four files for the `xs` size | `neuralfuel.model.load("a21n", size="xs")` |
 
 ```python
 from neuralfuel.inference import fuel_flow
 from neuralfuel.model import load
 
-model = load("a21n")  # OpenTierWarning, once per file
+model = load("a21n")  # OsintTierWarning, once per file
 fuel_flow(
     model, mach=0.776, alt_ft=35000, mass_kg=75000, sat_k=232.8
 )  # kg/h, ISA +14 K
@@ -32,12 +32,12 @@ The SHA-256 of the weights (`neuralfuel.model.state_hash`) is in `weights_sha256
 
 | model | weights SHA-256 |
 |---|---|
-| `nf-a21n-pw1100g-open` | `638de7c4a7e57234652eeae2d8f510cb00f233b65b3e2ed84cea1d4c63ba9b7a` |
-| `nf-a21n-pw1100g-open-xs` | `5569af6e492f0904ada56441a5abca36867f972e69be68660d6e5c50e6073c09` |
+| `nf-a21n-pw1100g-osint` | `638de7c4a7e57234652eeae2d8f510cb00f233b65b3e2ed84cea1d4c63ba9b7a` |
+| `nf-a21n-pw1100g-osint-xs` | `5569af6e492f0904ada56441a5abca36867f972e69be68660d6e5c50e6073c09` |
 
 ## Model
 
-| | `nf-a21n-pw1100g-open` | `nf-a21n-pw1100g-open-xs` |
+| | `nf-a21n-pw1100g-osint` | `nf-a21n-pw1100g-osint-xs` |
 |---|---|---|
 | aircraft type | A21N | A21N |
 | engine family | PW1100G | PW1100G |
@@ -83,7 +83,7 @@ The cruise fuel error is 3.5 %: the base value of 3.0 % for a level from flights
 
 Result of `uv run neuralfuel check-model models/a21n/<file>.pt` (the checks of a model of a new type, see "Quality check of a model of a new type" in [`docs/federated.md`](../../docs/federated.md)). The deviation from the grey box is 100 |ln F - ln F_grey box| at 200,000 powered states over the type envelope. The report-only rows give it in the data coverage and in the whole model coverage (50,000 states each); they have no limits.
 
-| check | `nf-a21n-pw1100g-open` | `nf-a21n-pw1100g-open-xs` |
+| check | `nf-a21n-pw1100g-osint` | `nf-a21n-pw1100g-osint-xs` |
 |---|---|---|
 | deviation from the grey box, mean (%) | 0.17 | 0.20 |
 | deviation from the grey box, 99 % quantile (%) | 0.73 | 0.80 |

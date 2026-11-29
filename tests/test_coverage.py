@@ -288,7 +288,7 @@ def test_null_variable_sets_no_limit(syn_prepared):
 def test_model_region_is_the_collocation_region():
     """model_region gives the region of the collocation states
     (neuralfuel.losses.envelope), with sin_gamma and acc_in each in the eps range;
-    for the open tier eps from eps_powered and no descent (min_vs_fpm)."""
+    for the OSINT tier eps from eps_powered and no descent (min_vs_fpm)."""
     from neuralfuel.losses import LossConfig, envelope
     from neuralfuel.prep import PrepConfig
 
@@ -308,7 +308,7 @@ def test_model_region_is_the_collocation_region():
         "min_vs_fpm": None,
     }
     assert r["mach"] == [0.5, ac.mmo] and r["alt_ft"] == [10000.0, ac.alt_ft[1]]
-    ro = model_region(ac, lc, "open")
+    ro = model_region(ac, lc, "osint")
     assert ro["eps"] == [lc.eps_powered, e.eps[1]]
     assert ro["min_vs_fpm"] == -PrepConfig().level_fpm
     assert {k: v for k, v in ro.items() if k not in ("eps", "min_vs_fpm")} == {
@@ -368,43 +368,43 @@ def test_casadi_guard_samples_opposing_split(tmp_path):
     assert coverage_of(net.coverage, s)[0] == "outside"
 
 
-def test_open_tier_model_coverage_has_no_descent():
-    """The model coverage of an open-tier model has no state with a vertical speed
+def test_osint_tier_model_coverage_has_no_descent():
+    """The model coverage of an OSINT-tier model has no state with a vertical speed
     below -level_fpm (no descent), also at eps = 0 (an accelerating descent); the
     recorder tier has no such limit. The samplers keep the limit."""
     ac = aircraft("a320")
-    rec, opn = model_region(ac), model_region(ac, tier="open")
+    rec, osint = model_region(ac), model_region(ac, tier="osint")
     tas_fpm = 0.78 * atmos.sound_speed(atmos.isa_temperature(30000.0)) / 0.3048 * 60
     sg = -1366.0 / tas_fpm
     x = level_x(0.78, 30000.0, 60000.0, sg=sg, acc=-sg)
     assert input_states(x)["eps"][0] == pytest.approx(0.0, abs=1e-12)
     assert coverage_of(make_coverage(None, "training data", rec), x)[0] == "model"
-    assert coverage_of(make_coverage(None, "fuel totals", opn), x)[0] == "outside"
+    assert coverage_of(make_coverage(None, "fuel totals", osint), x)[0] == "outside"
     level = level_x(0.78, 30000.0, 60000.0, sg=-280.0 / tas_fpm, acc=0.002)
-    assert coverage_of(make_coverage(None, "fuel totals", opn), level)[0] == "model"
+    assert coverage_of(make_coverage(None, "fuel totals", osint), level)[0] == "model"
     for still_air in (True, False):
-        s = input_states(random_model_inputs(opn, 2000, 1, still_air=still_air))
+        s = input_states(random_model_inputs(osint, 2000, 1, still_air=still_air))
         assert s["vs_fpm"].min() >= -300.0
-    bad = {**opn, "min_vs_fpm": "x"}
+    bad = {**osint, "min_vs_fpm": "x"}
     assert any(
         "min_vs_fpm" in p
         for p in coverage_problems(make_coverage(None, "fuel totals", bad))
     )
 
 
-def test_open_tier_eps_is_inside_the_constraint_range():
-    """The open-tier eps range is the part of the constraint eps range from
+def test_osint_tier_eps_is_inside_the_constraint_range():
+    """The OSINT-tier eps range is the part of the constraint eps range from
     eps_powered up; an eps range without a powered state is refused."""
     from neuralfuel.losses import LossConfig
 
     ac = aircraft("a320")
-    r = model_region(ac, LossConfig(eps=(0.01, 0.04)), "open")
+    r = model_region(ac, LossConfig(eps=(0.01, 0.04)), "osint")
     assert r["eps"] == [0.01, 0.04]
     assert r["sin_gamma"] == r["acc_in"] == [0.0, 0.04]  # extended to 0
     x = random_model_inputs(r, 500, 0)
     assert x[:, 3].min() >= 0.01 and x[:, 3].max() <= 0.04
     with pytest.raises(ValueError, match="no powered state"):
-        model_region(ac, LossConfig(eps=(-0.08, -0.01)), "open")
+        model_region(ac, LossConfig(eps=(-0.08, -0.01)), "osint")
 
 
 def test_data_problems_types_and_nonfinite_states(trained):

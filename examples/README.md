@@ -13,14 +13,14 @@ Run each script from the repository root. The first comment line of each script 
 | [`07_federated_round.py`](07_federated_round.py) | one federated round: base model, two users with different coverage, protection, quality check, merge, error table | none | about 80 s |
 | [`08_local_offsets.py`](08_local_offsets.py) | private per-aircraft phase offsets: fit, apply, bias before and after | none | about 7 s |
 | [`09_compare_openap.py`](09_compare_openap.py) | the A320 recorder model against OpenAP on a small grid | `reference` | about 3 s |
-| [`10_open_tier.py`](10_open_tier.py) | four open-tier models loaded with `tier="open"`: cruise fuel flow, Mach ranges inside the data coverage and the model coverage, accuracy statement; the A320 open-tier model against the A320 recorder model where both have data coverage; `--plot` writes one figure | none; `examples` for `--plot` | about 3 s |
+| [`10_osint_tier.py`](10_osint_tier.py) | four OSINT-tier models loaded with `tier="osint"`: cruise fuel flow, Mach ranges inside the data coverage and the model coverage, accuracy statement; the A320 OSINT-tier model against the A320 recorder model where both have data coverage; `--plot` writes one figure | none; `examples` for `--plot` | about 3 s |
 
 Run times on 16 CPU cores with the default options. A script with a dependency group runs with `uv run --group NAME examples/SCRIPT.py`, for example:
 
 ```sh
 uv run examples/01_predict.py
 uv run --group examples examples/02_cruise_performance.py --plot
-uv run --group examples examples/10_open_tier.py --plot
+uv run --group examples examples/10_osint_tier.py --plot
 uv run --group casadi examples/05_casadi_optimize.py
 uv run --group reference examples/09_compare_openap.py
 ```
@@ -35,7 +35,7 @@ The figures in [`../docs/img/`](../docs/img/) come from these commands (run from
 | `federated_round.png` | `uv run --group examples docs/figures/federated_round.py` |
 | `accuracy.png` | No script in the repository. The maintainers make this figure from the test split of the flight-recorder data of the published validation report. This data is not public. |
 | `sar_mach.png`, `best_altitude.png` | `uv run --group examples examples/02_cruise_performance.py --plot --out-dir docs/img` |
-| `open_tier.png` | `uv run --group examples examples/10_open_tier.py --plot --out-dir docs/img` |
+| `osint_tier.png` | `uv run --group examples examples/10_osint_tier.py --plot --out-dir docs/img` |
 
 The training examples take `--steps` (07 also `--base-steps`) for a shorter run. The test `tests/test_examples.py` runs every example with short step counts.
 

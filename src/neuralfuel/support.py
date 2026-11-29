@@ -9,19 +9,19 @@ without the package:
                phase (see below), or None. The accuracy statement of a model holds
                here.
   data_source  'training data' (the training split of a recorder model) or 'fuel
-               totals' (the cruise fuel totals that the level of an open-tier model
+               totals' (the cruise fuel totals that the level of an OSINT-tier model
                was fitted to)
   model        the model coverage: the region where the physical constraints of the
                training hold, bounded by the aircraft limits. Mach from mach_min to
                the MMO, CAS from min_cas_kt to the VMO, the pressure-altitude and mass
                ranges of the aircraft settings, the ISA deviation of the constraint
                settings and the energy rate eps = sin_gamma + acc_in in the eps range
-               of the constraint settings (for the open tier only its part from
+               of the constraint settings (for the OSINT tier only its part from
                eps_powered up: the idle floor of the grey box is not a tested
                descent). sin_gamma and acc_in each lie in the eps range of the
                constraint settings, extended to 0, so that every network input is
                bounded. min_vs_fpm is the lowest geometric vertical speed (ft/min):
-               for the open tier minus level_fpm of the phase rule, so that no state
+               for the OSINT tier minus level_fpm of the phase rule, so that no state
                is a descent; None (no limit) for the recorder tier. It is the region
                of the collocation states (neuralfuel.losses.envelope) and
                `model_region` derives it. The model there is physically consistent,
@@ -467,7 +467,7 @@ def model_region(ac, cfg=None, tier="recorder") -> dict:
     settings ac and the constraint settings cfg (neuralfuel.losses.LossConfig, the
     defaults if None): the region of the collocation states
     (neuralfuel.losses.envelope), with sin_gamma and acc_in each in the eps range of
-    cfg extended to 0 (the collocation states have acc_in = 0). For the tier 'open',
+    cfg extended to 0 (the collocation states have acc_in = 0). For the tier 'osint',
     eps is the part of that range from cfg.eps_powered up (ValueError if it is
     empty), and min_vs_fpm is minus the level_fpm of the phase rule
     (neuralfuel.prep.PrepConfig): no descent; None for the tier 'recorder'."""
@@ -478,7 +478,7 @@ def model_region(ac, cfg=None, tier="recorder") -> dict:
     e = envelope(ac, cfg)
     eps, min_vs = e.eps, None
     part = (min(e.eps[0], 0.0), max(e.eps[1], 0.0))  # still air: acc_in = 0
-    if tier == "open":
+    if tier == "osint":
         eps = (max(e.eps[0], cfg.eps_powered), e.eps[1])
         if eps[0] > eps[1]:
             raise ValueError(

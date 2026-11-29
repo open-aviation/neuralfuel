@@ -24,7 +24,7 @@ Distillation (`distil`): a new network learns a callable teacher, for example th
 box of neuralfuel.greybox, without flight data. The loss is the teacher term on a
 fixed pool of states (only where the teacher is powered, above its idle floor), a
 one-sided idle-floor term at the other pool states and the constraint terms with
-larger weights and training margins (DistilConfig). The model is of the 'open' tier.
+larger weights and training margins (DistilConfig). The model is of the 'osint' tier.
 The states of the assumed operation that build the pool are a training input only:
 the run record keeps their box as 'distil_operation', never as a coverage.
 
@@ -247,7 +247,7 @@ def train(
     and constraint settings (support.model_region). A continued model gets the union
     of the data coverage of init and that of the local data; the run record also
     holds the local data coverage alone ('local_data_coverage'). ValueError for an
-    init of the tier 'open': a first model from flight data for such a type is
+    init of the tier 'osint': a first model from flight data for such a type is
     trained from scratch.
     log_style: 'data' prints the epoch (passes over the local data) in the progress
     lines; 'points' (the student of neuralfuel.aggregate.combine) leaves it out.
@@ -273,9 +273,9 @@ def train(
         teacher = copy.deepcopy(init).cpu().eval()
     init_hash = state_hash(init) if init is not None else None
     init_cov = (init.coverage if init is not None else None) or {}
-    if init is not None and init.tier == "open":
+    if init is not None and init.tier == "osint":
         raise ValueError(
-            "the given model is an open-tier model: a first model from flight data "
+            "the given model is an OSINT-tier model: a first model from flight data "
             "for this type is trained from scratch (without --init; path B in "
             "AGENTS.md)"
         )
@@ -689,7 +689,7 @@ def distil(
     phase_rule=None,
     data=None,
 ):
-    """Distil the callable teacher into a new network of the 'open' tier.
+    """Distil the callable teacher into a new network of the 'osint' tier.
 
     teacher: a torch module with the six inputs of the network (for example
     neuralfuel.greybox.GreyBox); its settings (attribute `teacher`) are stored in the
@@ -706,7 +706,7 @@ def distil(
     together, for example a mass range and a W/delta range that no altitude of the
     altitude range joins). The model gets
     the coverage with this data coverage, the data source 'fuel totals' and the model
-    coverage of the tier 'open' (support.model_region).
+    coverage of the tier 'osint' (support.model_region).
     accuracy: the accuracy statement of the model (neuralfuel.model.ACCURACY).
     cfg: TrainConfig (default distil_config(): weight decay 1e-4): seed, max_steps,
     lr, weight_decay, size, temperature rule, aircraft, device, threads and the
@@ -731,7 +731,7 @@ def distil(
     dcfg = dcfg or DistilConfig()
     check_config(cfg)
     check_distil_config(dcfg)
-    problems = accuracy_problems("open", accuracy)
+    problems = accuracy_problems("osint", accuracy)
     if data is not None:
         problems += data_problems(data)
     if problems:
@@ -742,7 +742,7 @@ def distil(
     torch.manual_seed(cfg.seed)
     np.random.seed(cfg.seed)
     ac = cfg.aircraft.check()
-    region = model_region(ac, lc, "open")
+    region = model_region(ac, lc, "osint")
     if data is not None:  # the checks of the model draw states from it
         try:
             random_inputs(data, 1000, 0, "all", fill=region)
@@ -760,7 +760,7 @@ def distil(
     model = FuelFlowNet.from_data(
         blocks, cfg.hidden, cfg.layers, cfg.temperature, cfg.theta_exp, ac
     )
-    model.tier, model.accuracy, model.teacher = "open", accuracy, settings_t
+    model.tier, model.accuracy, model.teacher = "osint", accuracy, settings_t
     pc = PrepConfig()
     rule = {"level_fpm": pc.level_fpm, "cruise_alt_ft": pc.cruise_alt_ft}
     rule.update({k: float(v) for k, v in (phase_rule or {}).items() if k in rule})

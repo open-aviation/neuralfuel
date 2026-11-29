@@ -1,26 +1,26 @@
 # B744 models
 
-This folder holds the open-tier neuralfuel models of the Boeing 747-400, for all engines of the type. They are models of the `open` tier: the shape of the fuel flow comes from physics and the level from fuel totals in public ACARS messages; no flight-recorder data was used. They are valid in climb and cruise, not in descent. The open tier, the accuracy statement and the table of all models are explained in [`../README.md`](../README.md). How to use the models: [`docs/use.md`](../../docs/use.md).
+This folder holds the OSINT-tier neuralfuel models of the Boeing 747-400, for all engines of the type. They are models of the `osint` tier: the shape of the fuel flow comes from physics and the level from fuel totals in public ACARS messages; no flight-recorder data was used. They are valid in climb and cruise, not in descent. The OSINT tier, the accuracy statement and the table of all models are explained in [`../README.md`](../README.md). How to use the models: [`docs/use.md`](../../docs/use.md).
 
 All numbers below come from the files of each model (`.pt`, `.run.json`, `.check.json`), except the evidence and the parts of the accuracy statement, which come from the fit of the level.
 
-`load` gives an `OpenTierWarning` once per file when it takes an open-tier model by default; `tier="open"` loads it without the warning.
+`load` gives an `OsintTierWarning` once per file when it takes an OSINT-tier model by default; `tier="osint"` loads it without the warning.
 
 ## Files
 
 | file | content | load |
 |---|---|---|
-| `nf-b744-open.pt` | standard size, PyTorch weights with the standardization, the temperature rule, the aircraft settings, the coverage, the tier `open`, the accuracy statement and the settings of the grey box | `neuralfuel.model.load("b744")` |
-| `nf-b744-open.onnx` | the same network as ONNX; the settings and the accuracy statement are in the metadata | onnxruntime or `neuralfuel.inference.casadi_function("models/b744/nf-b744-open.onnx")` |
-| `nf-b744-open.run.json` | run record of the distillation: settings, grey box, coverage, box of the assumed operation, weights hash | JSON |
-| `nf-b744-open.check.json` | result of the checks of a model of a new type (`check-model` without `--base`), written by `release-open` | JSON |
-| `nf-b744-open-xs.*` | the same four files for the `xs` size | `neuralfuel.model.load("b744", size="xs")` |
+| `nf-b744-osint.pt` | standard size, PyTorch weights with the standardization, the temperature rule, the aircraft settings, the coverage, the tier `osint`, the accuracy statement and the settings of the grey box | `neuralfuel.model.load("b744")` |
+| `nf-b744-osint.onnx` | the same network as ONNX; the settings and the accuracy statement are in the metadata | onnxruntime or `neuralfuel.inference.casadi_function("models/b744/nf-b744-osint.onnx")` |
+| `nf-b744-osint.run.json` | run record of the distillation: settings, grey box, coverage, box of the assumed operation, weights hash | JSON |
+| `nf-b744-osint.check.json` | result of the checks of a model of a new type (`check-model` without `--base`), written by `release-osint` | JSON |
+| `nf-b744-osint-xs.*` | the same four files for the `xs` size | `neuralfuel.model.load("b744", size="xs")` |
 
 ```python
 from neuralfuel.inference import fuel_flow
 from neuralfuel.model import load
 
-model = load("b744")  # OpenTierWarning, once per file
+model = load("b744")  # OsintTierWarning, once per file
 fuel_flow(model, mach=0.84, alt_ft=36000, mass_kg=268000, sat_k=221.8)  # kg/h, ISA +5 K
 ```
 
@@ -30,12 +30,12 @@ The SHA-256 of the weights (`neuralfuel.model.state_hash`) is in `weights_sha256
 
 | model | weights SHA-256 |
 |---|---|
-| `nf-b744-open` | `6caa4935388a4272e8e093ec788e189cb6a300663433e8677277f489bff756ab` |
-| `nf-b744-open-xs` | `d5e2e56174319d59eee9ad3d3b83c44cd9662a89c84c49b17508e798a1c1aa82` |
+| `nf-b744-osint` | `6caa4935388a4272e8e093ec788e189cb6a300663433e8677277f489bff756ab` |
+| `nf-b744-osint-xs` | `d5e2e56174319d59eee9ad3d3b83c44cd9662a89c84c49b17508e798a1c1aa82` |
 
 ## Model
 
-| | `nf-b744-open` | `nf-b744-open-xs` |
+| | `nf-b744-osint` | `nf-b744-osint-xs` |
 |---|---|---|
 | aircraft type | B744 | B744 |
 | engine family | all engines of the type (no engine family) | all engines of the type (no engine family) |
@@ -81,7 +81,7 @@ The cruise fuel error is 4.5 %: the base value of 3.0 % for a level from flights
 
 Result of `uv run neuralfuel check-model models/b744/<file>.pt` (the checks of a model of a new type, see "Quality check of a model of a new type" in [`docs/federated.md`](../../docs/federated.md)). The deviation from the grey box is 100 |ln F - ln F_grey box| at 200,000 powered states over the type envelope. The report-only rows give it in the data coverage and in the whole model coverage (50,000 states each); they have no limits.
 
-| check | `nf-b744-open` | `nf-b744-open-xs` |
+| check | `nf-b744-osint` | `nf-b744-osint-xs` |
 |---|---|---|
 | deviation from the grey box, mean (%) | 0.27 | 0.38 |
 | deviation from the grey box, 99 % quantile (%) | 1.35 | 2.15 |
@@ -127,8 +127,8 @@ The distillation also used states of an assumed operation of the settings file (
 
 ## Limits
 
-- Use this model with care. It is the weakest open-tier model.
-- The mass of the flights comes from a fleet fallback value, not from a reference of the type. This part of the systematic uncertainty is 6.5 %. The total of 7.7 % is the largest of all open-tier models and near 8 %, the limit above which no model is built.
+- Use this model with care. It is the weakest OSINT-tier model.
+- The mass of the flights comes from a fleet fallback value, not from a reference of the type. This part of the systematic uncertainty is 6.5 %. The total of 7.7 % is the largest of all OSINT-tier models and near 8 %, the limit above which no model is built.
 - The engine is not known: the model is for all engines of the type.
 - The residuals of the fit change with Mach, so the cruise fuel error has one extra point.
 - The drag shape of the type changed much between aerox 0.5 and 0.7 (aerox 0.7 adds the drag rise near the cruise Mach). The networks follow the steeper grey box less well: the xs size deviates from it by 2.15 % at the 99 % quantile, above the warning limit of 2 %.

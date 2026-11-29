@@ -61,16 +61,16 @@ def test_cruise_example_plots(tmp_path):
     }
 
 
-def test_open_tier_example_plots(tmp_path):
+def test_osint_tier_example_plots(tmp_path):
     if importlib.util.find_spec("matplotlib") is None:
         pytest.skip("matplotlib is not installed")
     r = run(
-        ["-W", "error::UserWarning", "examples/10_open_tier.py", "--plot"]
+        ["-W", "error::UserWarning", "examples/10_osint_tier.py", "--plot"]
         + ["--out-dir", str(tmp_path)]
     )
     assert r.returncode == 0, r.stderr[-2000:]
-    assert "OpenTierWarning" not in r.stderr
-    assert {p.name for p in tmp_path.glob("*.png")} == {"open_tier.png"}
+    assert "OsintTierWarning" not in r.stderr
+    assert {p.name for p in tmp_path.glob("*.png")} == {"osint_tier.png"}
 
 
 @pytest.mark.parametrize("name", ["model", "federated_round"])
@@ -95,7 +95,7 @@ def test_onnx_example_without_torch():
 
 def test_onnx_example_coverage_agrees_with_the_package():
     """The numpy coverage test of examples/04 gives the codes of
-    neuralfuel.support.coverage_of, for a recorder and an open-tier model, also for
+    neuralfuel.support.coverage_of, for a recorder and an OSINT-tier model, also for
     states with acc_in not 0 and descents."""
     import numpy as np
 
@@ -108,7 +108,7 @@ def test_onnx_example_coverage_agrees_with_the_package():
     )
     ex = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(ex)
-    for name in ("a320/nf-a320-cfm56_5b.onnx", "b789/nf-b789-open-xs.onnx"):
+    for name in ("a320/nf-a320-cfm56_5b.onnx", "b789/nf-b789-osint-xs.onnx"):
         cov = onnx_metadata(ROOT / "models" / name)["coverage"]
         reg = dict(cov["model"])
         wide = {
@@ -117,7 +117,7 @@ def test_onnx_example_coverage_agrees_with_the_package():
             if k != "min_vs_fpm"
         }
         wide["mass_kg"][0] = max(wide["mass_kg"][0], 1000.0)
-        wide["min_vs_fpm"] = None  # also descents of an open-tier model
+        wide["min_vs_fpm"] = None  # also descents of an OSINT-tier model
         x = np.concatenate(
             [
                 random_model_inputs(wide, 3000, seed=4),

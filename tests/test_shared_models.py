@@ -67,10 +67,10 @@ def test_shared_model(path):
 @pytest.mark.parametrize("path", MODELS, ids=lambda p: p.stem)
 def test_shared_model_coverage(path):
     """Each shipped model file has a valid coverage: a recorder model the data
-    coverage of its training data, an open-tier model that of the fuel totals of its
+    coverage of its training data, an OSINT-tier model that of the fuel totals of its
     level (cruise only: no climb and no descent), and the model coverage of its
     aircraft and constraint settings. The run record holds the same coverage, the
-    declared region and, for the open tier, the box of the assumed operation."""
+    declared region and, for the OSINT tier, the box of the assumed operation."""
     model = load(path)
     cov = model.coverage
     assert coverage_problems(cov) == []

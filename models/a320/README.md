@@ -3,7 +3,7 @@
 This folder holds the shared neuralfuel models of the A320:
 
 - two `recorder` models with CFM56-5B engines, trained on flight-recorder data: `nf-a320-cfm56_5b` and `nf-a320-cfm56_5b-xs`. `load("a320")` takes the standard size. The sections from "Files" to "Limits" describe these models.
-- four `open` models, made without flight-recorder data: `nf-a320-cfm56_5b-open` and `nf-a320-v2500-open`, each in two sizes. `load("a320", tier="open", engine="cfm56_5b")` or `load("a320", tier="open", engine="v2500")` takes them without a warning; `load("a320", engine="v2500")` takes the V2500 model with the `OpenTierWarning`, because the folder has no V2500 recorder model. The section "Open-tier models" describes them; the open tier is explained in [`../README.md`](../README.md).
+- four `osint` models, made without flight-recorder data: `nf-a320-cfm56_5b-osint` and `nf-a320-v2500-osint`, each in two sizes. `load("a320", tier="osint", engine="cfm56_5b")` or `load("a320", tier="osint", engine="v2500")` takes them without a warning; `load("a320", engine="v2500")` takes the V2500 model with the `OsintTierWarning`, because the folder has no V2500 recorder model. The section "OSINT-tier models" describes them; the OSINT tier is explained in [`../README.md`](../README.md).
 
 For the recorder models, all numbers below come from the run record (`.run.json`) and the validation report (`.validation.json`) of each model, unless stated otherwise. How to use the models: [`docs/use.md`](../../docs/use.md) and [`examples/`](../../examples/README.md). The inputs, the method and the tests are explained in [`docs/model.md`](../../docs/model.md) and [`docs/validation.md`](../../docs/validation.md).
 
@@ -237,27 +237,27 @@ OpenAP is a reference, not the truth. A BADA 4 comparison needs a licensed local
 - The high-Mach behaviour above the data Mach limit (0.786 in level flight) comes from the aerox drag model and the assumption that TSFC does not decrease with Mach (constraint P7), not from data. The same holds for the condition P6 at the MMO.
 - The accuracy above holds in the data coverage. In the model coverage only, the models are physically consistent, but not tested by data; outside the model coverage they are not valid. Check states with `predict(model, x, coverage=True)`.
 
-## Open-tier models
+## OSINT-tier models
 
-The open-tier models of the A320 have the shape of the fuel flow from physics and the level from fuel totals in public ACARS messages; no flight-recorder data was used. They are valid in climb and cruise, not in descent. With the recorder model in this folder, `load("a320")` and `load("a320", engine="cfm56_5b")` take the recorder model: give `tier="open"` and the engine family. `load("a320", engine="v2500")` takes the V2500 open-tier model with the `OpenTierWarning`. The numbers below come from the files of each model (`.pt`, `.run.json`, `.check.json`), except the evidence and the parts of the accuracy statement, which come from the fit of the level.
+The OSINT-tier models of the A320 have the shape of the fuel flow from physics and the level from fuel totals in public ACARS messages; no flight-recorder data was used. They are valid in climb and cruise, not in descent. With the recorder model in this folder, `load("a320")` and `load("a320", engine="cfm56_5b")` take the recorder model: give `tier="osint"` and the engine family. `load("a320", engine="v2500")` takes the V2500 OSINT-tier model with the `OsintTierWarning`. The numbers below come from the files of each model (`.pt`, `.run.json`, `.check.json`), except the evidence and the parts of the accuracy statement, which come from the fit of the level.
 
-### CFM56-5B, open tier
+### CFM56-5B, OSINT tier
 
 #### Files
 
 | file | content | load |
 |---|---|---|
-| `nf-a320-cfm56_5b-open.pt` | standard size, PyTorch weights with the standardization, the temperature rule, the aircraft settings, the coverage, the tier `open`, the accuracy statement and the settings of the grey box | `neuralfuel.model.load("a320", tier="open", engine="cfm56_5b")` |
-| `nf-a320-cfm56_5b-open.onnx` | the same network as ONNX; the settings and the accuracy statement are in the metadata | onnxruntime or `neuralfuel.inference.casadi_function("models/a320/nf-a320-cfm56_5b-open.onnx")` |
-| `nf-a320-cfm56_5b-open.run.json` | run record of the distillation: settings, grey box, coverage, box of the assumed operation, weights hash | JSON |
-| `nf-a320-cfm56_5b-open.check.json` | result of the checks of a model of a new type (`check-model` without `--base`), written by `release-open` | JSON |
-| `nf-a320-cfm56_5b-open-xs.*` | the same four files for the `xs` size | `neuralfuel.model.load("a320", tier="open", engine="cfm56_5b", size="xs")` |
+| `nf-a320-cfm56_5b-osint.pt` | standard size, PyTorch weights with the standardization, the temperature rule, the aircraft settings, the coverage, the tier `osint`, the accuracy statement and the settings of the grey box | `neuralfuel.model.load("a320", tier="osint", engine="cfm56_5b")` |
+| `nf-a320-cfm56_5b-osint.onnx` | the same network as ONNX; the settings and the accuracy statement are in the metadata | onnxruntime or `neuralfuel.inference.casadi_function("models/a320/nf-a320-cfm56_5b-osint.onnx")` |
+| `nf-a320-cfm56_5b-osint.run.json` | run record of the distillation: settings, grey box, coverage, box of the assumed operation, weights hash | JSON |
+| `nf-a320-cfm56_5b-osint.check.json` | result of the checks of a model of a new type (`check-model` without `--base`), written by `release-osint` | JSON |
+| `nf-a320-cfm56_5b-osint-xs.*` | the same four files for the `xs` size | `neuralfuel.model.load("a320", tier="osint", engine="cfm56_5b", size="xs")` |
 
 ```python
 from neuralfuel.inference import fuel_flow
 from neuralfuel.model import load
 
-model = load("a320", tier="open", engine="cfm56_5b")
+model = load("a320", tier="osint", engine="cfm56_5b")
 fuel_flow(model, mach=0.783, alt_ft=35000, mass_kg=65000, sat_k=224.8)  # kg/h, ISA +6 K
 ```
 
@@ -267,12 +267,12 @@ The SHA-256 of the weights (`neuralfuel.model.state_hash`) is in `weights_sha256
 
 | model | weights SHA-256 |
 |---|---|
-| `nf-a320-cfm56_5b-open` | `8ba35ef276cd9d9727f02cf14b1ed99ef1d2e40cc04bd8704a1dcf80685598a0` |
-| `nf-a320-cfm56_5b-open-xs` | `a5003033b625c8a45e6147b10f8d9cf9cf5d68f870d75ae4e802aaf10fc440a2` |
+| `nf-a320-cfm56_5b-osint` | `8ba35ef276cd9d9727f02cf14b1ed99ef1d2e40cc04bd8704a1dcf80685598a0` |
+| `nf-a320-cfm56_5b-osint-xs` | `a5003033b625c8a45e6147b10f8d9cf9cf5d68f870d75ae4e802aaf10fc440a2` |
 
 #### Model
 
-| | `nf-a320-cfm56_5b-open` | `nf-a320-cfm56_5b-open-xs` |
+| | `nf-a320-cfm56_5b-osint` | `nf-a320-cfm56_5b-osint-xs` |
 |---|---|---|
 | aircraft type | A320 | A320 |
 | engine family | CFM56-5B | CFM56-5B |
@@ -318,7 +318,7 @@ The cruise fuel error is 4.0 %: the base value of 3.0 % for a level from flights
 
 Result of `uv run neuralfuel check-model models/a320/<file>.pt` (the checks of a model of a new type, see "Quality check of a model of a new type" in [`docs/federated.md`](../../docs/federated.md)). The deviation from the grey box is 100 |ln F - ln F_grey box| at 200,000 powered states over the type envelope. The report-only rows give it in the data coverage and in the whole model coverage (50,000 states each); they have no limits.
 
-| check | `nf-a320-cfm56_5b-open` | `nf-a320-cfm56_5b-open-xs` |
+| check | `nf-a320-cfm56_5b-osint` | `nf-a320-cfm56_5b-osint-xs` |
 |---|---|---|
 | deviation from the grey box, mean (%) | 0.12 | 0.21 |
 | deviation from the grey box, 99 % quantile (%) | 0.57 | 0.87 |
@@ -364,29 +364,29 @@ The distillation also used states of an assumed operation of the settings file (
 
 #### Limits
 
-- This folder also holds the recorder model of the A320 with CFM56-5B engines. At the cruise states of the comparison, the fuel flow of the open-tier model is 0.997 times that of the recorder model (with the level from flights with known mass it would be 1.003). This is the only open-tier model with a comparison against flight-recorder data.
-- State by state, at 41 cruise states inside the data coverage of both models (level flight, ISA +6 K), the fuel flow of the open-tier model differs from that of the recorder model by -0.35 % on average and from +0.4 % to -2.1 %. The open-tier model is lower at the lower altitudes: the mean difference over the masses is -1.4 % at 33,000 ft, -0.3 % at 35,000 ft and +0.4 % at 38,000 ft. All states are inside the systematic uncertainty of ±2.9 % ([`examples/10_open_tier.py`](../../examples/10_open_tier.py)).
+- This folder also holds the recorder model of the A320 with CFM56-5B engines. At the cruise states of the comparison, the fuel flow of the OSINT-tier model is 0.997 times that of the recorder model (with the level from flights with known mass it would be 1.003). This is the only OSINT-tier model with a comparison against flight-recorder data.
+- State by state, at 41 cruise states inside the data coverage of both models (level flight, ISA +6 K), the fuel flow of the OSINT-tier model differs from that of the recorder model by -0.35 % on average and from +0.4 % to -2.1 %. The OSINT-tier model is lower at the lower altitudes: the mean difference over the masses is -1.4 % at 33,000 ft, -0.3 % at 35,000 ft and +0.4 % at 38,000 ft. All states are inside the systematic uncertainty of ±2.9 % ([`examples/10_osint_tier.py`](../../examples/10_osint_tier.py)).
 - Not valid in descent. The grey box has the ICAO idle fuel flow as its floor, which is too low in flight.
 - The shape of the fuel flow (the change with Mach, altitude, mass and energy rate) comes from the grey box: the aerox drag model and one engine law. No flight-recorder data was used. The fuel totals fix only the level.
 - Clean configuration only. The accuracy statement holds in the data coverage, which is cruise only. Climb and the other states in the model coverage only are physically consistent, but not tested by data; outside the model coverage the models are not valid. Check states with `predict(model, x, coverage=True)`.
 
-### V2500, open tier
+### V2500, OSINT tier
 
 #### Files
 
 | file | content | load |
 |---|---|---|
-| `nf-a320-v2500-open.pt` | standard size, PyTorch weights with the standardization, the temperature rule, the aircraft settings, the coverage, the tier `open`, the accuracy statement and the settings of the grey box | `neuralfuel.model.load("a320", tier="open", engine="v2500")` |
-| `nf-a320-v2500-open.onnx` | the same network as ONNX; the settings and the accuracy statement are in the metadata | onnxruntime or `neuralfuel.inference.casadi_function("models/a320/nf-a320-v2500-open.onnx")` |
-| `nf-a320-v2500-open.run.json` | run record of the distillation: settings, grey box, coverage, box of the assumed operation, weights hash | JSON |
-| `nf-a320-v2500-open.check.json` | result of the checks of a model of a new type (`check-model` without `--base`), written by `release-open` | JSON |
-| `nf-a320-v2500-open-xs.*` | the same four files for the `xs` size | `neuralfuel.model.load("a320", tier="open", engine="v2500", size="xs")` |
+| `nf-a320-v2500-osint.pt` | standard size, PyTorch weights with the standardization, the temperature rule, the aircraft settings, the coverage, the tier `osint`, the accuracy statement and the settings of the grey box | `neuralfuel.model.load("a320", tier="osint", engine="v2500")` |
+| `nf-a320-v2500-osint.onnx` | the same network as ONNX; the settings and the accuracy statement are in the metadata | onnxruntime or `neuralfuel.inference.casadi_function("models/a320/nf-a320-v2500-osint.onnx")` |
+| `nf-a320-v2500-osint.run.json` | run record of the distillation: settings, grey box, coverage, box of the assumed operation, weights hash | JSON |
+| `nf-a320-v2500-osint.check.json` | result of the checks of a model of a new type (`check-model` without `--base`), written by `release-osint` | JSON |
+| `nf-a320-v2500-osint-xs.*` | the same four files for the `xs` size | `neuralfuel.model.load("a320", tier="osint", engine="v2500", size="xs")` |
 
 ```python
 from neuralfuel.inference import fuel_flow
 from neuralfuel.model import load
 
-model = load("a320", tier="open", engine="v2500")
+model = load("a320", tier="osint", engine="v2500")
 fuel_flow(model, mach=0.783, alt_ft=35000, mass_kg=65000, sat_k=224.8)  # kg/h, ISA +6 K
 ```
 
@@ -396,12 +396,12 @@ The SHA-256 of the weights (`neuralfuel.model.state_hash`) is in `weights_sha256
 
 | model | weights SHA-256 |
 |---|---|
-| `nf-a320-v2500-open` | `0e61068cc62f2b34dacb03efc13af24764306ccf451dfd7b8cc7c8240f73b402` |
-| `nf-a320-v2500-open-xs` | `c8026f9642ffd11a0526c9c707f10d2bc5c7ae60aa0c276175abc48b8ba52618` |
+| `nf-a320-v2500-osint` | `0e61068cc62f2b34dacb03efc13af24764306ccf451dfd7b8cc7c8240f73b402` |
+| `nf-a320-v2500-osint-xs` | `c8026f9642ffd11a0526c9c707f10d2bc5c7ae60aa0c276175abc48b8ba52618` |
 
 #### Model
 
-| | `nf-a320-v2500-open` | `nf-a320-v2500-open-xs` |
+| | `nf-a320-v2500-osint` | `nf-a320-v2500-osint-xs` |
 |---|---|---|
 | aircraft type | A320 | A320 |
 | engine family | V2500 | V2500 |
@@ -447,7 +447,7 @@ The cruise fuel error is 3.5 %: the base value of 3.0 % for a level from flights
 
 Result of `uv run neuralfuel check-model models/a320/<file>.pt` (the checks of a model of a new type, see "Quality check of a model of a new type" in [`docs/federated.md`](../../docs/federated.md)). The deviation from the grey box is 100 |ln F - ln F_grey box| at 200,000 powered states over the type envelope. The report-only rows give it in the data coverage and in the whole model coverage (50,000 states each); they have no limits.
 
-| check | `nf-a320-v2500-open` | `nf-a320-v2500-open-xs` |
+| check | `nf-a320-v2500-osint` | `nf-a320-v2500-osint-xs` |
 |---|---|---|
 | deviation from the grey box, mean (%) | 0.14 | 0.22 |
 | deviation from the grey box, 99 % quantile (%) | 0.65 | 0.96 |

@@ -1,26 +1,26 @@
 # A333 models
 
-This folder holds the open-tier neuralfuel models of the Airbus A330-300, for all engines of the type. They are models of the `open` tier: the shape of the fuel flow comes from physics and the level from fuel totals in public ACARS messages; no flight-recorder data was used. They are valid in climb and cruise, not in descent. The open tier, the accuracy statement and the table of all models are explained in [`../README.md`](../README.md). How to use the models: [`docs/use.md`](../../docs/use.md).
+This folder holds the OSINT-tier neuralfuel models of the Airbus A330-300, for all engines of the type. They are models of the `osint` tier: the shape of the fuel flow comes from physics and the level from fuel totals in public ACARS messages; no flight-recorder data was used. They are valid in climb and cruise, not in descent. The OSINT tier, the accuracy statement and the table of all models are explained in [`../README.md`](../README.md). How to use the models: [`docs/use.md`](../../docs/use.md).
 
 All numbers below come from the files of each model (`.pt`, `.run.json`, `.check.json`), except the evidence and the parts of the accuracy statement, which come from the fit of the level.
 
-`load` gives an `OpenTierWarning` once per file when it takes an open-tier model by default; `tier="open"` loads it without the warning.
+`load` gives an `OsintTierWarning` once per file when it takes an OSINT-tier model by default; `tier="osint"` loads it without the warning.
 
 ## Files
 
 | file | content | load |
 |---|---|---|
-| `nf-a333-open.pt` | standard size, PyTorch weights with the standardization, the temperature rule, the aircraft settings, the coverage, the tier `open`, the accuracy statement and the settings of the grey box | `neuralfuel.model.load("a333")` |
-| `nf-a333-open.onnx` | the same network as ONNX; the settings and the accuracy statement are in the metadata | onnxruntime or `neuralfuel.inference.casadi_function("models/a333/nf-a333-open.onnx")` |
-| `nf-a333-open.run.json` | run record of the distillation: settings, grey box, coverage, box of the assumed operation, weights hash | JSON |
-| `nf-a333-open.check.json` | result of the checks of a model of a new type (`check-model` without `--base`), written by `release-open` | JSON |
-| `nf-a333-open-xs.*` | the same four files for the `xs` size | `neuralfuel.model.load("a333", size="xs")` |
+| `nf-a333-osint.pt` | standard size, PyTorch weights with the standardization, the temperature rule, the aircraft settings, the coverage, the tier `osint`, the accuracy statement and the settings of the grey box | `neuralfuel.model.load("a333")` |
+| `nf-a333-osint.onnx` | the same network as ONNX; the settings and the accuracy statement are in the metadata | onnxruntime or `neuralfuel.inference.casadi_function("models/a333/nf-a333-osint.onnx")` |
+| `nf-a333-osint.run.json` | run record of the distillation: settings, grey box, coverage, box of the assumed operation, weights hash | JSON |
+| `nf-a333-osint.check.json` | result of the checks of a model of a new type (`check-model` without `--base`), written by `release-osint` | JSON |
+| `nf-a333-osint-xs.*` | the same four files for the `xs` size | `neuralfuel.model.load("a333", size="xs")` |
 
 ```python
 from neuralfuel.inference import fuel_flow
 from neuralfuel.model import load
 
-model = load("a333")  # OpenTierWarning, once per file
+model = load("a333")  # OsintTierWarning, once per file
 fuel_flow(
     model, mach=0.815, alt_ft=37000, mass_kg=185000, sat_k=221.7
 )  # kg/h, ISA +5 K
@@ -32,12 +32,12 @@ The SHA-256 of the weights (`neuralfuel.model.state_hash`) is in `weights_sha256
 
 | model | weights SHA-256 |
 |---|---|
-| `nf-a333-open` | `73eefc9c2f9a94849d8e3f83a0b1d8aa6c9808316f208e4d03f82cf48b5292e1` |
-| `nf-a333-open-xs` | `1c91fd43bf7c3c39028e05a98f2070cd6c5f8582f75d0f951f1682e409d329b9` |
+| `nf-a333-osint` | `73eefc9c2f9a94849d8e3f83a0b1d8aa6c9808316f208e4d03f82cf48b5292e1` |
+| `nf-a333-osint-xs` | `1c91fd43bf7c3c39028e05a98f2070cd6c5f8582f75d0f951f1682e409d329b9` |
 
 ## Model
 
-| | `nf-a333-open` | `nf-a333-open-xs` |
+| | `nf-a333-osint` | `nf-a333-osint-xs` |
 |---|---|---|
 | aircraft type | A333 | A333 |
 | engine family | all engines of the type (no engine family) | all engines of the type (no engine family) |
@@ -83,7 +83,7 @@ The cruise fuel error is 3.0 %: the base value of 2.5 % for a level from flights
 
 Result of `uv run neuralfuel check-model models/a333/<file>.pt` (the checks of a model of a new type, see "Quality check of a model of a new type" in [`docs/federated.md`](../../docs/federated.md)). The deviation from the grey box is 100 |ln F - ln F_grey box| at 200,000 powered states over the type envelope. The report-only rows give it in the data coverage and in the whole model coverage (50,000 states each); they have no limits.
 
-| check | `nf-a333-open` | `nf-a333-open-xs` |
+| check | `nf-a333-osint` | `nf-a333-osint-xs` |
 |---|---|---|
 | deviation from the grey box, mean (%) | 0.26 | 0.28 |
 | deviation from the grey box, 99 % quantile (%) | 1.15 | 1.08 |

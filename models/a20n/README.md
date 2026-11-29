@@ -1,10 +1,10 @@
 # A20N models
 
-This folder holds the open-tier neuralfuel models of the Airbus A320neo with LEAP-1A and PW1100G engines, one model per engine family. With two engine families, `load("a20n")` raises `ValueError`: give `engine="leap_1a"` or `engine="pw1100g"`. They are models of the `open` tier: the shape of the fuel flow comes from physics and the level from fuel totals in public ACARS messages; no flight-recorder data was used. They are valid in climb and cruise, not in descent. The open tier, the accuracy statement and the table of all models are explained in [`../README.md`](../README.md). How to use the models: [`docs/use.md`](../../docs/use.md).
+This folder holds the OSINT-tier neuralfuel models of the Airbus A320neo with LEAP-1A and PW1100G engines, one model per engine family. With two engine families, `load("a20n")` raises `ValueError`: give `engine="leap_1a"` or `engine="pw1100g"`. They are models of the `osint` tier: the shape of the fuel flow comes from physics and the level from fuel totals in public ACARS messages; no flight-recorder data was used. They are valid in climb and cruise, not in descent. The OSINT tier, the accuracy statement and the table of all models are explained in [`../README.md`](../README.md). How to use the models: [`docs/use.md`](../../docs/use.md).
 
 All numbers below come from the files of each model (`.pt`, `.run.json`, `.check.json`), except the evidence and the parts of the accuracy statement, which come from the fit of the level.
 
-`load` gives an `OpenTierWarning` once per file when it takes an open-tier model by default; `tier="open"` loads it without the warning.
+`load` gives an `OsintTierWarning` once per file when it takes an OSINT-tier model by default; `tier="osint"` loads it without the warning.
 
 ## LEAP-1A
 
@@ -12,17 +12,17 @@ All numbers below come from the files of each model (`.pt`, `.run.json`, `.check
 
 | file | content | load |
 |---|---|---|
-| `nf-a20n-leap_1a-open.pt` | standard size, PyTorch weights with the standardization, the temperature rule, the aircraft settings, the coverage, the tier `open`, the accuracy statement and the settings of the grey box | `neuralfuel.model.load("a20n", engine="leap_1a")` |
-| `nf-a20n-leap_1a-open.onnx` | the same network as ONNX; the settings and the accuracy statement are in the metadata | onnxruntime or `neuralfuel.inference.casadi_function("models/a20n/nf-a20n-leap_1a-open.onnx")` |
-| `nf-a20n-leap_1a-open.run.json` | run record of the distillation: settings, grey box, coverage, box of the assumed operation, weights hash | JSON |
-| `nf-a20n-leap_1a-open.check.json` | result of the checks of a model of a new type (`check-model` without `--base`), written by `release-open` | JSON |
-| `nf-a20n-leap_1a-open-xs.*` | the same four files for the `xs` size | `neuralfuel.model.load("a20n", engine="leap_1a", size="xs")` |
+| `nf-a20n-leap_1a-osint.pt` | standard size, PyTorch weights with the standardization, the temperature rule, the aircraft settings, the coverage, the tier `osint`, the accuracy statement and the settings of the grey box | `neuralfuel.model.load("a20n", engine="leap_1a")` |
+| `nf-a20n-leap_1a-osint.onnx` | the same network as ONNX; the settings and the accuracy statement are in the metadata | onnxruntime or `neuralfuel.inference.casadi_function("models/a20n/nf-a20n-leap_1a-osint.onnx")` |
+| `nf-a20n-leap_1a-osint.run.json` | run record of the distillation: settings, grey box, coverage, box of the assumed operation, weights hash | JSON |
+| `nf-a20n-leap_1a-osint.check.json` | result of the checks of a model of a new type (`check-model` without `--base`), written by `release-osint` | JSON |
+| `nf-a20n-leap_1a-osint-xs.*` | the same four files for the `xs` size | `neuralfuel.model.load("a20n", engine="leap_1a", size="xs")` |
 
 ```python
 from neuralfuel.inference import fuel_flow
 from neuralfuel.model import load
 
-model = load("a20n", engine="leap_1a")  # OpenTierWarning, once per file
+model = load("a20n", engine="leap_1a")  # OsintTierWarning, once per file
 fuel_flow(model, mach=0.772, alt_ft=37900, mass_kg=65000, sat_k=221.7)  # kg/h, ISA +5 K
 ```
 
@@ -32,12 +32,12 @@ The SHA-256 of the weights (`neuralfuel.model.state_hash`) is in `weights_sha256
 
 | model | weights SHA-256 |
 |---|---|
-| `nf-a20n-leap_1a-open` | `e561f487672597d19f26d1256ec572bfb28a8dbb88ea0e641c3705f55fef5618` |
-| `nf-a20n-leap_1a-open-xs` | `4f7f1c3b728eb6ab3f160f58da2e7690492456804ffbdd78f189e735fd7bbdea` |
+| `nf-a20n-leap_1a-osint` | `e561f487672597d19f26d1256ec572bfb28a8dbb88ea0e641c3705f55fef5618` |
+| `nf-a20n-leap_1a-osint-xs` | `4f7f1c3b728eb6ab3f160f58da2e7690492456804ffbdd78f189e735fd7bbdea` |
 
 ### Model
 
-| | `nf-a20n-leap_1a-open` | `nf-a20n-leap_1a-open-xs` |
+| | `nf-a20n-leap_1a-osint` | `nf-a20n-leap_1a-osint-xs` |
 |---|---|---|
 | aircraft type | A20N | A20N |
 | engine family | LEAP-1A | LEAP-1A |
@@ -83,7 +83,7 @@ The cruise fuel error is the base value of 2.5 % for a level from flights with k
 
 Result of `uv run neuralfuel check-model models/a20n/<file>.pt` (the checks of a model of a new type, see "Quality check of a model of a new type" in [`docs/federated.md`](../../docs/federated.md)). The deviation from the grey box is 100 |ln F - ln F_grey box| at 200,000 powered states over the type envelope. The report-only rows give it in the data coverage and in the whole model coverage (50,000 states each); they have no limits.
 
-| check | `nf-a20n-leap_1a-open` | `nf-a20n-leap_1a-open-xs` |
+| check | `nf-a20n-leap_1a-osint` | `nf-a20n-leap_1a-osint-xs` |
 |---|---|---|
 | deviation from the grey box, mean (%) | 0.13 | 0.21 |
 | deviation from the grey box, 99 % quantile (%) | 0.57 | 0.92 |
@@ -139,17 +139,17 @@ The distillation also used states of an assumed operation of the settings file (
 
 | file | content | load |
 |---|---|---|
-| `nf-a20n-pw1100g-open.pt` | standard size, PyTorch weights with the standardization, the temperature rule, the aircraft settings, the coverage, the tier `open`, the accuracy statement and the settings of the grey box | `neuralfuel.model.load("a20n", engine="pw1100g")` |
-| `nf-a20n-pw1100g-open.onnx` | the same network as ONNX; the settings and the accuracy statement are in the metadata | onnxruntime or `neuralfuel.inference.casadi_function("models/a20n/nf-a20n-pw1100g-open.onnx")` |
-| `nf-a20n-pw1100g-open.run.json` | run record of the distillation: settings, grey box, coverage, box of the assumed operation, weights hash | JSON |
-| `nf-a20n-pw1100g-open.check.json` | result of the checks of a model of a new type (`check-model` without `--base`), written by `release-open` | JSON |
-| `nf-a20n-pw1100g-open-xs.*` | the same four files for the `xs` size | `neuralfuel.model.load("a20n", engine="pw1100g", size="xs")` |
+| `nf-a20n-pw1100g-osint.pt` | standard size, PyTorch weights with the standardization, the temperature rule, the aircraft settings, the coverage, the tier `osint`, the accuracy statement and the settings of the grey box | `neuralfuel.model.load("a20n", engine="pw1100g")` |
+| `nf-a20n-pw1100g-osint.onnx` | the same network as ONNX; the settings and the accuracy statement are in the metadata | onnxruntime or `neuralfuel.inference.casadi_function("models/a20n/nf-a20n-pw1100g-osint.onnx")` |
+| `nf-a20n-pw1100g-osint.run.json` | run record of the distillation: settings, grey box, coverage, box of the assumed operation, weights hash | JSON |
+| `nf-a20n-pw1100g-osint.check.json` | result of the checks of a model of a new type (`check-model` without `--base`), written by `release-osint` | JSON |
+| `nf-a20n-pw1100g-osint-xs.*` | the same four files for the `xs` size | `neuralfuel.model.load("a20n", engine="pw1100g", size="xs")` |
 
 ```python
 from neuralfuel.inference import fuel_flow
 from neuralfuel.model import load
 
-model = load("a20n", engine="pw1100g")  # OpenTierWarning, once per file
+model = load("a20n", engine="pw1100g")  # OsintTierWarning, once per file
 fuel_flow(model, mach=0.772, alt_ft=37900, mass_kg=65000, sat_k=221.7)  # kg/h, ISA +5 K
 ```
 
@@ -159,12 +159,12 @@ The SHA-256 of the weights (`neuralfuel.model.state_hash`) is in `weights_sha256
 
 | model | weights SHA-256 |
 |---|---|
-| `nf-a20n-pw1100g-open` | `496f19b2143341a8cfbd6c712ad743407fc5bd9167822a52fe6714a83c95fb44` |
-| `nf-a20n-pw1100g-open-xs` | `46fa942005a6df3f163cc6f2cedc3a2215cfc751f6cf7255c04f33e741132f9e` |
+| `nf-a20n-pw1100g-osint` | `496f19b2143341a8cfbd6c712ad743407fc5bd9167822a52fe6714a83c95fb44` |
+| `nf-a20n-pw1100g-osint-xs` | `46fa942005a6df3f163cc6f2cedc3a2215cfc751f6cf7255c04f33e741132f9e` |
 
 ### Model
 
-| | `nf-a20n-pw1100g-open` | `nf-a20n-pw1100g-open-xs` |
+| | `nf-a20n-pw1100g-osint` | `nf-a20n-pw1100g-osint-xs` |
 |---|---|---|
 | aircraft type | A20N | A20N |
 | engine family | PW1100G | PW1100G |
@@ -210,7 +210,7 @@ The cruise fuel error is 5.5 %: the base value of 3.0 % for a level from flights
 
 Result of `uv run neuralfuel check-model models/a20n/<file>.pt` (the checks of a model of a new type, see "Quality check of a model of a new type" in [`docs/federated.md`](../../docs/federated.md)). The deviation from the grey box is 100 |ln F - ln F_grey box| at 200,000 powered states over the type envelope. The report-only rows give it in the data coverage and in the whole model coverage (50,000 states each); they have no limits.
 
-| check | `nf-a20n-pw1100g-open` | `nf-a20n-pw1100g-open-xs` |
+| check | `nf-a20n-pw1100g-osint` | `nf-a20n-pw1100g-osint-xs` |
 |---|---|---|
 | deviation from the grey box, mean (%) | 0.14 | 0.23 |
 | deviation from the grey box, 99 % quantile (%) | 0.59 | 0.92 |
@@ -256,7 +256,7 @@ The distillation also used states of an assumed operation of the settings file (
 
 ### Limits
 
-- The cruise fuel error of 5.5 % is among the highest of the open-tier models: most messages have no temperature, the residuals of the fit change with Mach, and the held-out aircraft show a median bias of +6.0 %.
+- The cruise fuel error of 5.5 % is among the highest of the OSINT-tier models: most messages have no temperature, the residuals of the fit change with Mach, and the held-out aircraft show a median bias of +6.0 %.
 - Not valid in descent. The grey box has the ICAO idle fuel flow as its floor, which is too low in flight.
 - The shape of the fuel flow (the change with Mach, altitude, mass and energy rate) comes from the grey box: the aerox drag model and one engine law. No flight-recorder data was used. The fuel totals fix only the level.
 - Clean configuration only. The accuracy statement holds in the data coverage, which is cruise only. Climb and the other states in the model coverage only are physically consistent, but not tested by data; outside the model coverage the models are not valid. Check states with `predict(model, x, coverage=True)`.

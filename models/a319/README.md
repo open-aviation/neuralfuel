@@ -1,26 +1,26 @@
 # A319 CFM56-5B models
 
-This folder holds the open-tier neuralfuel models of the Airbus A319 with CFM56-5B engines. They are models of the `open` tier: the shape of the fuel flow comes from physics and the level from fuel totals in public ACARS messages; no flight-recorder data was used. They are valid in climb and cruise, not in descent. The open tier, the accuracy statement and the table of all models are explained in [`../README.md`](../README.md). How to use the models: [`docs/use.md`](../../docs/use.md).
+This folder holds the OSINT-tier neuralfuel models of the Airbus A319 with CFM56-5B engines. They are models of the `osint` tier: the shape of the fuel flow comes from physics and the level from fuel totals in public ACARS messages; no flight-recorder data was used. They are valid in climb and cruise, not in descent. The OSINT tier, the accuracy statement and the table of all models are explained in [`../README.md`](../README.md). How to use the models: [`docs/use.md`](../../docs/use.md).
 
 All numbers below come from the files of each model (`.pt`, `.run.json`, `.check.json`), except the evidence and the parts of the accuracy statement, which come from the fit of the level.
 
-`load` gives an `OpenTierWarning` once per file when it takes an open-tier model by default; `tier="open"` loads it without the warning.
+`load` gives an `OsintTierWarning` once per file when it takes an OSINT-tier model by default; `tier="osint"` loads it without the warning.
 
 ## Files
 
 | file | content | load |
 |---|---|---|
-| `nf-a319-cfm56_5b-open.pt` | standard size, PyTorch weights with the standardization, the temperature rule, the aircraft settings, the coverage, the tier `open`, the accuracy statement and the settings of the grey box | `neuralfuel.model.load("a319")` |
-| `nf-a319-cfm56_5b-open.onnx` | the same network as ONNX; the settings and the accuracy statement are in the metadata | onnxruntime or `neuralfuel.inference.casadi_function("models/a319/nf-a319-cfm56_5b-open.onnx")` |
-| `nf-a319-cfm56_5b-open.run.json` | run record of the distillation: settings, grey box, coverage, box of the assumed operation, weights hash | JSON |
-| `nf-a319-cfm56_5b-open.check.json` | result of the checks of a model of a new type (`check-model` without `--base`), written by `release-open` | JSON |
-| `nf-a319-cfm56_5b-open-xs.*` | the same four files for the `xs` size | `neuralfuel.model.load("a319", size="xs")` |
+| `nf-a319-cfm56_5b-osint.pt` | standard size, PyTorch weights with the standardization, the temperature rule, the aircraft settings, the coverage, the tier `osint`, the accuracy statement and the settings of the grey box | `neuralfuel.model.load("a319")` |
+| `nf-a319-cfm56_5b-osint.onnx` | the same network as ONNX; the settings and the accuracy statement are in the metadata | onnxruntime or `neuralfuel.inference.casadi_function("models/a319/nf-a319-cfm56_5b-osint.onnx")` |
+| `nf-a319-cfm56_5b-osint.run.json` | run record of the distillation: settings, grey box, coverage, box of the assumed operation, weights hash | JSON |
+| `nf-a319-cfm56_5b-osint.check.json` | result of the checks of a model of a new type (`check-model` without `--base`), written by `release-osint` | JSON |
+| `nf-a319-cfm56_5b-osint-xs.*` | the same four files for the `xs` size | `neuralfuel.model.load("a319", size="xs")` |
 
 ```python
 from neuralfuel.inference import fuel_flow
 from neuralfuel.model import load
 
-model = load("a319")  # OpenTierWarning, once per file
+model = load("a319")  # OsintTierWarning, once per file
 fuel_flow(model, mach=0.781, alt_ft=37000, mass_kg=61000, sat_k=220.7)  # kg/h, ISA +4 K
 ```
 
@@ -30,12 +30,12 @@ The SHA-256 of the weights (`neuralfuel.model.state_hash`) is in `weights_sha256
 
 | model | weights SHA-256 |
 |---|---|
-| `nf-a319-cfm56_5b-open` | `ce91ca086d97ce5a70d639162111dc513944229bc83e45974db7e977144c0240` |
-| `nf-a319-cfm56_5b-open-xs` | `0f5d259bee5013b8ca7739e35819009e5010491544c15ff345f9f1b1c33637e5` |
+| `nf-a319-cfm56_5b-osint` | `ce91ca086d97ce5a70d639162111dc513944229bc83e45974db7e977144c0240` |
+| `nf-a319-cfm56_5b-osint-xs` | `0f5d259bee5013b8ca7739e35819009e5010491544c15ff345f9f1b1c33637e5` |
 
 ## Model
 
-| | `nf-a319-cfm56_5b-open` | `nf-a319-cfm56_5b-open-xs` |
+| | `nf-a319-cfm56_5b-osint` | `nf-a319-cfm56_5b-osint-xs` |
 |---|---|---|
 | aircraft type | A319 | A319 |
 | engine family | CFM56-5B | CFM56-5B |
@@ -81,7 +81,7 @@ The cruise fuel error is 4.0 %: the base value of 3.0 % for a level from flights
 
 Result of `uv run neuralfuel check-model models/a319/<file>.pt` (the checks of a model of a new type, see "Quality check of a model of a new type" in [`docs/federated.md`](../../docs/federated.md)). The deviation from the grey box is 100 |ln F - ln F_grey box| at 200,000 powered states over the type envelope. The report-only rows give it in the data coverage and in the whole model coverage (50,000 states each); they have no limits.
 
-| check | `nf-a319-cfm56_5b-open` | `nf-a319-cfm56_5b-open-xs` |
+| check | `nf-a319-cfm56_5b-osint` | `nf-a319-cfm56_5b-osint-xs` |
 |---|---|---|
 | deviation from the grey box, mean (%) | 0.12 | 0.22 |
 | deviation from the grey box, 99 % quantile (%) | 0.49 | 0.88 |

@@ -31,7 +31,7 @@ which depends on pressure and Mach, so it is not affected; BADA 4 also uses thet
 `compare` evaluates both on a fixed grid of states inside the model coverage of the
 model (`compare_states`, neuralfuel.support): steady cruise (Mach x altitude x mass),
 climb and descent at half the largest and the lowest sin_gamma of the model
-coverage (an open-tier model coverage has no descent), at the ISA deviation in the
+coverage (an OSINT-tier model coverage has no descent), at the ISA deviation in the
 middle of its range ('dT_isa_k' of the output). It reports per phase the
 fuel-flow ratio model / reference (median, 5 % and 95 % quantiles) and the number of
 grid states inside the data coverage, the cruise Mach sensitivity s = d ln F / dM of
@@ -208,7 +208,7 @@ def compare_states(coverage: dict, ac) -> dict:
     1,000 ft above CRUISE_ALT_FT, level flight; climb and descent: Mach in steps of
     0.02 and altitude in steps of 2,000 ft, sin_gamma half the highest (climb) and
     the lowest (descent) sin_gamma of the model coverage, only states with a
-    vertical speed above LEVEL_FPM (an open-tier model coverage has no descent).
+    vertical speed above LEVEL_FPM (an OSINT-tier model coverage has no descent).
     Five masses and the ISA deviation in the middle of the range of the model
     coverage (also 'dT_isa_k' of the output of compare)."""
     from .support import _in_model

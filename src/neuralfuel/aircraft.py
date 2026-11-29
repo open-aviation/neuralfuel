@@ -28,10 +28,10 @@ is NaN; give it as a setting (for example `--set aircraft.mmo=0.86`). A setting
 overrides the aerox value. A model file holds its own aircraft settings, and a loaded
 model uses them, not aerox.
 
-File names: nf-<type>[-<engine family>][-open][-xs], all lower case, with .pt for
+File names: nf-<type>[-<engine family>][-osint][-xs], all lower case, with .pt for
 the weights and .onnx for the ONNX graph, for example nf-a320-cfm56_5b.pt,
-nf-a320-cfm56_5b-xs.pt and, for an open-tier model (neuralfuel.model),
-nf-a320-cfm56_5b-open.pt. A model without an engine family is the generic model of
+nf-a320-cfm56_5b-xs.pt and, for an OSINT-tier model (neuralfuel.model),
+nf-a320-cfm56_5b-osint.pt. A model without an engine family is the generic model of
 the type, trained on all its engine variants. The name is a convention: the type,
 engine family, tier and size of a model come from the metadata of its file.
 """
@@ -136,17 +136,17 @@ def size_of(hidden: int, layers: int) -> str:
 def model_name(
     type_: str, engine: str = "", size: str = "standard", tier: str = "recorder"
 ) -> str:
-    """File stem nf-<type>[-<engine family>][-open][-xs]."""
+    """File stem nf-<type>[-<engine family>][-osint][-xs]."""
     if size not in SIZES:
         raise ValueError(f"size must be one of {tuple(SIZES)}, got '{size}'")
-    if tier not in ("recorder", "open"):
-        raise ValueError(f"tier must be 'recorder' or 'open', got '{tier}'")
+    if tier not in ("recorder", "osint"):
+        raise ValueError(f"tier must be 'recorder' or 'osint', got '{tier}'")
     parts = ["nf", type_.lower(), *([engine.lower()] if engine else [])]
     for p in parts[1:]:
         if not NAME_PART.match(p):
             raise ValueError(f"name part '{p}' must be lower case letters, digits, '_'")
-    if tier == "open":
-        parts.append("open")
+    if tier == "osint":
+        parts.append("osint")
     if size == "xs":
         parts.append("xs")
     return "-".join(parts)

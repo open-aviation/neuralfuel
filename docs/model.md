@@ -1,185 +1,130 @@
-# Model
+# Aircraft fuel-flow models
 
-The model gives the total fuel flow of all engines (kg/h) of one aircraft type from Mach, pressure altitude, mass, two energy-rate inputs and the static air temperature. It covers flight in clean configuration (flaps and slats retracted) with the speed brake and the landing gear retracted. The default settings are for the A320.
-
-![The six inputs, the network, the fixed temperature rule and the physical constraints of the model](img/model.png)
-
-## Inputs and output
-
-The model has six inputs, always in this order (`FEATURES` in `src/neuralfuel/prep.py`):
-
-| input | definition | unit |
-|---|---|---|
-| `mach` | Mach number | - |
-| `ln_delta` | ln delta; delta = p / p0 is the ISA pressure ratio at the pressure altitude, p0 = 101,325 Pa | - |
-| `ln_m` | ln of the mass | mass in kg |
-| `sin_gamma` | (geometric vertical speed) / (true airspeed) | - |
-| `acc_in` | (groundspeed / true airspeed) x (d groundspeed / dt) / g, with g = 9.80665 m/s² | - |
-| `ln_theta` | ln theta; theta = SAT / 288.15 K, SAT is the static air temperature | - |
-
-The output is `ln_fuel_flow`, ln of the total fuel flow in kg/h. The function `neuralfuel.atmos.isa_delta` gives delta. At 37,000 ft, delta is 0.2138.
-
-Definitions used in all pages:
-
-- **Geometric vertical speed**: the pressure-altitude rate times SAT / T_ISA, where T_ISA is the ISA temperature at the pressure altitude.
-- **Energy-rate inputs**: `sin_gamma` and `acc_in`. Both are inertial: they use the geometric vertical speed and the groundspeed, not the airspeed rate. Their sum eps = sin_gamma + acc_in is the energy rate. In still air without acceleration, eps = sin_gamma.
-- **W/delta**: the mass divided by delta, in tonnes. In steady level flight at a given Mach, W/delta fixes the lift coefficient, so the tests group cruise states by W/delta.
-- **ISA deviation**: SAT - T_ISA, in K.
-- **Phase**: climb above +300 ft/min and descent below -300 ft/min geometric vertical speed, else level. Cruise is level flight above 25,000 ft.
-- **Specific air range**: true airspeed / fuel flow. The Mach of maximum specific air range is also called the best-range Mach.
-
-In the preparation of the data, the derivatives come from a Savitzky-Golay filter (21 s, order 2) inside each continuous segment. Mach comes from CAS and pressure altitude, SAT from TAT and Mach (see [data.md](data.md)).
-
-## Network and sizes
-
-Shared OSINT files use the `joint-energy-v1` architecture. The steady fuel estimate combines profile and induced drag with a bounded neural correction (two inputs, 12 tanh units, one output). Climb and cruise intervals jointly fit this surface and the fuel cost of additional thrust proportional to mass times gravity times the sum of flight-path angle sine and acceleration in g. Below zero energy rate, a separately trained response approaches an idle floor. Both catalogue sizes load the same structured weights. The six inputs and the log fuel-flow output are shared across architectures.
-
-The recorder network is a multilayer perceptron with three hidden layers of softplus units. Recorder models come in two sizes (`SIZES` in `src/neuralfuel/aircraft.py`):
-
-| size | network | weights |
-|---|---|---|
-| `standard` | 3 hidden layers of 64 units | 8,769 |
-| `xs` | 3 hidden layers of 32 units | 2,337 |
-
-The standardization constants of inputs and output are fixed from the training data and stored in the model, together with the temperature rule, the exponent, the aircraft-type settings, the constraint settings of the training and the coverage (the data coverage and the model coverage, see "Coverage" below), so the weights file is self-contained. `neuralfuel.model.load` refuses a file above 64 MiB and an architecture with more than 8 layers or more than 1,024 units per layer before it builds the network.
-
-`load` reads only files of the format `neuralfuel-weights-1` and refuses a file of another format. It takes the path of a model file or an ICAO type designator (see [use.md](use.md)).
+NeuralFuel predicts **total fuel flow across all engines, in kg/h**, for an aircraft in clean flight with flaps, slats, speed brakes and landing gear retracted. Choose the aircraft and engine family first. The model tier tells you which measurements support its predictions.
 
 ## Tiers
 
-Each model file has a tier and an accuracy statement (`tier` and `accuracy` in `neuralfuel.model`). The ONNX export copies both into its metadata.
-
-| tier | source | valid phases |
+| Shared model | Training measurements | Supported phases |
 |---|---|---|
-| `recorder` | flight-recorder data with accurate fuel flow, airspeed, temperature and mass | climb, cruise, descent |
-| `osint` | measured burn between public ACARS reports | climb and cruise; not descent |
+| `recorder` · A320 with CFM56-5B engines | Fuel flow measured on board, averaged over 10-second blocks and steady cruise windows | Climb, cruise and descent within the documented coverage |
+| `osint` · 20 configurations across 16 aircraft types | Fuel consumed between public ACARS reports | Climb and cruise within the documented coverage. Descent estimates are experimental. |
 
-The name `osint` stands for open-source intelligence (OSINT): the shared networks are fitted directly to public ACARS intervals. A file without a tier is a `recorder` model. The shared models of both tiers, with their accuracy statements, are listed in [`models/README.md`](../models/README.md). The accuracy statement is null or holds:
+For the A320, the following selectors give three different fits. An explicit engine family matters when comparing the ACARS and recorder models on the same aircraft. [Model catalogue](../models/README.md)
 
-| key | meaning |
+```python
+from neuralfuel.model import load
+
+recorder = load("a320")  # CFM56-5B recorder fit
+acars = load("a320", tier="osint", engine="cfm56_5b")  # CFM56-5B ACARS fit
+pooled = load("a320", tier="osint")  # ACARS fit across engines
+```
+
+## Inputs and output
+
+All networks and ONNX exports take the same six features in this order. The raw output is the **natural logarithm** of total fuel flow in kg/h. The Python functions `fuel_flow` and `predict` return kg/h directly. [Inference examples](use.md#python)
+
+| Feature | Value supplied to the network |
 |---|---|
-| `cruise_fuel_error_pct` | cruise fuel error: estimated error of cruise fuel flow at one state, in %, or null when unquantified (a `recorder` model from `release`: the cruise MAPE of the test split) |
-| `systematic_uncertainty_pct` | systematic uncertainty: estimated uncertainty of the fuel-flow level, in %, or null |
-| `valid_phases` | the phases in which the model is valid, from `climb`, `cruise` and `descent` |
+| `mach` | Mach number |
+| `ln_delta` | ln(p / 101325 Pa), using ISA pressure at the pressure altitude |
+| `ln_m` | Natural log of the numerical mass in kg |
+| `sin_gamma` | Geometric vertical speed divided by true airspeed, using the same speed units |
+| `acc_in` | (Groundspeed / true airspeed) × (rate of change of groundspeed) / g, with g = 9.80665 m/s² |
+| `ln_theta` | ln(SAT / 288.15 K), where SAT is static air temperature in kelvin |
 
-The shared OSINT models have independent aircraft partitions for training, checkpoint selection and evaluation. Their model cards give held-out interval errors per phase. A fuel total across several minutes cannot establish instantaneous fuel-flow accuracy or systematic error. The corresponding metadata fields may be null. The cards describe the separate A320 recorder benchmark. [Shared models](../models/README.md)
+For example, `fuel_flow(acars, mach=0.78, alt_ft=37000, mass_kg=62000, sat_k=225.0)` supplies a steady, level state. It converts 37,000 ft pressure altitude to a pressure ratio of about 0.2138 and sets both energy-rate inputs to zero.
 
-An `osint` model must have an accuracy statement. `save` and `load` refuse a tier outside the two names, a key outside the table, a number that is not finite or is negative, a bool in place of a number, and a phase name outside the three. `train` gives a new model the tier `recorder` and no accuracy statement; a model trained further with `--init`, and a merged model, keep the tier and the statement of the given model. `train --init` refuses every OSINT-tier model: a first model from flight data for such a type is trained from scratch. `release` sets both (see [training.md](training.md)).
+Recorder training requires accurate on-board airspeed, temperature and mass. When preparing recorder data, NeuralFuel estimates geometric vertical speed from pressure-altitude rate multiplied by SAT / ISA temperature. It uses a 21-second, second-order Savitzky–Golay filter within continuous segments for derivatives. Apply the same speed and temperature conventions when building features from surveillance data. [Data preparation](data.md) · [ADS-B and Mode S inputs](use.md#inputs-from-ads-b-or-mode-s-data)
+
+## Network and sizes
+
+![The recorder MLP and the direct ACARS network share six inputs. ACARS fits climb and cruise jointly, then freezes that fit to learn the negative-energy response.](img/model.png)
+
+### Direct ACARS network
+
+Each aircraft and engine configuration has one `joint-energy-v1` network with 81 parameters. Its `standard` and `xs` catalogue entries use identical weights. Training compares fuel predicted over each interval with measured burn. Cruise initializes the steady-flight estimate, then **climb and cruise jointly fit** that estimate and the fuel cost of gaining energy. A second stage holds the powered fit fixed and learns the negative-energy response from descent burn. Twelve configurations use predominantly descending trajectories. The other eight use a regularized fit that can also use report endpoints when a trajectory is unavailable. Engine databank values provide training priors where available. [Direct ACARS interval training](training.md#direct-acars-interval-training)
+
+At inference, the model first estimates steady fuel flow from profile and induced drag terms. A small neural network with 12 tanh units learns a bounded correction from Mach and log(mass / pressure ratio). The model then uses the sum of the two energy inputs, `ε = sin_gamma + acc_in`, to adjust that estimate.
+
+| Energy rate | How the network computes flow |
+|---|---|
+| **Zero** | Returns the steady-flight estimate at this Mach, pressure, mass and temperature. |
+| **Positive** | Adds the fuel cost of supplying extra thrust, with thrust demand proportional to mass × g × ε. At constant speed, climbing costs fuel because the aircraft gains potential energy. Acceleration also raises demand. |
+| **Negative** | Starts from the same steady estimate and reduces flow toward a fitted idle floor as energy loss increases. In a constant-speed descent, gravity supplies part of the power needed to overcome drag. |
+
+Every prediction uses the trained network. The sign of ε selects the response within it. For example, a descending aircraft that accelerates can have ε close to zero. The *descent* label in an evaluation report uses vertical speed alone, so it can describe a different set of states from the negative-energy response. [Phase validation](validation.md#interval-trained-phase-models)
+
+### Recorder network
+
+The recorder model is a multilayer perceptron with three hidden layers of softplus units. It standardizes its inputs and output using constants stored with the weights. The two sizes are independently trained.
+
+| Size | Units per hidden layer | Fitted parameters |
+|---|---:|---:|
+| `standard` | 64 | 8,769 |
+| `xs` | 32 | 2,337 |
+
+### Temperature rule
+
+Both shared architectures scale fuel flow with the square root of the temperature ratio θ = SAT / 288.15 K when the other five inputs are held fixed. At fixed Mach, true airspeed also scales with √θ. Specific air range (true airspeed divided by fuel flow) and the Mach that maximizes it are therefore independent of temperature under this rule.
+
+For recorder training, `temperature="fixed"` uses a constant exponent (default 0.5), `"learn"` fits the exponent, and `"free"` feeds log temperature into the network. The shared A320 recorder fit uses the fixed rule because the training observations cover a narrow temperature range at each altitude. Its temperature sensitivity remains provisional. [A320 model card](../models/a320/README.md)
 
 ## Coverage
 
-Each model file has a coverage (`model.coverage`, format `neuralfuel-coverage-1`) with two regions of flight states:
+Use `predict(model, x, coverage=True)` to get a coverage label for each prediction. Two regions determine the label. **Data coverage** describes the range of training measurements by phase. For the direct ACARS fits it describes interval midpoints. **Model coverage** describes the envelope defined by the aircraft limits and physical constraint settings.
 
-- **Data coverage** (`data`): the region supported by measurements. The accuracy statement holds here. Its data source (`data_source`) is `training data` for a recorder model (the training split) or `ACARS intervals` for a directly trained OSINT model (midpoints of training intervals). Legacy distilled models use `fuel totals`.
-- **Model coverage** (`model`): the region where the physics supports the model: the region of the collocation states of the physical constraints, bounded by the aircraft limits (Mach to the MMO, CAS to the VMO, the mass and altitude ranges of the type). It also bounds each of sin_gamma and acc_in by the eps range (extended to 0), because the network takes them as two inputs. The definition is the same for both tiers, with two limits for an OSINT-tier model, because descent is experimental: the energy rate starts at `eps_powered` (inside the eps range of the constraint settings), and no state has a geometric vertical speed below -300 ft/min (`min_vs_fpm`, minus `level_fpm` of the phase rule). The model is physically consistent here, but no data tests it.
+| Label | Interpretation |
+|---|---|
+| `data` | The state lies in the measured region. Recorder data take precedence, including below the constraint envelope. ACARS states must also be inside the model envelope. |
+| `model` | The state is inside the model envelope only. Its predicted flow depends on how the fit extrapolates beyond the measured region. |
+| `outside` | The model returns a value beyond its supported coverage. |
 
-`neuralfuel.support.coverage_of` gives `data`, `model` or `outside` for each state. For a recorder model the data coverage takes precedence. For an OSINT-tier model a state is `data` only if it is also inside the model coverage. The contents and the use in a tool are in [use.md](use.md), section "Coverage".
+The default phase rule uses geometric vertical speed. Above +300 ft/min is climb, below −300 ft/min is descent, and the range between is level flight. Level flight above 25,000 ft counts as cruise. The shared ACARS model envelope extends down to ε = −0.005 and excludes vertical speeds below −300 ft/min. The model cards still report descent errors so users can judge the experimental response. [Coverage rules](use.md#coverage)
 
-Archived distilled checkpoints store the original teacher settings alongside the learned weights. NeuralFuel validates and preserves these settings on load, save and ONNX export (`neuralfuel_teacher`). Prediction uses the saved neural network.
+### Reading accuracy
+
+ACARS model cards report errors on **interval-average flow** for aircraft held out of training and checkpoint selection. Two predictions can give the same burn over an interval while assigning different flow to a climb, level-off or descent within it. For the A320 CFM56-5B, a separate comparison uses independent recorder measurements on ten-second blocks above 10,000 ft. The recorder dataset covers two aircraft. [A320 recorder comparison](../models/a320/README.md#independent-a320-cfm56-5b-recorder-comparison)
+
+Each OSINT checkpoint carries an `accuracy` statement with `valid_phases`, `cruise_fuel_error_pct` (estimated pointwise cruise error) and `systematic_uncertainty_pct` (uncertainty in the fuel-flow level). Both numeric fields are null for the direct fleet because interval measurements alone cannot quantify them. A recorder checkpoint may have a null accuracy statement. Its validation report and model card give the measured errors.
+
+## Loss and physical constraints
+
+The following defaults apply to **recorder training**. The direct ACARS model has its own interval loss and physical checks. Recorder training minimizes errors in log fuel flow on 10-second blocks (weight 1) and steady 300-second cruise windows (weight 0.1). The windows help identify the dependence on speed. The usual budget is 19,500 update steps. When training continues from existing recorder weights, a separate penalty (weight 10) keeps predictions close to the base network outside the local training region. [Training settings](training.md#settings) · [Protection against forgetting](federated.md#protection-against-forgetting)
+
+The shape penalties act on sampled states. In the table, F is total flow, f = ln F, M is Mach and D is drag. Each penalty measures the squared violation of its condition. The validation report gives observed violation rates. [Constraint tests](validation.md#tests)
+
+| Term | Default weight | Condition |
+|---|---:|---|
+| P1 · `mach_convexity` | 0.001 | F is convex in Mach at powered states (ε ≥ −0.005). |
+| P2 · `mass_monotone` | 0.001 | F increases with mass at powered states. In a steep descent, greater mass can reduce required thrust. |
+| P3 · `energy_monotone` | 0.001 | F increases with ε across the sampled range. |
+| P6 · `range_boundary` | 0.001 | At maximum operating Mach (MMO) in level cruise, M × ∂f/∂M ≥ 1.1, so specific air range is already decreasing. |
+| P7 · `drag_rise` | 0.01 | In high-Mach level flight, ∂f/∂M ≥ ∂ln D/∂M at fixed mass and pressure altitude. This assumes thrust-specific fuel consumption does not fall with Mach there. |
+
+P1–P3 use 4,096 random still-air states per step by default. Mach ranges from 0.45 to MMO, calibrated airspeed from 180 kt to VMO, ε from −0.08 to +0.08, and temperature from ISA −15 K to ISA +25 K. P6 samples at MMO from 30,000 ft up to the aircraft altitude limit.
+
+P7 uses a separate sample of level states from Mach 0.70 to MMO, up to 1.1 times the largest cruise-window lift coefficient. Its drag slope comes from an AeroX wave-drag table at ISA temperature, interpolated in Mach, lift coefficient and log pressure ratio. When the aircraft geometry or cruise evidence is insufficient, the run records the reason in `drag_rise_note`. A continuation or merge that uses a stored P7 table verifies its hash before training. [Training implementation](../src/neuralfuel/losses.py) · [Drag table](../src/neuralfuel/drag.py)
+
+## Aircraft-type settings
+
+Each checkpoint stores its aircraft type, engine family and training envelope. For a new fit, AeroX supplies defaults where available. The Mach and calibrated-airspeed limits come from MMO and VMO. Mass runs from operating empty weight to maximum take-off weight. The default altitude range starts at 10,000 ft and ends at the aircraft ceiling. Wing area, when available, converts mass and dynamic pressure to a lift coefficient. For cruise comparisons at fixed Mach, the useful load variable is mass in tonnes divided by pressure ratio, written W/δ in the model cards.
+
+For example, the A320 CFM56-5B checkpoints store MMO 0.82, VMO 350 kt, mass 42,600–78,000 kg, altitude 10,000–39,800 ft and wing area 122.0 m². The lower altitude is a constraint-sampling choice. A recorder fit can have measured coverage below it. New fits accept missing values and overrides through `--set aircraft.<field>=...`. A loaded checkpoint uses its stored values. [Aircraft settings](../src/neuralfuel/aircraft.py)
+
+## File names
+
+PyTorch checkpoints use `nf-<type>[-<engine family>][-osint][-xs].pt`. ONNX exports use the same stem. For example, `nf-a320-cfm56_5b-xs.pt` is the XS recorder fit and `nf-a320-cfm56_5b-osint-xs.pt` is the XS entry for the engine-specific ACARS fit. The loader reads the aircraft, engine, tier and size from file metadata. It accepts a type designator or a path to a `neuralfuel-weights-1` file. [Model selection](use.md#load-a-model)
+
+The weights file carries the constants needed for inference. Shared files also carry aircraft settings and coverage. A custom network built with `FuelFlowNet.from_data` can be saved before training supplies this metadata. Validation then needs an aircraft type if the file omits it.
 
 ## Grey box
 
-AeroX implements the grey-box baseline and supplies 20 cruise calibrations for 16 aircraft types. Its flight-state API returns total flow in kg/s. For the A320 CFM56-5B benchmark, select `build_fuel_model("A320", engine_family="cfm56_5b")`. The engine law, thrust interface and descent limits are documented in [AeroX fuel flow](https://github.com/open-aviation/aerox/blob/main/docs/fuel.md).
+AeroX provides the cruise-calibrated grey-box baseline used in the model cards. For the A320 CFM56-5B comparison, select `build_fuel_model("A320", engine_family="cfm56_5b")` in AeroX and multiply its kg/s result by 3,600 to compare with NeuralFuel in kg/h. [AeroX fuel model](https://github.com/open-aviation/aerox/blob/main/docs/fuel.md)
 
-To reproduce historical teacher-based training or validation, use NeuralFuel revision `82d2164` with an AeroX checkout containing its fuel module. Current model validation compares predictions with observations. [Validation](validation.md)
-
-From a NeuralFuel checkout, the following runs the historical CLI against a separate copy of its source and models. Set `/path/to/aerox` to a checkout containing the fuel model. The same environment can run research scripts that import `neuralfuel.greybox`.
+Archived distilled checkpoints run directly from their neural weights. NeuralFuel preserves their original teacher settings on load, save and ONNX export (`neuralfuel_teacher`). To reproduce the historical teacher-based training or validation, use revision `82d2164` and an AeroX checkout containing the fuel module. From the NeuralFuel repository root, the following runs the historical CLI using a temporary copy of that revision.
 
 ```sh
 archive_dir=$(mktemp -d)
 git archive 82d2164 src models | tar -x -C "$archive_dir"
 PYTHONPATH="$archive_dir/src:/path/to/aerox/src" .venv/bin/neuralfuel release-osint --help
 ```
-
-A network made in code (for example `FuelFlowNet.from_data`) and not trained with `train` has no coverage and no constraint settings, and has no aircraft-type settings unless they are given. Its saved file loads without them. `validate` then needs `--aircraft` (and `--engine`), and the validation uses the default constraint settings.
-
-## File names
-
-A model file is named `nf-<type>[-<engine family>][-osint][-xs].pt`, all in lower case, and the ONNX file has the same stem with `.onnx`. Examples: `nf-a320-cfm56_5b.pt` (A320 with CFM56-5B engines, standard size), `nf-a320-cfm56_5b-xs.pt` (small size), `nf-a320-cfm56_5b-osint.pt` (a model of the `osint` tier). A name without an engine family, such as `nf-a320.pt` or `nf-a320-osint.pt`, is the model for all engines of the type, made from data of all its engine variants. `neuralfuel.aircraft.model_name` builds the name. The name is a convention: `load` and `list_models` take the type, the engine family, the tier and the size from the metadata of the file.
-
-## Aircraft-type settings
-
-The physical constraints use the aircraft limits of the type: the maximum operating Mach (MMO), the maximum operating CAS (VMO), the mass range and the altitude range. They also bound the model coverage. The reference wing area gives the lift coefficient of the data coverage; it is optional. These are settings of the type (`neuralfuel.aircraft`), stored in the model file, the run record and the validation report together with the type and the engine family.
-
-For a type that the [aerox](https://pypi.org/project/aerox/) library has, the default values come from aerox (`aerox.load_aircraft` with the upper-case ICAO type code):
-
-| setting | aerox field |
-|---|---|
-| `mmo` | `mmo` |
-| `vmo_kt` | `vmo` |
-| `mass_kg` | (`oew`, `mtow`) |
-| `alt_ft` | (10,000 ft, `ceiling`) |
-| `wing_area_m2` | `wing.area` |
-
-The lower altitude of 10,000 ft (`ALT_LOW_FT` in `neuralfuel.aircraft`) is a modelling choice of neuralfuel: the lower bound of the collocation states. It is not a property of the aircraft. Below 10,000 ft, ATC restrictions such as the speed limit set the flown states, so the constraints are not applied there; the model still gives predictions there from the data. For the A320 with CFM56-5B engines, aerox gives MMO 0.82, VMO 350 kt, mass 42,600 to 78,000 kg, ceiling 39,800 ft and wing area 122.0 m². The shared A320 CFM56-5B models in `models/a320/` hold these values.
-
-A value that aerox does not have, and every value of a type that aerox does not have, is missing. Give it with `--set` to `train` or `release`; `train` stops with an error while such a value is missing. A value given with `--set` overrides the aerox value. For example, for a type that aerox does not have: `--aircraft x1 --set aircraft.mmo=0.82 --set aircraft.vmo_kt=340 --set aircraft.mass_kg=[42000,79000] --set aircraft.alt_ft=[10000,41000] --set aircraft.wing_area_m2=124.6`.
-
-A model file holds the aircraft-type settings that it was trained with. A loaded model uses these stored values, not aerox, and a model trained further with `train --init` keeps the stored values of the given model.
-
-## Temperature rule
-
-By default the model is
-
-    ln F = 0.5 ln theta + g(Mach, ln delta, ln mass, sin_gamma, acc_in)
-
-with F the fuel flow and g the network. At a fixed Mach, pressure altitude and mass, fuel flow then scales with the square root of theta, the usual temperature correction of engine fuel flow, and the Mach of maximum specific air range does not depend on temperature.
-
-Each altitude of the training data covers only a small range of temperature, so a network with theta as a free input can learn temperature effects that the data do not support. On the A320 dataset it moved the Mach of maximum specific air range by -0.055 between ISA -20 K and +20 K, and its test accuracy was not better than with the fixed rule.
-
-The setting `temperature` of the training configuration selects the rule:
-
-- `fixed` (default): exponent `theta_exp` = 0.5, not trained;
-- `learn`: the exponent is trained, starting at `theta_exp`;
-- `free`: ln theta is a network input.
-
-All settings take the same six inputs.
-
-## Loss and physical constraints
-
-The training minimizes a weighted sum of terms. Each term has a weight in `LossConfig` (`src/neuralfuel/losses.py`); weight 0 switches a term off. Below, f = ln F, and f_X is the derivative of f with respect to X.
-
-| term | default weight | meaning |
-|---|---|---|
-| `points` | 1 | MSE of ln fuel flow on the 10 s blocks |
-| `window` | 0.1 | MSE of ln fuel flow on the steady 300 s windows (batch of 512 windows per step) |
-| `mach_convexity` (P1) | 0.001 | fuel flow convex in Mach at powered states |
-| `mass_monotone` (P2) | 0.001 | fuel flow increases with mass at powered states |
-| `energy_monotone` (P3) | 0.001 | fuel flow increases with energy rate |
-| `range_boundary` (P6) | 0.001 | specific air range decreases at the MMO of the type at cruise altitudes |
-| `drag_rise` (P7) | 0.01 | in level flight, fuel flow rises with Mach at least as fast as the drag of the aerox drag model (only for a type with an aerox drag model with wave drag) |
-| `teacher` | 10 | only when training continues from given weights: stay close to them outside the local data (see [federated.md](federated.md)) |
-
-The constraints are hinge penalties: the mean squared violation of an inequality.
-
-- P1: f_MM + f_M² >= 0, which is d²F/dM² >= 0. Only at powered states, eps >= -0.005 (`eps_powered`). Penalty: mean of max(0, -(f_MM + f_M²) x 0.1²)².
-- P2: f_ln m >= 0. Only at powered states, eps >= -0.005 (`eps_powered`). The required thrust is T = D + W eps, so dT/dW = dC_D/dC_L + eps. Below a limit descent angle (for the A320 at eps of about -0.03 to -0.05) the required thrust decreases with mass until the engines reach idle, and the fuel flow can decrease with mass. Penalty: mean of max(0, -f_ln m)².
-- P3: f_eps >= 0. Penalty: mean of max(0, -0.02 f_eps)².
-- P6: M f_M >= 1.1 (`p6_min`) at M = MMO and eps = 0. The specific air range M a / F decreases with Mach where M f_M > 1. Penalty: mean of max(0, 1.1 - MMO f_M)².
-- P7: f_M >= g at eps = 0, with g = d ln D / dM the Mach slope of the drag at a fixed pressure altitude and mass (fixed W/delta, so CL varies as 1 / M²). In steady level flight F = TSFC x D, so f_M = g + d ln TSFC / dM. TSFC does not decrease with Mach, so the Mach slope of fuel flow in level flight is at least that of drag. Penalty: mean of max(0, g - f_M)².
-
-P1 to P3 are evaluated on 4,096 random states per step (`n_colloc`), uniform in the flight envelope of the constraints (the model coverage of a recorder model): Mach from 0.45 to the MMO, CAS from 180 kt to the VMO, the mass and altitude ranges of the type, eps from -0.08 to +0.08 and ISA deviation from -15 to +25 K (`Envelope` and `LossConfig`). P1 and P2 use only the states with eps >= `eps_powered`; P3 uses all of them. P6 uses random states at the MMO between 30,000 ft (`p6_alt_min_ft`) and the maximum altitude of the type. These states use still air: sin_gamma = eps and acc_in = 0.
-
-P7 uses its own 4,096 random level-flight states per step: Mach from `drag_rise_mach_min` (default 0.70) to the MMO, the altitude, mass and ISA-deviation ranges above, CAS from 180 kt to the VMO, and a lift coefficient (with the wing area of the type) not above `drag_rise_cl_factor` (default 1.1) times the largest lift coefficient of the cruise windows of the data coverage (for a distilled model: of the cruise states of the assumed operation). g comes from the full drag model of [aerox](https://pypi.org/project/aerox/) (`aerox.models.drag.build_drag_model`, with its wave drag) at ISA temperature. `neuralfuel.drag` evaluates it once per training on a table: a regular grid in Mach (step 0.005, from `drag_rise_mach_min` to the MMO), lift coefficient (step 0.01, from 0.05 to the bound above) and ln delta (12 values over the altitude range of the type). The training interpolates the table (trilinear; a state outside the grid takes the value at its edge).
-
-P7 is on by default where it is available: aerox has the type with a drag model with wave drag and a wing area, the aircraft settings have a wing area, the data coverage has a largest lift coefficient of the cruise windows, and `drag_rise_mach_min` is below the MMO. Otherwise the training runs without P7, with or without an explicit `--set loss.drag_rise=<positive>`: the command output has a note in `notes`, and the run record has `drag_rise: null` with the reason in `drag_rise_note`. `loss.drag_rise=0` switches the term off. P6 stays on in both cases, so a type without an aerox drag model still has a condition on the Mach slope at the MMO. A model trained with P7 stores its settings (weight, Mach band, lift-coefficient bound, aerox version, grid and SHA-256 of the table values) in `constraints.drag_rise`, and the run record holds them in `drag_rise`. The P7 settings travel with the model as the other constraint settings do: a model trained further with `train --init` (and the student of `merge --method combine`) has P7 with the stored settings when the given model has them, and has no P7 when the given model has none. The table rebuilt for it from the stored grid must have the stored SHA-256; otherwise the training stops with exit code 2 (see [training.md](training.md)).
-
-The steady-window term gives the model the speed dependence that the noisy blocks alone do not fix. The shape terms keep the function physical outside the data.
-
-## Rules of the method
-
-The results depend on these rules:
-
-- **Energy rate from groundspeed.** The energy-rate inputs are inertial. `sin_gamma` uses the geometric vertical speed, and `acc_in` uses the groundspeed and its rate. A model is applied with inputs built in the same way (`neuralfuel.inference.surveillance_inputs`, see [use.md](use.md)).
-- **Accurate airspeed.** Train on data where airspeed, temperature and mass are accurate, such as recorder data. Apply the trained model to ADS-B or Mode S data. Do not train on surveillance-quality inputs. The quality check of a contribution cannot detect training on inaccurate airspeed.
-- **Steady-state windows.** The steady 300 s cruise windows fix the dependence of fuel flow on Mach. The window term, the Mach sensitivity test, the best-range Mach and the speed-change pair test all use them.
-- **Step budget.** The training budget is a number of update steps (default 19,500), the same for every dataset size, not a number of passes over the data. Never use a short step count for a contribution or a release (see [training.md](training.md)).
-
-## Limits
-
-- Clean configuration only: flaps and slats retracted, speed brake retracted, landing gear up. The models do not cover take-off, approach and landing configurations.
-- The accuracy statement holds inside the data coverage only. Inside the model coverage only, the model is physically consistent, but not tested by data: use it with care. Outside both, the model still returns a value, but nothing supports it (see [use.md](use.md)).
-- The temperature exponent 0.5 is fixed, not learned. For the shared A320 recorder models it is provisional (see the model card).
-- The shared ACARS networks support climb and cruise. Descent remains experimental. Each run records held-out interval errors, and the accuracy statement leaves unmeasured pointwise uncertainty fields null. The limits of each shared OSINT-tier model are in its model card (see [`models/README.md`](../models/README.md)).
-- The shared A320 recorder models come from one dataset with two aircraft. Other aircraft, engines and operations can differ. The descent error is much higher than in climb and level flight. The accuracy, the coverage and the comparison with OpenAP are in [`models/a320/README.md`](../models/a320/README.md).
-- The limits of the federation tests are in [federated.md](federated.md).

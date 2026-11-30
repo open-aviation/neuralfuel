@@ -2,6 +2,8 @@
 
 All 16 aircraft types have fuel-flow networks trained directly on fuel burned between public ACARS reports. Each aircraft and engine configuration has one compact structured fit. The standard and XS names both load those weights. The A320 CFM56-5B also has both sizes trained on recorder measurements. `load("a320")` selects the standard recorder model. `load("a320", tier="osint")` selects the ACARS model for all engines. An explicit engine family selects that variant. [Load a model](../docs/use.md)
 
+![The recorder MLP and the direct ACARS network share six inputs. ACARS fits climb and cruise jointly, then freezes that fit to learn the negative-energy response.](../docs/img/model.png)
+
 ## Direct ACARS models
 
 The figures below are mean absolute percentage errors for the **standard** model on **interval-average fuel flow** from held-out aircraft. Each interval receives equal weight. Counts, aircraft-weighted results and the experimental descent tests are in the aircraft cards. The A320 card also gives a separate comparison with recorder measurements.

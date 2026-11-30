@@ -6,7 +6,7 @@ Detailed flight data with fuel information (such as QAR data) is hard to share f
 
 The models calculate the total fuel flow from Mach number, pressure altitude, mass, energy-rate variables and static air temperature. The training uses physical constraints. The inputs, the network and the constraints are described in [docs/model.md](docs/model.md).
 
-![The six inputs, the network, the fixed temperature rule and the physical constraints of the model](docs/img/model.png)
+![The recorder MLP and the direct ACARS network share six inputs. ACARS fits climb and cruise jointly, then freezes that fit to learn the negative-energy response.](docs/img/model.png)
 
 ## Install
 

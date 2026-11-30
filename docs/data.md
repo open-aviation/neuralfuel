@@ -7,7 +7,7 @@ The training needs flight data with accurate airspeed, temperature, mass and fue
 Requirements:
 
 - **Sampling**: 1 Hz samples, one flight per flight identifier. For recorder data with parameters at different rates, the adapter must resample every parameter to 1 Hz inside each continuous stretch of a recording. Do not interpolate across a recording boundary or a time gap.
-- **Airspeed**: CAS, TAS or Mach from the air data of the aircraft. The model is only as good as the airspeed it is trained on. Do not train on airspeed from surveillance data (see "Rules of the method" in [model.md](model.md)).
+- **Airspeed**: CAS, TAS or Mach from the air data of the aircraft. The model is only as good as the airspeed it is trained on. Do not train on airspeed from surveillance data. [Model inputs](model.md#inputs-and-output)
 - **Altitude**: pressure altitude (standard setting), in ft.
 - **Temperature**: total or static air temperature.
 - **Groundspeed**: for the energy-rate inputs.

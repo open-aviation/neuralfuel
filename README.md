@@ -86,7 +86,7 @@ leap = load("a20n", engine="leap_1a")  # the model for one engine family
 
 On A320 CFM56-5B recorder test flights at or above 10,000 ft, the standard ACARS model averaged 6.30% absolute error in climb, 1.96% in cruise and 22.81% in descent. The default recorder model averaged 1.23%, 1.76% and 7.03% on the same blocks. Aircraft cards report held-out interval-burn errors across the fleet. [A320 model card](models/a320/README.md)
 
-![A320 fuel flow versus Mach at 35,000 ft and 65 tonnes, and the percentage difference between the ACARS and recorder models across their common cruise coverage.](docs/img/osint_tier.png)
+![A320 CFM56-5B ACARS and recorder predictions in cruise and across constant-speed descent and climb. At Mach 0.76, 34,000 ft and 62 tonnes the curves agree closely in level flight and diverge in steep climb and descent. Line styles show coverage.](docs/img/osint_tier.png)
 
 ## Contributing to the federated model training
 

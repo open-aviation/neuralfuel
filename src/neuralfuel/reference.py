@@ -8,7 +8,7 @@ with numpy arrays of the same shape (pressure altitude, ISA deviation of the sta
 temperature at that pressure altitude, geometric vertical speed; still air, no
 acceleration). Three are included:
 
-  openap_reference(type)   OpenAP (optional dependency group 'reference')
+  aerox_reference(type, engine_family)   calibrated AeroX fuel model
   bada_reference(name)     BADA 4 through the OpenAP add-on; needs a licensed local
                            BADA 4 table folder, given by the environment variable
                            NEURALFUEL_BADA or by `bada_path` in the [reference] table
@@ -18,15 +18,10 @@ acceleration). Three are included:
   model_reference(model)   another neuralfuel model, for example the previous shared
                            model
 
-OpenAP and its BADA 4 add-on take a geometric altitude and a temperature shift dT of
-the whole atmosphere profile: at dT not 0 a pressure altitude is not their altitude.
-`openap_conditions` gives the altitude and the shift at which their atmosphere has
-the pressure and the static temperature of the model input, and the true airspeed
-that gives the same Mach. OpenAP limits the shift to -25 to +15 K. Where a larger
-shift is needed (warm days below the tropopause), the pressure, the Mach and the
-flight-path angle stay the same and the temperature is the nearest that OpenAP can
-represent. The OpenAP fuel flow depends on the atmosphere only through the drag,
-which depends on pressure and Mach, so it is not affected; BADA 4 also uses theta.
+AeroX accepts pressure altitude, geometric vertical speed and ISA deviation directly.
+The BADA add-on takes geometric altitude and an atmosphere-wide temperature shift.
+For BADA we match pressure, Mach and flight-path angle and match static temperature
+within the add-on's supported shift range of -25 to +15 K.
 
 `compare` evaluates both on a fixed grid of states inside the model coverage of the
 model (`compare_states`, neuralfuel.support): steady cruise (Mach x altitude x mass),
@@ -111,18 +106,37 @@ def _enroute(ff, mach, alt_ft, mass_kg, dT_isa_k, vs_fpm):
     return 3600.0 * np.asarray(v, dtype=float).reshape(np.shape(mach))
 
 
-def openap_reference(ac_type: str, engine=None):
-    """OpenAP fuel flow of `ac_type` (for example 'A320')."""
-    try:
-        from openap import FuelFlow
-    except ImportError as e:
-        raise ImportError(
-            "OpenAP is not installed; run 'uv sync --group reference'"
-        ) from e
-    ff = FuelFlow(ac_type.upper(), eng=engine)
+def aerox_reference(ac_type: str, engine_family: str = ""):
+    """Total kg/h from AeroX at the given pressure altitude and geometric climb rate."""
+    from aerox import load_aircraft
+    from aerox.models import available_fuel_models, build_fuel_model
+
+    ac = load_aircraft(ac_type.upper())
+    fuel = build_fuel_model(ac)
+    if engine_family and fuel.calibration != engine_family:
+        if (ac_type.upper(), engine_family) not in available_fuel_models():
+            raise ValueError(
+                f"No AeroX calibration for {ac_type.upper()} {engine_family}"
+            )
+        # AeroX selects a family by concrete engine name. A mixed-fleet model
+        # can be the default even when the aircraft has a calibrated engine.
+        for engine in dict.fromkeys([ac.engine.default, *ac.engine.options]):
+            fuel = build_fuel_model(ac, engine=engine)
+            if fuel.calibration == engine_family:
+                break
+        else:
+            raise ValueError(
+                f"No AeroX engine matches {ac_type.upper()} {engine_family}"
+            )
 
     def ref(mach, alt_ft, mass_kg, dT_isa_k, vs_fpm):
-        return _enroute(ff, mach, alt_ft, mass_kg, dT_isa_k, vs_fpm)
+        return 3600.0 * fuel.fuel_flow(
+            mach=mach,
+            h=np.asarray(alt_ft) * FT,
+            mass=mass_kg,
+            dT=dT_isa_k,
+            vs=np.asarray(vs_fpm) * FT / 60.0,
+        )
 
     return ref
 

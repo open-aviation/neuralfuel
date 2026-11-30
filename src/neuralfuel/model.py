@@ -606,7 +606,7 @@ def load(
               'cfm56_5b', or '' for the model for all engines of the type
     The model that load(<type>) gives with the default arguments is the main model
     of the type.
-      size    None or 'standard', or 'xs'
+      size    None or 'standard' for shared ACARS models; recorder also offers 'xs'
     A tier, engine or size that the type does not have raises ValueError with the
     list of the available models; there is no fallback.
     """

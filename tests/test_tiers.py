@@ -463,7 +463,7 @@ def test_shipped_models():
             got.setdefault((i["type"], i["engine"]), []).append(i)
     assert set(got) == set(SHIPPED_OSINT)
     for key, files in got.items():
-        assert tuple(i["size"] for i in files) == ("standard", "xs"), key
+        assert [i["size"] for i in files] == ["standard"], key
         for i in files:
             assert i["accuracy"] == {
                 "cruise_fuel_error_pct": None,

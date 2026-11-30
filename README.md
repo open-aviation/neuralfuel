@@ -28,8 +28,6 @@ The quick start with synthetic data is in [docs/quickstart.md](docs/quickstart.m
 
 ## Shared models
 
-
-
 The shared models come with the package. In the repository they are in the folder [`models/`](models/README.md), one folder per aircraft type (lower-case ICAO type code), each with a model card.
 
 The models come in two tiers:
@@ -39,7 +37,7 @@ The models come in two tiers:
 
 ![A. Five flight inputs feed the recorder MLP. Temperature supplies a separate correction. Five sketches show the recorder training penalties. B. The ACARS neural network corrects the drag-based fuel estimate used in climb, cruise and descent.](docs/img/model.png)
 
-The cruise-calibrated grey-box baseline is available in AeroX. It estimates flow from drag and engine data in kg/s. NeuralFuel returns kg/h from its trained networks, including archived distilled checkpoints. [AeroX fuel model](https://github.com/open-aviation/aerox/blob/main/docs/fuel.md)
+Run `uv run neuralfuel compare --model a320` to compare the A320 recorder model with the AeroX 0.8 CFM56-5B fuel model. The command evaluates both at the same flight conditions and reports the NeuralFuel/AeroX fuel-flow ratio. [AeroX fuel model](https://github.com/open-aviation/aerox/blob/main/docs/fuel.md)
 
 ### Supported models
 
@@ -48,7 +46,7 @@ The cruise-calibrated grey-box baseline is available in AeroX. It estimates flow
 | Airbus | [A319](models/a319/README.md), [A320](models/a320/README.md), [A321](models/a321/README.md), [A20N](models/a20n/README.md), [A21N](models/a21n/README.md), [A332](models/a332/README.md), [A333](models/a333/README.md), [A359](models/a359/README.md) |
 | Boeing | [B737](models/b737/README.md), [B738](models/b738/README.md), [B739](models/b739/README.md), [B744](models/b744/README.md), [B772](models/b772/README.md), [B77W](models/b77w/README.md), [B789](models/b789/README.md), [B78X](models/b78x/README.md) |
 
-Each OSINT fit jointly learns climb and cruise. Its standard and XS catalogue entries use identical compact weights. The model cards report climb, cruise and experimental descent errors against measured interval burn on held-out aircraft. The A320 CFM56-5B also has recorder models that support descent. For data with matched surveillance, the direct trainer can learn from fuel consumed along an observed flight path. [Engine variants and evidence](models/README.md) · [Trajectory-based training](docs/training.md#training-with-a-measured-trajectory)
+Each aircraft and engine configuration has one ACARS model, trained jointly on climb and cruise. Only the A320 CFM56-5B recorder model offers a choice of standard and XS. The model cards report climb, cruise and experimental descent errors against measured interval burn on held-out aircraft. The A320 CFM56-5B also has recorder models that support descent. For data with matched surveillance, the direct trainer can learn from fuel consumed along an observed flight path. [Engine variants and evidence](models/README.md) · [Trajectory-based training](docs/training.md#training-with-a-measured-trajectory)
 
 Accuracy of the standard A320 recorder model on the test flights, which were not used in the training:
 
@@ -87,7 +85,7 @@ neo = load("a20n")  # A20N, the model for all engines (LEAP-1A and PW1100G)
 leap = load("a20n", engine="leap_1a")  # the model for one engine family
 ```
 
-On A320 CFM56-5B recorder test flights at or above 10,000 ft, the standard ACARS model averaged 6.30% absolute error in climb, 1.96% in cruise and 22.81% in descent. The default recorder model averaged 1.23%, 1.76% and 7.03% on the same blocks. Aircraft cards report held-out interval-burn errors across the fleet. [A320 model card](models/a320/README.md)
+On A320 CFM56-5B recorder test flights at or above 10,000 ft, the CFM56-5B ACARS model averaged 6.30% absolute error in climb, 1.96% in cruise and 22.81% in descent. The default recorder model averaged 1.23%, 1.76% and 7.03% on the same blocks. Aircraft cards report held-out interval-burn errors across the fleet. [A320 model card](models/a320/README.md)
 
 ![A320 CFM56-5B ACARS and recorder predictions in cruise and across constant-speed descent and climb. At Mach 0.76, 34,000 ft and 62 tonnes the curves agree closely in level flight and diverge in steep climb and descent. Line styles show coverage.](docs/img/osint_tier.png)
 

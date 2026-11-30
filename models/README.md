@@ -1,12 +1,12 @@
 # Shared models
 
-All 16 aircraft types have fuel-flow networks trained directly on fuel burned between public ACARS reports. Each aircraft and engine configuration has one compact structured fit. The standard and XS names both load those weights. The A320 CFM56-5B also has both sizes trained on recorder measurements. `load("a320")` selects the standard recorder model. `load("a320", tier="osint")` selects the ACARS model for all engines. An explicit engine family selects that variant. [Load a model](../docs/use.md)
+All 16 aircraft types have fuel-flow networks trained directly on fuel burned between public ACARS reports. The catalogue contains 20 ACARS models, one per aircraft and engine configuration. The A320 CFM56-5B also has two independently trained recorder models, standard and XS. `load("a320")` selects the standard recorder model. `load("a320", tier="osint")` selects the ACARS model for all engines. An explicit engine family selects that variant. [Load a model](../docs/use.md)
 
 ![A. Five flight inputs feed the recorder MLP. Temperature supplies a separate correction. Five sketches show the recorder training penalties. B. The ACARS neural network corrects the drag-based fuel estimate used in climb, cruise and descent.](../docs/img/model.png)
 
 ## Direct ACARS models
 
-The figures below are mean absolute percentage errors for the **standard** model on **interval-average fuel flow** from held-out aircraft. Each interval receives equal weight. Counts, aircraft-weighted results and the experimental descent tests are in the aircraft cards. The A320 card also gives a separate comparison with recorder measurements.
+The figures below are mean absolute percentage errors for each ACARS model on **interval-average fuel flow** from held-out aircraft. Each interval receives equal weight. Counts, aircraft-weighted results and the experimental descent tests are in the aircraft cards. The A320 card also gives a separate comparison with recorder measurements.
 
 For descent, both report spacing and the number of held-out aircraft matter. A continuous path allows the model to account for speed changes and level-offs between fuel measurements. The trainer accepts matched trajectories for local fits. [Training with observed paths](../docs/training.md#training-with-a-measured-trajectory) · [Phase error measures](../docs/validation.md#interval-trained-phase-models)
 
@@ -41,8 +41,8 @@ The data region describes training interval midpoints. For ACARS models a state 
 
 The A320 CFM56-5B joint fit achieved 22.81% descent MAPE on independent high-altitude recorder flights. The recorder model achieved 7.03% on the same blocks. [A320 evidence](a320/README.md#independent-a320-cfm56-5b-recorder-comparison)
 
-The cruise-calibrated correction factor in the A320 comparison is the AeroX grey-box fuel model. To reproduce that row, select the CFM56-5B family in AeroX. To reproduce the direct-network row, load `load("a320", tier="osint", engine="cfm56_5b")` in NeuralFuel. [AeroX fuel model](https://github.com/open-aviation/aerox/blob/main/docs/fuel.md)
+The cruise-calibrated correction factor in the A320 comparison is the AeroX grey-box fuel model. To reproduce that row, use `build_fuel_model("A320", engine="CFM56-5B4")` in AeroX 0.8. To reproduce the direct-network row, load `load("a320", tier="osint", engine="cfm56_5b")` in NeuralFuel. [AeroX fuel model](https://github.com/open-aviation/aerox/blob/main/docs/fuel.md)
 
 ## Files
 
-Every ACARS fit ships PyTorch weights, an ONNX export, a `.run.json` with held-out errors and split counts, and a `.check.json` with shape and export checks. Recorder fits ship their `.validation.json` with the run record. A merged release uses `.merge.json`. Model names retain the aircraft, optional engine family, optional `-osint` tier and optional `-xs` size. [Training](../docs/training.md)
+Every ACARS fit ships PyTorch weights, an ONNX export, a `.run.json` with held-out errors and split counts, and a `.check.json` with shape and export checks. Recorder fits ship their `.validation.json` with the run record. A merged release uses `.merge.json`. ACARS filenames end in `-osint`. Recorder filenames use the aircraft and engine family, with `-xs` appended for the smaller network. [Training](../docs/training.md)

@@ -2,8 +2,8 @@
 
 This folder holds the shared neuralfuel models of the A320:
 
-- two `recorder` models with CFM56-5B engines, trained on flight-recorder data: `nf-a320-cfm56_5b` and `nf-a320-cfm56_5b-xs`. `load("a320")` takes the standard size: it is the main model of the A320. The sections from "Files" to "Limits" describe these models.
-- six `osint` models, made without flight-recorder data: `nf-a320-osint` for all engines, `nf-a320-cfm56_5b-osint` and `nf-a320-v2500-osint`, each available under the standard and XS names with identical weights. `load("a320", tier="osint")` takes the model for all engines, and `load("a320", tier="osint", engine="cfm56_5b")` or `load("a320", tier="osint", engine="v2500")` the model of one engine family, without a warning; `load("a320", engine="v2500")` takes the V2500 model with the `OsintTierWarning`, because the folder has no V2500 recorder model. The section "OSINT-tier models" describes them; the OSINT tier is explained in [`../README.md`](../README.md).
+- Two CFM56-5B recorder models are available. `load("a320")` selects the standard model, and `load("a320", size="xs")` selects the smaller one. The sections from “Files” to “Limits” describe the recorder models.
+- Three ACARS models (`osint`) cover all engines together, CFM56-5B and V2500. Use `load("a320", tier="osint")` for the pooled model, or add `engine="cfm56_5b"` or `engine="v2500"` for a specific family. [ACARS model files and results](#osint-tier-models)
 
 For the recorder models, all numbers below come from the run record (`.run.json`) and the validation report (`.validation.json`) of each model, unless stated otherwise. How to use the models: [`docs/use.md`](../../docs/use.md) and [`examples/`](../../examples/README.md). The inputs, the method and the tests are explained in [`docs/model.md`](../../docs/model.md) and [`docs/validation.md`](../../docs/validation.md).
 
@@ -95,7 +95,7 @@ Physical constraints of the training (see "Loss and physical constraints" in [`d
 | P6 | 0.001 | M d ln F / dM >= 1.1 at the MMO, 30,000 ft to the ceiling | 0.00 | 0.00 |
 | P7 | 0.01 | in level flight from Mach 0.70 to the MMO, d ln F / dM >= d ln D / dM of the aerox drag model (aerox 0.3, A320) at fixed W/delta, lift coefficient up to 1.1 x 0.678 | 1.35 | 1.80 |
 
-P2 is tested and trained only at powered states. The required thrust is T = D + W eps, so below a limit descent angle (for the A320 at eps of about -0.03 to -0.05) it decreases with mass until the engines reach idle, and the fuel flow measured in descent can decrease with mass. The P2 violations of the earlier models inside the data support were all in this region.
+P2 is tested and trained only at powered states. The required thrust is T = D + W eps, so below a limit descent angle (for the A320 at eps of about -0.03 to -0.05) it decreases with mass until the engines reach idle, and the fuel flow measured in descent can decrease with mass.
 
 P7 follows from F = TSFC x D in steady level flight: TSFC does not decrease with Mach, so the Mach slope of fuel flow is at least that of drag. The P7 settings, the aerox version and the SHA-256 of the drag-slope table are in the `.pt` file (`constraints.drag_rise`), in the run record (`drag_rise`) and in the validation report (`constraint_settings.drag_rise`). The smallest margin d ln F / dM - d ln D / dM on the P7 grid is -0.35 (standard) and -0.55 (xs); the smallest M d ln F / dM at the MMO is 1.61 and 1.44.
 
@@ -166,7 +166,7 @@ With surveillance-quality inputs (Mach rounded to 0.004, pressure altitude to 25
 
 ## Cruise Mach sensitivity
 
-s = d ln F / dM at zero energy rate, mean over the cells of W/delta by Mach with at least 30 steady windows (20 cells), from the validation report. W/delta is the mass divided by the ISA pressure ratio, in tonnes. The comparison with OpenAP below uses another definition: the median of s over its grid of cruise states. The Mach of maximum specific air range is computed at the conditions of the best-supported cell of each W/delta.
+s = d ln F / dM at zero energy rate, mean over the cells of W/delta by Mach with at least 30 steady windows (20 cells), from the validation report. W/delta is the mass divided by the ISA pressure ratio, in tonnes. The comparison with AeroX below uses another definition: the median of s over its grid of cruise states. The Mach of maximum specific air range is computed at the conditions of the best-supported cell of each W/delta.
 
 | W/delta (t) | s standard | s xs | best-range Mach standard | best-range Mach xs |
 |---|---|---|---|---|
@@ -178,33 +178,36 @@ s = d ln F / dM at zero energy rate, mean over the cells of W/delta by Mach with
 
 Speed-change pairs (steady windows of one flight, at most 200 ft apart, at least 0.015 Mach apart): on the test and validation splits, 93 pairs of 11 flights, the slope of the predicted against the measured change of ln F is 0.924 (standard) and 0.965 (xs), with a correlation of 0.971 and 0.991. The test split alone has 37 pairs of 6 flights (slope 0.840 and 0.875).
 
-## Comparison with OpenAP
+## Comparison with AeroX
 
-Output of `uv run --group reference neuralfuel compare --model models/a320/<name>.pt` (OpenAP A320). The ratio is model / OpenAP fuel flow on a grid of states inside the model coverage of the model: cruise above 25,000 ft, climb and descent at half the highest and the lowest energy rate of the model coverage. OpenAP sees the pressure, the static temperature, the Mach and the flight-path angle of each state (see "Comparison with reference models" in [`docs/federated.md`](../../docs/federated.md)). The grid uses the ISA deviation in the middle of the model coverage (+5 K). Most of the grid is outside the data coverage, so the ratios describe the model coverage, where the model is not tested by data.
+Both recorder networks are evaluated against the AeroX 0.8 CFM56-5B calibration on the same grid at ISA +5 K, with constant speed at each state. A ratio above 1 means NeuralFuel predicts higher total fuel flow. The grid samples the model envelope. For accuracy against measured flow, see [recorder test errors](#accuracy-on-the-test-split).
 
-| phase | states | median standard | 5 % to 95 % standard | median xs | 5 % to 95 % xs |
-|---|---|---|---|---|---|
-| cruise | 2,150 | 0.918 | 0.849 to 1.029 | 0.904 | 0.770 to 1.035 |
-| climb | 1,090 | 0.881 | 0.773 to 1.066 | 0.903 | 0.777 to 1.043 |
-| descent | 1,090 | 1.309 | 0.884 to 1.459 | 1.253 | 0.882 to 1.411 |
+```sh
+uv run neuralfuel compare --model models/a320/nf-a320-cfm56_5b.pt
+uv run neuralfuel compare --model models/a320/nf-a320-cfm56_5b-xs.pt
+```
 
-The cruise grid includes the states on the bounds of the model coverage (the lowest and the highest mass of the type).
+| Phase | Grid states | Within recorder data coverage | Median standard | 5th–95th percentile | Median XS | 5th–95th percentile |
+|---|---:|---:|---:|---:|---:|---:|
+| Cruise | 2,150 | 229 | 1.035 | 0.990–1.125 | 1.017 | 0.894–1.137 |
+| Climb | 1,090 | 0 | 1.004 | 0.816–1.152 | 1.011 | 0.877–1.139 |
+| Descent | 1,090 | 0 | 1.532 | 1.172–1.802 | 1.485 | 1.065–1.732 |
 
-Cruise Mach sensitivity d ln F / dM, median on the grid: 1.192 (standard) and 1.220 (xs), OpenAP 0.539. The median of the pointwise ratios model / OpenAP is 1.519 (standard) and 1.578 (xs).
+Median cruise Mach sensitivity (d ln F / dM) is 1.192 for the standard recorder model, 1.220 for XS and 1.075 for AeroX. The median of the pointwise NeuralFuel/AeroX sensitivity ratios is 1.085 for standard and 1.078 for XS.
 
-Mach of maximum specific air range at ISA +5 K (search from MMO - 0.22 to the MMO; `*`: at the upper bound of the search, the MMO; `_`: at the lower bound of the search; `!`: outside the data coverage of the model, which ends at Mach 0.786 in level flight; `#`: outside the model coverage, which no Mach of this table is). A Mach with `!` is not tested by data; a Mach at a search bound is a limit of the search, not an optimum:
+The table gives the Mach number with the highest specific air range at ISA +5 K. A dagger (†) marks a result outside the recorder data coverage. An asterisk (*) marks a search bound, where the grid cannot establish an interior optimum.
 
-| altitude (ft) | mass (kg) | standard | xs | OpenAP |
-|---|---|---|---|---|
-| 27,000 | 42,600 | 0.600_! | 0.600_! | 0.606! |
-| 27,000 | 60,300 | 0.640 | 0.646 | 0.724 |
-| 27,000 | 78,000 | 0.712! | 0.696! | 0.820*! |
-| 32,000 | 42,600 | 0.600_! | 0.622! | 0.680! |
-| 32,000 | 60,300 | 0.726 | 0.710 | 0.812! |
-| 32,000 | 78,000 | 0.756! | 0.734! | 0.820*! |
-| 38,000 | 42,600 | 0.722! | 0.714! | 0.784! |
-| 38,000 | 60,300 | 0.778 | 0.774 | 0.820*! |
-| 38,000 | 78,000 | 0.782! | 0.766! | 0.820*! |
+| Altitude (ft) | Mass (kg) | Standard | XS | AeroX |
+|---:|---:|---:|---:|---:|
+| 27,000 | 42,600 | 0.600\*† | 0.600\*† | 0.600\*† |
+| 27,000 | 60,300 | 0.640 | 0.646 | 0.658 |
+| 27,000 | 78,000 | 0.712† | 0.696† | 0.752† |
+| 32,000 | 42,600 | 0.600\*† | 0.622† | 0.614† |
+| 32,000 | 60,300 | 0.726 | 0.710 | 0.740 |
+| 32,000 | 78,000 | 0.756† | 0.734† | 0.778† |
+| 38,000 | 42,600 | 0.722† | 0.714† | 0.710† |
+| 38,000 | 60,300 | 0.778 | 0.774 | 0.778 |
+| 38,000 | 78,000 | 0.782† | 0.766† | 0.784† |
 
 Best-range Mach of the models in level flight at ISA +10 K (search MMO - 0.22 to the MMO, step 0.001; with the fixed temperature rule the result is the same at ISA). These values are not in the validation reports; they come from the model files. `!`: the state is outside the data coverage (`neuralfuel.support.coverage_of` gives `model`); all states of this table are inside the model coverage. On a grid of cruise states from 29,000 to 39,800 ft and 42.6 to 78 t (1,971 states with a lift coefficient at Mach 0.78 not above 1.1 x 0.678), no best-range Mach is above 0.80 for either model.
 
@@ -226,8 +229,6 @@ Best-range Mach of the models in level flight at ISA +10 K (search MMO - 0.22 to
 | 68 | 39,000 | 0.786! | 0.779! |
 | 68 | 39,800 | 0.788! | 0.784! |
 
-OpenAP is a reference, not the truth. A BADA 4 comparison needs a licensed local BADA copy and is not included here.
-
 ## Limits
 
 - Clean configuration only: flaps and slats retracted, speed brake retracted, landing gear up. The models do not cover take-off, approach and landing configurations.
@@ -239,13 +240,13 @@ OpenAP is a reference, not the truth. A BADA 4 comparison needs a licensed local
 
 ## OSINT-tier models
 
-These networks jointly learn steady fuel flow and the fuel cost of gaining energy from measured climb and cruise intervals. A separate response is fitted to descending intervals. They support clean climb and cruise within the published envelope. Descent is experimental. The package reports descent states below −300 ft/min as `outside`. [Training method](../../docs/training.md#direct-acars-interval-training)
+Each ACARS model uses measured fuel burn to learn how much fuel an aircraft needs to maintain steady flight and how much extra it needs to climb or accelerate. Clean climb and cruise are supported within the model’s coverage. Descent is experimental. Below −300 ft/min the model returns a fuel-flow estimate with the coverage label `outside`. [Training method](../../docs/training.md#direct-acars-interval-training)
+
+Training, validation and test sets contain different aircraft. Counts in parentheses are aircraft per phase. Load-sheet share is the fraction of training intervals with a reported zero-fuel weight. The error tables give mean absolute percentage error (MAPE) against measured burn, weighting either each test interval or each test aircraft equally.
 
 ### All engines
 
-`load("a320", tier="osint")` loads the standard fit. The `xs` lookup loads the same compact joint weights.
-
-The splits contain distinct aircraft. The aircraft counts below are per phase. An aircraft may appear in several phases of the same split. Load-sheet share measures how often a reported zero-fuel weight was available in training. The remaining intervals use an estimated zero-fuel weight.
+Load this model with `load("a320", tier="osint")`.
 
 | Phase | Train intervals (aircraft) | Validation intervals (aircraft) | Test intervals (aircraft) | Load-sheet share |
 |---|---:|---:|---:|---:|
@@ -253,18 +254,17 @@ The splits contain distinct aircraft. The aircraft counts below are per phase. A
 | Cruise | 57,927 (135) | 12,283 (27) | 12,659 (27) | 0.3% |
 | Descent | 11,977 (113) | 2,636 (28) | 2,531 (24) | 0.0% |
 
-The first error gives equal weight to each held-out interval. The second averages errors within each aircraft, then gives each aircraft equal weight. Both are mean absolute percentage errors against measured burn.
+| Phase | Interval-weighted MAPE | Aircraft-weighted MAPE |
+|---|---:|---:|
+| Climb | 14.1% | 11.1% |
+| Cruise | 11.6% | 9.0% |
+| Descent (experimental) | 26.7% | 20.6% |
 
-| Size | Climb interval / aircraft MAPE | Cruise interval / aircraft MAPE | Experimental descent interval / aircraft MAPE | Weights and records |
-|---|---:|---:|---:|---|
-| Standard | 14.1% / 11.1% | 11.6% / 9.0% | 26.7% / 20.6% | [PyTorch](nf-a320-osint.pt), [ONNX](nf-a320-osint.onnx), [run](nf-a320-osint.run.json), [checks](nf-a320-osint.check.json) |
-| XS | 14.1% / 11.1% | 11.6% / 9.0% | 26.7% / 20.6% | [PyTorch](nf-a320-osint-xs.pt), [ONNX](nf-a320-osint-xs.onnx), [run](nf-a320-osint-xs.run.json), [checks](nf-a320-osint-xs.check.json) |
+[PyTorch](nf-a320-osint.pt) · [ONNX](nf-a320-osint.onnx) · [Training record](nf-a320-osint.run.json) · [Model checks](nf-a320-osint.check.json)
 
 ### CFM56-5B
 
-`load("a320", tier="osint", engine="cfm56_5b")` loads the standard fit. The `xs` lookup loads the same compact joint weights.
-
-The splits contain distinct aircraft. The aircraft counts below are per phase. An aircraft may appear in several phases of the same split. Load-sheet share measures how often a reported zero-fuel weight was available in training. The remaining intervals use an estimated zero-fuel weight.
+Load this model with `load("a320", tier="osint", engine="cfm56_5b")`.
 
 | Phase | Train intervals (aircraft) | Validation intervals (aircraft) | Test intervals (aircraft) | Load-sheet share |
 |---|---:|---:|---:|---:|
@@ -272,18 +272,17 @@ The splits contain distinct aircraft. The aircraft counts below are per phase. A
 | Cruise | 36,238 (79) | 8,213 (16) | 7,522 (17) | 0.4% |
 | Descent | 5,459 (83) | 1,231 (19) | 1,098 (15) | 0.0% |
 
-The first error gives equal weight to each held-out interval. The second averages errors within each aircraft, then gives each aircraft equal weight. Both are mean absolute percentage errors against measured burn.
+| Phase | Interval-weighted MAPE | Aircraft-weighted MAPE |
+|---|---:|---:|
+| Climb | 14.7% | 11.7% |
+| Cruise | 12.1% | 10.8% |
+| Descent (experimental) | 30.8% | 32.2% |
 
-| Size | Climb interval / aircraft MAPE | Cruise interval / aircraft MAPE | Experimental descent interval / aircraft MAPE | Weights and records |
-|---|---:|---:|---:|---|
-| Standard | 14.7% / 11.7% | 12.1% / 10.8% | 30.8% / 32.2% | [PyTorch](nf-a320-cfm56_5b-osint.pt), [ONNX](nf-a320-cfm56_5b-osint.onnx), [run](nf-a320-cfm56_5b-osint.run.json), [checks](nf-a320-cfm56_5b-osint.check.json) |
-| XS | 14.7% / 11.7% | 12.1% / 10.8% | 30.8% / 32.2% | [PyTorch](nf-a320-cfm56_5b-osint-xs.pt), [ONNX](nf-a320-cfm56_5b-osint-xs.onnx), [run](nf-a320-cfm56_5b-osint-xs.run.json), [checks](nf-a320-cfm56_5b-osint-xs.check.json) |
+[PyTorch](nf-a320-cfm56_5b-osint.pt) · [ONNX](nf-a320-cfm56_5b-osint.onnx) · [Training record](nf-a320-cfm56_5b-osint.run.json) · [Model checks](nf-a320-cfm56_5b-osint.check.json)
 
 ### V2500
 
-`load("a320", tier="osint", engine="v2500")` loads the standard fit. The `xs` lookup loads the same compact joint weights.
-
-The splits contain distinct aircraft. The aircraft counts below are per phase. An aircraft may appear in several phases of the same split. Load-sheet share measures how often a reported zero-fuel weight was available in training. The remaining intervals use an estimated zero-fuel weight.
+Load this model with `load("a320", tier="osint", engine="v2500")`.
 
 | Phase | Train intervals (aircraft) | Validation intervals (aircraft) | Test intervals (aircraft) | Load-sheet share |
 |---|---:|---:|---:|---:|
@@ -291,12 +290,13 @@ The splits contain distinct aircraft. The aircraft counts below are per phase. A
 | Cruise | 17,640 (45) | 3,924 (9) | 3,601 (9) | 0.0% |
 | Descent | 6,026 (26) | 1,347 (5) | 1,191 (4) | 0.0% |
 
-The first error gives equal weight to each held-out interval. The second averages errors within each aircraft, then gives each aircraft equal weight. Both are mean absolute percentage errors against measured burn.
+| Phase | Interval-weighted MAPE | Aircraft-weighted MAPE |
+|---|---:|---:|
+| Climb | 17.5% | 15.9% |
+| Cruise | 16.1% | 10.8% |
+| Descent (experimental) | 19.9% | 17.3% |
 
-| Size | Climb interval / aircraft MAPE | Cruise interval / aircraft MAPE | Experimental descent interval / aircraft MAPE | Weights and records |
-|---|---:|---:|---:|---|
-| Standard | 17.5% / 15.9% | 16.1% / 10.8% | 19.9% / 17.3% | [PyTorch](nf-a320-v2500-osint.pt), [ONNX](nf-a320-v2500-osint.onnx), [run](nf-a320-v2500-osint.run.json), [checks](nf-a320-v2500-osint.check.json) |
-| XS | 17.5% / 15.9% | 16.1% / 10.8% | 19.9% / 17.3% | [PyTorch](nf-a320-v2500-osint-xs.pt), [ONNX](nf-a320-v2500-osint-xs.onnx), [run](nf-a320-v2500-osint-xs.run.json), [checks](nf-a320-v2500-osint-xs.check.json) |
+[PyTorch](nf-a320-v2500-osint.pt) · [ONNX](nf-a320-v2500-osint.onnx) · [Training record](nf-a320-v2500-osint.run.json) · [Model checks](nf-a320-v2500-osint.check.json)
 
 ### Independent A320 CFM56-5B recorder comparison
 
@@ -304,9 +304,9 @@ All models below were evaluated on the same clean-flight recorder test blocks at
 
 | Model | Climb | Cruise | Descent |
 |---|---:|---:|---:|
-| Joint ACARS, standard and XS | 6.30% | 1.96% | 22.81% |
-| Previous direct MLP, standard | 8.10% | 2.94% | 38.35% |
-| [AeroX cruise-calibrated correction factor](https://github.com/open-aviation/aerox/blob/main/docs/fuel.md) | 1.98% | 2.13% | 42.96% |
+| Joint ACARS | 6.30% | 1.96% | 22.81% |
+| Conventional direct MLP, standard | 8.10% | 2.94% | 38.35% |
+| [AeroX 0.8 cruise-calibrated correction factor](https://github.com/open-aviation/aerox/blob/main/docs/fuel.md) | 1.98% | 2.13% | 42.96% |
 | Recorder standard | 1.23% | 1.76% | 7.03% |
 
 The joint ACARS fit uses seed 41. Descent remains experimental despite the improvement on these two recorder aircraft.

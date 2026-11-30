@@ -1,4 +1,4 @@
-"""Retained structured OSINT weights and compatibility of their catalogue aliases."""
+"""Retained structured OSINT weights in the shared catalogue."""
 
 from pathlib import Path
 
@@ -8,18 +8,26 @@ import torch
 
 from neuralfuel.inference import casadi_function, export_onnx
 from neuralfuel.joint import JointFuelFlowNet
-from neuralfuel.model import load, save, state_hash
+from neuralfuel.model import load, save
 
 
-def test_joint_catalogue_and_size_aliases():
-    paths = sorted((Path(__file__).parents[1] / "models").glob("*/*-osint.pt"))
+def test_joint_catalogue_has_one_size_per_configuration():
+    models = Path(__file__).parents[1] / "models"
+    paths = sorted(models.glob("*/*-osint.pt"))
     assert len(paths) == 20 and len({p.parent for p in paths}) == 16
+    assert not list(models.glob("*/*-osint-xs.*"))
     for path in paths:
         m = load(path)
-        xs = load(path.with_stem(path.stem + "-xs"))
         assert isinstance(m, JointFuelFlowNet)
-        assert (m.size, xs.size) == ("standard", "xs")
-        assert state_hash(m) == state_hash(xs)
+        assert m.size == "standard"
+        with pytest.raises(ValueError, match="size 'xs'"):
+            load(
+                m.aircraft.type,
+                tier="osint",
+                engine=m.aircraft.engine,
+                size="xs",
+                models=models,
+            )
 
 
 def test_joint_energy_and_roundtrip(tmp_path):

@@ -46,7 +46,7 @@ The choice by type:
 |---|---|---|
 | `tier` | the `recorder` model; if the type (with `engine` given: that engine family) has none, the `osint` model with an `OsintTierWarning` | `"recorder"` or `"osint"`, no warning |
 | `engine` | the only engine family of the chosen tier and size; with several, the model for all engines of the type (the file has no engine family); `ValueError` if the tier and size have no such model | an engine family such as `"cfm56_5b"`, or `""` for the model for all engines of the type |
-| `size` | `"standard"` | `"standard"` or `"xs"` |
+| `size` | `"standard"` | Shared ACARS models use `"standard"`. The A320 recorder also offers `"xs"`. |
 
 `load` chooses in this order: the engine family (if given), the tier, the size, then the engine family among the models of that tier and size.
 
@@ -70,9 +70,9 @@ v2500 = load("a320", tier="osint", engine="v2500")  # an OSINT-tier model, no wa
 [(m["engine"], m["tier"], m["size"]) for m in list_models(type_="a320")]
 ```
 
-For shared OSINT models, `size="xs"` and `size="standard"` select the same compact joint fit. The two recorder sizes have different weights.
+The package includes 20 ACARS models for 16 aircraft types. Use `tier="osint"` to select an ACARS model. Only the A320 CFM56-5B recorder offers two sizes.
 
-The shared models are `recorder` models of the A320 with CFM56-5B engines and `osint` models of 16 types: A319, A320 (CFM56-5B, V2500 and all engines), A20N (LEAP-1A, PW1100G and all engines), A321, A21N, A332, A333, A359, B737, B738, B739, B744, B772, B77W, B789 and B78X. All have the sizes standard and xs. The A320 folder has both tiers, so `load("a320")` and `load("a320", engine="cfm56_5b")` take the recorder model: the main model of the A320 is the recorder model for CFM56-5B engines. With `tier="osint"`, `load("a320", tier="osint")` takes the OSINT-tier model for all engines and `load("a320", tier="osint", engine="cfm56_5b")` the CFM56-5B OSINT-tier model. The folder has no V2500 recorder model, so `load("a320", engine="v2500")` takes the V2500 OSINT-tier model with the `OsintTierWarning`. The A20N has OSINT-tier models of two engine families and one for all engines, so `load("a20n")` takes the model for all engines; `engine="leap_1a"` or `engine="pw1100g"` takes the model of one engine family. For the other types `load("<type>")` takes the only OSINT-tier model of the type: the model of its engine family, or the model for all engines. These calls give the `OsintTierWarning`. Use the model of the engine family when the engine is known. The level of a model for all engines depends on the engine mix of its evidence. The accuracy statement and the limits of each model are in [`models/README.md`](../models/README.md) and in the model card of its folder.
+For the A320, `load("a320")` selects the standard CFM56-5B recorder model. With `tier="osint"`, the A320 and A20N each default to a fit across all engines. Pass an engine family when you know it. For the other aircraft types there is one shared ACARS model per type. [Aircraft and engine catalogue](../models/README.md)
 
 The example prints cruise fuel flow and coverage for four ACARS models. For the A320 CFM56-5B it compares cruise predictions within both models’ data coverage, then varies the energy rate from descent through climb at constant speed. In the difference panels, positive values mean the ACARS model predicts more fuel flow than the recorder model. Dotted lines mark extrapolation. The model card reports errors against measured flow. [Runnable example](../examples/10_osint_tier.py) · [Comparison figure](img/osint_tier.png) · [A320 validation](../models/a320/README.md#independent-a320-cfm56-5b-recorder-comparison)
 
@@ -183,19 +183,19 @@ Each model file stores its coverage (`model.coverage`, `neuralfuel.support`): tw
 
 | code | meaning | what it means for a user |
 |---|---|---|
-| `data` | inside the data coverage | the accuracy statement holds |
+| `data` | within the measured ranges for this phase and tier | consult the model card for the errors measured in this region |
 | `model` | inside the model coverage only | physically consistent, not tested by data: use with care and report it |
-| `outside` | outside both | the model still returns a number, but nothing supports it |
+| `outside` | outside the supported region for this tier | treat the prediction as extrapolation |
 
-The rule depends on the data source of the data coverage. For a recorder model (`training data`), the data coverage takes precedence: a state inside the data coverage is `data` also where the constraints do not apply, for example a climb below 10,000 ft in its training data. For an OSINT-tier model (`ACARS intervals` or legacy `fuel totals`), a state is `data` only if it is also inside the model coverage. Legacy fuel totals come from level cruise and set no limit of sin_gamma and acc_in in level flight, so the model coverage bounds them. A state inside the data coverage but outside the model coverage is `outside`.
+For recorder models, measured coverage takes precedence. A climb below 10,000 ft can receive `data` if it falls within the recorder training ranges. For ACARS models, `data` requires both a match to the measured ranges and a state inside the model envelope. Any ACARS state outside that envelope receives `outside`.
 
 The coverage is stored in the model file, the run record, the validation report and the ONNX metadata (`neuralfuel_coverage`, JSON), so a tool such as a trajectory optimizer can read it without the package. It holds:
 
 - `data`: the data coverage, or null. For all blocks and per phase (climb, level, descent): the number of blocks and the range from the 1 % to the 99 % quantile of Mach, pressure altitude, mass, W/delta, ISA deviation, sin_gamma and acc_in. For the cruise: the largest W/delta and the largest lift coefficient CL = 2 m g / (gamma p0 delta M² S), with gamma = 1.4 and S the wing area of the aircraft settings (only with a wing area). The phase rule: climb above +300 ft/min and descent below -300 ft/min geometric vertical speed, else level; cruise is level flight above 25,000 ft.
-- `data_source`: `training data` for a recorder model (the training split), `fuel totals` for a legacy distilled model (the cruise fuel totals used to fit its level). For fuel totals the box has the number of runs (`runs`, rounded down) and the share of runs with a measured temperature (`share_with_temperature`), the counts of a phase are runs, and the cruise maxima are 99 % quantiles. The shipped direct fits use `ACARS intervals`. Their counts and ranges describe the training interval midpoints in each phase. Descent observations are retained in the run record, and the supported model coverage excludes descent.
+- `data_source`: `training data` identifies recorder training blocks. `ACARS intervals` identifies training interval midpoints. The ACARS run record includes descent observations, while the supported phases are climb and cruise.
 - `model`: the model coverage, a range `[low, high]` of Mach (from 0.45 to the MMO), CAS (from 180 kt to the VMO), pressure altitude and mass (the ranges of the aircraft settings), ISA deviation (-15 to +25 K), energy rate eps = sin_gamma + acc_in (-0.08 to 0.08; for an OSINT-tier model from -0.005, because descent remains experimental) and each of sin_gamma and acc_in (the eps range extended to 0, -0.08 to 0.08: the network takes them as two inputs, so each is bounded). `min_vs_fpm` is the lowest geometric vertical speed: -300 ft/min for an OSINT-tier model, so that its model coverage has no descent, and null (no limit) for a recorder model. `support.model_region` derives it from the aircraft settings and the constraint settings of the model, the same region as the collocation states of the constraints.
 
-A state is inside the data coverage if every variable lies inside the range of the phase of the state, and in cruise W/delta and CL are not above the cruise maxima. A variable without a range sets no limit: the ISA deviation of fuel totals without temperatures. A state with an input that is not finite (NaN or infinite) is `outside`. The ranges are 1 % to 99 % quantiles per variable, so several per cent of the training blocks themselves are outside. `predict(model, x, coverage=True)` returns the fuel flow and the code of each state. For a recorder model, the code `data` can be given to a state outside the model coverage (the data coverage takes precedence). For an OSINT-tier model, a state with the code `data` is always inside the model coverage. For the bounds of a search or an optimizer, use `neuralfuel.support.in_model_coverage(model.coverage, x)`: True for the states inside the model coverage, whatever their code.
+A state is inside the data coverage if every variable lies inside the range of the phase of the state, and in cruise W/delta and CL are not above the cruise maxima. A variable without a recorded range sets no limit. A state with an input that is not finite (NaN or infinite) is `outside`. The ranges are 1 % to 99 % quantiles per variable, so several per cent of the training blocks themselves are outside. `predict(model, x, coverage=True)` returns the fuel flow and the code of each state. For a recorder model, the code `data` can be given to a state outside the model coverage (the data coverage takes precedence). For an OSINT-tier model, a state with the code `data` is always inside the model coverage. For the bounds of a search or an optimizer, use `neuralfuel.support.in_model_coverage(model.coverage, x)`: True for the states inside the model coverage, whatever their code.
 
 ```python
 from neuralfuel.inference import onnx_metadata
@@ -206,13 +206,13 @@ coverage = onnx_metadata("models/a320/nf-a320-cfm56_5b.onnx")["coverage"]
 coverage_of(coverage, x)  # array(['data'], ...)
 ```
 
-For a model that was continued from shared weights, the data coverage is the union of the data coverage of the shared model and that of the local training data (per phase the lowest minimum and the highest maximum); the run record also holds the local data coverage alone (`local_data_coverage`). The union is a box per phase, so it can span gaps between the joined boxes. Its block and window counts are sums, which over rounds of aggregation count training exposures, not unique observations. The bounds are inclusive with a relative tolerance of 1e-9 (`BOX_RTOL`), so that a state on a bound stays inside after the log and exp transforms of the inputs. A cruise limit without a value means no limit: the union has no limit if one of its boxes has level blocks above the cruise altitude and no limit. Boxes with other quantiles, another phase rule or another wing area are not joined, and a data coverage from fuel totals is not joined with another one: a model with a data coverage from fuel totals is not continued on flight data, and contributions with different data sources are not merged.
+For a model that was continued from shared weights, the data coverage is the union of the data coverage of the shared model and that of the local training data (per phase the lowest minimum and the highest maximum); the run record also holds the local data coverage alone (`local_data_coverage`). The union is a box per phase, so it can span gaps between the joined boxes. Its block and window counts are sums, which over rounds of aggregation count training exposures, not unique observations. The bounds are inclusive with a relative tolerance of 1e-9 (`BOX_RTOL`), so that a state on a bound stays inside after the log and exp transforms of the inputs. A cruise limit without a value means no limit: the union has no limit if one of its boxes has level blocks above the cruise altitude and no limit. Merging coverage requires matching quantiles, phase rules, wing areas and data sources.
 
 How a tool should use the coverage:
 
 - In fuel estimation, report the shares of states in the data coverage, in the model coverage only and outside with the result, as [`examples/03_trajectory_fuel.py`](../examples/03_trajectory_fuel.py) does.
 - In an optimizer, use the model coverage as bounds, and tell whether the optimum is inside the data coverage, as [`examples/05_casadi_optimize.py`](../examples/05_casadi_optimize.py) does. An optimum outside the data coverage is physically consistent, but no data tests it.
-- Use the coverage of the model file or of its ONNX metadata, not the ranges of the model card, which can belong to an older model.
+- Read coverage bounds directly from the checkpoint or its ONNX metadata.
 
 ## Private local offsets
 
@@ -227,6 +227,6 @@ ff_local = predict(model, x, offsets=offsets)  # "all": the data has no tail col
 
 Example with two aircraft: [`examples/08_local_offsets.py`](../examples/08_local_offsets.py).
 
-## Comparison with OpenAP
+## Comparison with AeroX
 
-[`examples/09_compare_openap.py`](../examples/09_compare_openap.py) compares the A320 recorder model with the OpenAP fuel model on a small grid (dependency group `reference`). The full comparison is `neuralfuel compare` (see [federated.md](federated.md) and [cli.md](cli.md)).
+[`examples/09_compare_aerox.py`](../examples/09_compare_aerox.py) compares the A320 recorder model with the AeroX CFM56-5B fuel model on a small grid of climb, cruise and descent states. The full comparison is `neuralfuel compare` (see [federated.md](federated.md) and [cli.md](cli.md)).

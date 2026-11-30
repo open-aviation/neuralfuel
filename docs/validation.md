@@ -107,7 +107,7 @@ The matched surveillance study retained 67,009 measured intervals on 352 aircraf
 
 The table illustrates why the choice of validation source matters. The A320 rows use the same 110 held-out recorder flights. The B738 rows use the same 143 held-out descent intervals on four aircraft. Values are mean absolute percentage errors. The refined networks are research candidates.
 
-| Evaluation | Earlier direct MLP | Trajectory-refined direct network | Cruise-calibrated correction factor |
+| Evaluation | Direct MLP baseline | Trajectory-refined direct network | Cruise-calibrated correction factor |
 |---|---:|---:|---:|
 | A320 CFM56-5B, ten-second climb flow | 8.10% | 7.92% | 1.98% |
 | A320 CFM56-5B, ten-second cruise flow | 2.94% | 3.21% | 2.13% |

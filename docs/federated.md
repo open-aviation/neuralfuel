@@ -66,7 +66,7 @@ The maintainer needs no flight data.
 2. Compare the contribution with reference models, and with the current shared model:
 
    ```sh
-   uv run --group reference neuralfuel compare --model contributions/NAME/model.pt --against models/a320/nf-a320-cfm56_5b.pt
+   uv run neuralfuel compare --model contributions/NAME/model.pt --against models/a320/nf-a320-cfm56_5b.pt
    ```
 
 3. Review the pull request: the run record, the validation report, the quality check and the comparison.
@@ -182,7 +182,7 @@ The run record is optional: `--run`, or `run.json` next to a file named `model.p
 | `drag_table` | only for a model with P7 settings: yes if the installed aerox rebuilds the stored drag-slope table of P7 (`table_sha256`); the note names the aerox versions |
 | `constraints` | largest violation rate of P1, P2, P3, P6 and P7 on the constraint grid of the validation, with the constraint settings of the model (%); the note gives each rate |
 
-The `region_type` check uses the model's data coverage. The constraint violation rate warns above 1% and fails above 15.85%. The output lists skipped checks with their reasons. For archived distilled weights, it reports the neural checks and sets `archived_teacher` to failed and `complete` to false. Reproducing the original teacher-based verdict requires the historical version. [Archived checkpoints](model.md#grey-box)
+The `region_type` check uses the model's data coverage. The constraint violation rate warns above 1% and fails above 15.85%. The output lists skipped checks with their reasons.
 
 ## Flight data for a type with an OSINT-tier model
 
@@ -192,13 +192,13 @@ The `region_type` check uses the model's data coverage. The constraint violation
 
 `neuralfuel compare --model M` (Python: `neuralfuel.reference.compare`) evaluates the model and a reference fuel model on a fixed grid of states inside the model coverage of the model: steady cruise (Mach x altitude x mass above 25,000 ft), climb and descent (at half the highest and half the lowest sin_gamma of the model coverage; the model coverage of an OSINT-tier model has no descent), at the ISA deviation in the middle of the model coverage. The output gives this ISA deviation in `dT_isa_k`, and the text names it. It reports the fuel-flow ratio model / reference per phase (median, 5 % and 95 % quantiles, and `in_data_coverage`, the number of grid states inside the data coverage), the cruise Mach sensitivity d ln F / dM of both (median over the grid, and the median of the pointwise ratios model / reference), and the Mach of maximum specific air range of both at three altitudes and three masses. The search runs from MMO - 0.22 to the MMO. A best-range Mach at the upper bound of the search (the MMO) is marked with `*` (`model_at_upper_bound`, `reference_at_upper_bound` in the JSON output), at the lower bound with `_` (`model_at_lower_bound`, `reference_at_lower_bound`), outside the data coverage of the model with `!` (`model_outside_data_coverage`, `reference_outside_data_coverage`) and outside the model coverage with `#` (`model_outside_model_coverage`, `reference_outside_model_coverage`); the state is that of level flight at that Mach, altitude, mass and ISA deviation. A Mach with `!` is not tested by data. A Mach with `#` or at a search bound is an extrapolation of the model or a limit of the search, not an optimum.
 
-The reference sees the pressure, the static temperature, the Mach and the flight-path angle of the model state. OpenAP (and its BADA 4 add-on) take a geometric altitude and a temperature shift of the whole atmosphere, so `neuralfuel.reference.openap_conditions` converts the state. OpenAP limits the shift to -25 to +15 K. Where a larger shift is needed (warm days at low altitude), the pressure, the Mach and the flight-path angle stay the same and the temperature is the nearest that OpenAP can represent. The OpenAP fuel flow does not depend on the temperature at a fixed pressure, Mach and flight-path angle; BADA 4 does.
+AeroX 0.8 evaluates the same Mach, pressure altitude, aircraft mass, ISA temperature deviation and geometric vertical speed as NeuralFuel. The grid assumes zero along-path acceleration. NeuralFuel converts feet and feet per minute to metres and metres per second for AeroX, then converts its total kg/s to kg/h.
 
-- `--reference openap` (default; `openap:A320` names the type): OpenAP, in the optional dependency group `reference` (`uv sync --group reference`).
-- `--reference bada:NAME`: BADA 4 through the OpenAP add-on, for a user with a BADA licence. The path of the local BADA 4 table folder comes from the environment variable `NEURALFUEL_BADA` or from `bada_path` in the `[reference]` table of `local.toml`. No BADA data ships with the package. The output then has ratios only, no absolute BADA value. Never write BADA values or coefficients to a tracked file.
+- `--reference aerox` (default) selects the aircraft and calibrated engine family from the NeuralFuel checkpoint. For a pooled model, AeroX uses the aircraft default, which is the mixed-fleet calibration when available.
+- `--reference bada:NAME`: BADA 4 through the optional OpenAP add-on (`uv sync --group reference`), for a user with a BADA licence. The adapter converts pressure altitude to the geometric altitude expected by BADA and matches static temperature within its supported atmospheric range. The path of the local BADA 4 table folder comes from the environment variable `NEURALFUEL_BADA` or from `bada_path` in the `[reference]` table of `local.toml`. No BADA data ships with the package. The output then has ratios only, no absolute BADA value. Never write BADA values or coefficients to a tracked file.
 - `--against previous/model.pt`: another neuralfuel model, for example the previous shared model. Its name in the output is `model:<file stem>-<first 8 characters of the weights hash>`, so two files with the same name stay apart; the output holds no file paths.
 
-A reference is a plain function `ref(mach, alt_ft, mass_kg, dT_isa_k, vs_fpm) -> kg/h` (`neuralfuel.reference`), so other references can be added. The comparison of the shared A320 recorder models with OpenAP is in the model card. A small comparison on a grid of your choice: [`examples/09_compare_openap.py`](../examples/09_compare_openap.py).
+A reference is a plain function `ref(mach, alt_ft, mass_kg, dT_isa_k, vs_fpm) -> kg/h` (`neuralfuel.reference`), so other references can be added. The comparison of the shared A320 recorder models with AeroX is in the model card. A small comparison on a grid of your choice: [`examples/09_compare_aerox.py`](../examples/09_compare_aerox.py).
 
 ## Private local correction
 
@@ -214,4 +214,4 @@ The offsets are written to their own JSON file. They are never stored in a model
 
 - The limits of the quality check (`check-model`) were derived from the same simulation runs that tested them. They are not tested on independent contributions.
 - All federation tests used one dataset with two aircraft.
-- The BADA comparison needs a licensed local BADA copy. No BADA data ships with the package, so a maintainer without a licence compares with OpenAP only.
+- The BADA comparison needs a licensed local BADA copy. No BADA data ships with the package, so a maintainer without a licence can use the AeroX comparison.

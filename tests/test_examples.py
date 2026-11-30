@@ -19,7 +19,6 @@ SETTINGS = {
     "05_casadi_optimize": ("casadi", ["--states", "20"]),
     "06_train_synthetic": (None, ["--steps", "60", "--flights", "12"]),
     "07_federated_round": (None, ["--base-steps", "60", "--steps", "30"]),
-    "09_compare_openap": ("openap", []),
 }
 
 
@@ -113,7 +112,7 @@ def test_onnx_example_coverage_agrees_with_the_package():
     )
     ex = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(ex)
-    for name in ("a320/nf-a320-cfm56_5b.onnx", "b789/nf-b789-osint-xs.onnx"):
+    for name in ("a320/nf-a320-cfm56_5b.onnx", "b789/nf-b789-osint.onnx"):
         cov = onnx_metadata(ROOT / "models" / name)["coverage"]
         reg = dict(cov["model"])
         wide = {

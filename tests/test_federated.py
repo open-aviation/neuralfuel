@@ -788,7 +788,6 @@ def test_compare_flags_best_mach_outside_coverage():
 
 
 def test_cli_compare(capsys, tmp_path, base):
-    pytest.importorskip("openap")
     for name, m in (("a", base), ("b", child(base, 0.01))):
         (tmp_path / name).mkdir()
         save(m, tmp_path / name / "model.pt")
@@ -803,19 +802,48 @@ def test_cli_compare(capsys, tmp_path, base):
         str(tmp_path / "b" / "model.pt"),
     )
     assert code == 0
+    ref = f"aerox:A320:{base.aircraft.engine}" if base.aircraft.engine else "aerox:A320"
     h = state_hash(base)[:8], state_hash(child(base, 0.01))[:8]
     assert set(out["references"]) == {
-        "openap:A320",
+        ref,
         f"model:model-{h[0]}",
         f"model:model-{h[1]}",
     }
     assert str(tmp_path) not in json.dumps(out)
-    assert 0.5 < out["references"]["openap:A320"]["phases"]["cruise"]["median"] < 2
-    rows = out["references"]["openap:A320"]["best_range_mach"]["rows"]
+    assert 0.5 < out["references"][ref]["phases"]["cruise"]["median"] < 2
+    rows = out["references"][ref]["best_range_mach"]["rows"]
     assert all(isinstance(r["model_at_upper_bound"], bool) for r in rows)
 
 
-def test_openap_sees_model_pressure_and_temperature():
+@pytest.mark.parametrize(
+    ("ty", "family", "engine"),
+    [
+        ("A320", "", None),
+        ("A320", "cfm56_5b", "CFM56-5B4"),
+        ("A320", "v2500", "V2527-A5"),
+        ("A20N", "leap_1a", "LEAP-1A26"),
+    ],
+)
+def test_aerox_reference_matches_engine_and_units(ty, family, engine):
+    from aerox.models import build_fuel_model
+
+    from neuralfuel.reference import aerox_reference
+
+    ref = aerox_reference(ty, family)
+    vs = np.array([-1200.0, 0.0, 1600.0])
+    expected = build_fuel_model(ty, engine=engine).fuel_flow(
+        mach=0.76,
+        h=9144.0,
+        mass=62000.0,
+        dT=8.0,
+        vs=vs * 0.3048 / 60,
+    )
+    np.testing.assert_allclose(ref(0.76, 30000.0, 62000.0, 8.0, vs), 3600 * expected)
+    with pytest.raises(ValueError, match="No AeroX calibration"):
+        aerox_reference(ty, "unknown")
+
+
+def test_bada_adapter_sees_model_pressure_and_temperature():
     pytest.importorskip("openap")
     from openap.aero import Aero
 

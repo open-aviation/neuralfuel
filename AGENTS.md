@@ -153,13 +153,12 @@ A maintainer reviews contributions and builds the next shared model. No flight d
 2. Comparison with reference models and with the current shared model.
 
    ```sh
-   uv sync --group reference
-   uv run --group reference neuralfuel compare --model contributions/NAME/model.pt --against models/a320/nf-a320-cfm56_5b.pt --json
+   uv run neuralfuel compare --model contributions/NAME/model.pt --against models/a320/nf-a320-cfm56_5b.pt --json
    ```
 
    A best-range Mach with `model_outside_data_coverage` or `reference_outside_data_coverage` is not tested by data. A best-range Mach with `model_outside_model_coverage` or `reference_outside_model_coverage`, or at a search bound, is an extrapolation or a limit of the search, not an optimum.
 
-   For a BADA 4 comparison the user of the tool needs a BADA licence and a local BADA 4 folder (`NEURALFUEL_BADA` or `[reference] bada_path` in `local.toml`); add `--reference bada:NAME`. The output then holds ratios only. Never write BADA values or coefficients to a tracked file.
+   For a BADA 4 comparison the user of the tool needs a BADA licence and a local BADA 4 folder (`NEURALFUEL_BADA` or `[reference] bada_path` in `local.toml`); install the optional group with `uv sync --group reference` and add `--reference bada:NAME`. The output then holds ratios only. Never write BADA values or coefficients to a tracked file.
 
 3. Merge the accepted contributions, then export the merged model.
 

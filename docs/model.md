@@ -63,7 +63,7 @@ At every flight state, the model runs the same small network and then adjusts st
 | **Positive** | Adds the fuel cost of supplying extra thrust, with thrust demand proportional to mass × g × ε. At constant speed, climbing costs fuel because the aircraft gains potential energy. Acceleration also raises demand. |
 | **Negative** | Starts from the same steady estimate and reduces flow toward a fitted idle floor as energy loss increases. In a constant-speed descent, gravity supplies part of the power needed to overcome drag. |
 
-A descending aircraft that accelerates can have ε close to zero. Its predicted fuel flow can therefore be close to steady-flight flow even though the report labels the aircraft as descending. Each aircraft and engine configuration has one 81-parameter model (`joint-energy-v1`). The `standard` and `xs` entries load the same weights. [Phase validation](validation.md#interval-trained-phase-models)
+A descending aircraft that accelerates can have ε close to zero. Its predicted fuel flow can therefore be close to steady-flight flow even though the report labels the aircraft as descending. Each aircraft and engine configuration has one 81-parameter model (`joint-energy-v1`). Load the ACARS model with `tier="osint"` and omit `size`. [Phase validation](validation.md#interval-trained-phase-models)
 
 ### Temperature rule
 
@@ -115,18 +115,10 @@ For example, the A320 CFM56-5B checkpoints store MMO 0.82, VMO 350 kt, mass 42,6
 
 ## File names
 
-PyTorch checkpoints use `nf-<type>[-<engine family>][-osint][-xs].pt`. ONNX exports use the same stem. For example, `nf-a320-cfm56_5b-xs.pt` is the XS recorder fit and `nf-a320-cfm56_5b-osint-xs.pt` is the XS entry for the engine-specific ACARS fit. The loader reads the aircraft, engine, tier and size from file metadata. It accepts a type designator or a path to a `neuralfuel-weights-1` file. [Model selection](use.md#load-a-model)
+Shared ACARS checkpoints use `nf-<type>[-<engine family>]-osint.pt`, for example `nf-a320-cfm56_5b-osint.pt`. The two recorder checkpoints are `nf-a320-cfm56_5b.pt` and `nf-a320-cfm56_5b-xs.pt`. Each ONNX export uses the same stem as its checkpoint. The loader reads the aircraft, engine, tier and size from file metadata. It accepts a type designator or a path to a `neuralfuel-weights-1` file. [Model selection](use.md#load-a-model)
 
 The weights file carries the constants needed for inference. Shared files also carry aircraft settings and coverage. A custom network built with `FuelFlowNet.from_data` can be saved before training supplies this metadata. Validation then needs an aircraft type if the file omits it.
 
 ## Grey box
 
-AeroX provides the cruise-calibrated grey-box baseline used in the model cards. For the A320 CFM56-5B comparison, select `build_fuel_model("A320", engine_family="cfm56_5b")` in AeroX and multiply its kg/s result by 3,600 to compare with NeuralFuel in kg/h. [AeroX fuel model](https://github.com/open-aviation/aerox/blob/main/docs/fuel.md)
-
-Archived distilled checkpoints run directly from their neural weights. NeuralFuel preserves their original teacher settings on load, save and ONNX export (`neuralfuel_teacher`). To reproduce the historical teacher-based training or validation, use revision `82d2164` and an AeroX checkout containing the fuel module. From the NeuralFuel repository root, the following runs the historical CLI using a temporary copy of that revision.
-
-```sh
-archive_dir=$(mktemp -d)
-git archive 82d2164 src models | tar -x -C "$archive_dir"
-PYTHONPATH="$archive_dir/src:/path/to/aerox/src" .venv/bin/neuralfuel release-osint --help
-```
+AeroX provides the cruise-calibrated grey-box baseline used in the model cards. For the A320 CFM56-5B comparison, select `build_fuel_model("A320", engine="CFM56-5B4")` in AeroX and multiply its kg/s result by 3,600 to compare with NeuralFuel in kg/h. [AeroX fuel model](https://github.com/open-aviation/aerox/blob/main/docs/fuel.md)

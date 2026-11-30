@@ -28,7 +28,7 @@ from neuralfuel.support import _in_data, model_region
 from neuralfuel.train import TrainConfig, train
 
 SHARED_XS = Path(__file__).parent.parent / "models/a320/nf-a320-cfm56_5b-xs.pt"
-B789_XS = Path(__file__).parent.parent / "models/b789/nf-b789-osint-xs.pt"
+B789 = Path(__file__).parent.parent / "models/b789/nf-b789-osint.pt"
 
 
 def test_margins_zero_keep_the_penalties():
@@ -105,7 +105,7 @@ def b789_box():
 
 
 def best_mach_row(model, ref, env=None):
-    m = load(B789_XS, tier="osint")
+    m = load(B789, tier="osint")
     env = env or b789_box()
     names = {"model": "model", "ref": "base", "env": "the data coverage"}
 
@@ -153,7 +153,7 @@ def test_osint_tier_model_is_not_continued(capsys, syn_prepared, tmp_path):
     """train --init refuses every OSINT-tier base, with or without a data coverage:
     a first model from flight data for such a type is trained from scratch (exit
     code 2 in the command line)."""
-    path = B789_XS
+    path = B789
     base = load(path)
     blocks, windows, _ = syn_prepared
     cfg = TrainConfig(max_steps=2, eval_every=1, device="cpu", threads=2)

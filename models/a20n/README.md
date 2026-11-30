@@ -1,12 +1,12 @@
 # A20N fuel-flow models
 
-These networks jointly learn steady fuel flow and the fuel cost of gaining energy from measured climb and cruise intervals. A separate response is fitted to descending intervals. They support clean climb and cruise within the published envelope. Descent is experimental. The package reports descent states below −300 ft/min as `outside`. [Training method](../../docs/training.md#direct-acars-interval-training)
+Each ACARS model uses measured fuel burn to learn how much fuel an aircraft needs to maintain steady flight and how much extra it needs to climb or accelerate. Clean climb and cruise are supported within the model’s coverage. Descent is experimental. Below −300 ft/min the model returns a fuel-flow estimate with the coverage label `outside`. [Training method](../../docs/training.md#direct-acars-interval-training)
 
-### All engines
+Training, validation and test sets contain different aircraft. Counts in parentheses are aircraft per phase. Load-sheet share is the fraction of training intervals with a reported zero-fuel weight. The error tables give mean absolute percentage error (MAPE) against measured burn, weighting either each test interval or each test aircraft equally.
 
-`load("a20n", tier="osint")` loads the standard fit. The `xs` lookup loads the same compact joint weights.
+## All engines
 
-The splits contain distinct aircraft. The aircraft counts below are per phase. An aircraft may appear in several phases of the same split. Load-sheet share measures how often a reported zero-fuel weight was available in training. The remaining intervals use an estimated zero-fuel weight.
+Load this model with `load("a20n", tier="osint")`.
 
 | Phase | Train intervals (aircraft) | Validation intervals (aircraft) | Test intervals (aircraft) | Load-sheet share |
 |---|---:|---:|---:|---:|
@@ -14,18 +14,17 @@ The splits contain distinct aircraft. The aircraft counts below are per phase. A
 | Cruise | 93,979 (118) | 19,910 (20) | 19,577 (22) | 1.0% |
 | Descent | 18,278 (99) | 4,149 (25) | 3,844 (21) | 0.1% |
 
-The first error gives equal weight to each held-out interval. The second averages errors within each aircraft, then gives each aircraft equal weight. Both are mean absolute percentage errors against measured burn.
+| Phase | Interval-weighted MAPE | Aircraft-weighted MAPE |
+|---|---:|---:|
+| Climb | 21.4% | 15.0% |
+| Cruise | 14.3% | 12.1% |
+| Descent (experimental) | 30.3% | 23.2% |
 
-| Size | Climb interval / aircraft MAPE | Cruise interval / aircraft MAPE | Experimental descent interval / aircraft MAPE | Weights and records |
-|---|---:|---:|---:|---|
-| Standard | 21.4% / 15.0% | 14.3% / 12.1% | 30.3% / 23.2% | [PyTorch](nf-a20n-osint.pt), [ONNX](nf-a20n-osint.onnx), [run](nf-a20n-osint.run.json), [checks](nf-a20n-osint.check.json) |
-| XS | 21.4% / 15.0% | 14.3% / 12.1% | 30.3% / 23.2% | [PyTorch](nf-a20n-osint-xs.pt), [ONNX](nf-a20n-osint-xs.onnx), [run](nf-a20n-osint-xs.run.json), [checks](nf-a20n-osint-xs.check.json) |
+[PyTorch](nf-a20n-osint.pt) · [ONNX](nf-a20n-osint.onnx) · [Training record](nf-a20n-osint.run.json) · [Model checks](nf-a20n-osint.check.json)
 
-### LEAP-1A
+## LEAP-1A
 
-`load("a20n", tier="osint", engine="leap_1a")` loads the standard fit. The `xs` lookup loads the same compact joint weights.
-
-The splits contain distinct aircraft. The aircraft counts below are per phase. An aircraft may appear in several phases of the same split. Load-sheet share measures how often a reported zero-fuel weight was available in training. The remaining intervals use an estimated zero-fuel weight.
+Load this model with `load("a20n", tier="osint", engine="leap_1a")`.
 
 | Phase | Train intervals (aircraft) | Validation intervals (aircraft) | Test intervals (aircraft) | Load-sheet share |
 |---|---:|---:|---:|---:|
@@ -33,18 +32,17 @@ The splits contain distinct aircraft. The aircraft counts below are per phase. A
 | Cruise | 60,555 (69) | 13,639 (16) | 13,730 (12) | 1.4% |
 | Descent | 11,245 (69) | 2,324 (15) | 2,445 (16) | 0.1% |
 
-The first error gives equal weight to each held-out interval. The second averages errors within each aircraft, then gives each aircraft equal weight. Both are mean absolute percentage errors against measured burn.
+| Phase | Interval-weighted MAPE | Aircraft-weighted MAPE |
+|---|---:|---:|
+| Climb | 21.8% | 14.1% |
+| Cruise | 8.7% | 10.8% |
+| Descent (experimental) | 27.6% | 21.6% |
 
-| Size | Climb interval / aircraft MAPE | Cruise interval / aircraft MAPE | Experimental descent interval / aircraft MAPE | Weights and records |
-|---|---:|---:|---:|---|
-| Standard | 21.8% / 14.1% | 8.7% / 10.8% | 27.6% / 21.6% | [PyTorch](nf-a20n-leap_1a-osint.pt), [ONNX](nf-a20n-leap_1a-osint.onnx), [run](nf-a20n-leap_1a-osint.run.json), [checks](nf-a20n-leap_1a-osint.check.json) |
-| XS | 21.8% / 14.1% | 8.7% / 10.8% | 27.6% / 21.6% | [PyTorch](nf-a20n-leap_1a-osint-xs.pt), [ONNX](nf-a20n-leap_1a-osint-xs.onnx), [run](nf-a20n-leap_1a-osint-xs.run.json), [checks](nf-a20n-leap_1a-osint-xs.check.json) |
+[PyTorch](nf-a20n-leap_1a-osint.pt) · [ONNX](nf-a20n-leap_1a-osint.onnx) · [Training record](nf-a20n-leap_1a-osint.run.json) · [Model checks](nf-a20n-leap_1a-osint.check.json)
 
-### PW1100G
+## PW1100G
 
-`load("a20n", tier="osint", engine="pw1100g")` loads the standard fit. The `xs` lookup loads the same compact joint weights.
-
-The splits contain distinct aircraft. The aircraft counts below are per phase. An aircraft may appear in several phases of the same split. Load-sheet share measures how often a reported zero-fuel weight was available in training. The remaining intervals use an estimated zero-fuel weight.
+Load this model with `load("a20n", tier="osint", engine="pw1100g")`.
 
 | Phase | Train intervals (aircraft) | Validation intervals (aircraft) | Test intervals (aircraft) | Load-sheet share |
 |---|---:|---:|---:|---:|
@@ -52,14 +50,15 @@ The splits contain distinct aircraft. The aircraft counts below are per phase. A
 | Cruise | 21,718 (27) | 4,278 (5) | 4,036 (6) | 0.1% |
 | Descent | 4,947 (17) | 1,086 (4) | 1,109 (4) | 0.1% |
 
-The first error gives equal weight to each held-out interval. The second averages errors within each aircraft, then gives each aircraft equal weight. Both are mean absolute percentage errors against measured burn.
+| Phase | Interval-weighted MAPE | Aircraft-weighted MAPE |
+|---|---:|---:|
+| Climb | 18.2% | 16.0% |
+| Cruise | 28.3% | 16.6% |
+| Descent (experimental) | 20.4% | 18.3% |
 
-| Size | Climb interval / aircraft MAPE | Cruise interval / aircraft MAPE | Experimental descent interval / aircraft MAPE | Weights and records |
-|---|---:|---:|---:|---|
-| Standard | 18.2% / 16.0% | 28.3% / 16.6% | 20.4% / 18.3% | [PyTorch](nf-a20n-pw1100g-osint.pt), [ONNX](nf-a20n-pw1100g-osint.onnx), [run](nf-a20n-pw1100g-osint.run.json), [checks](nf-a20n-pw1100g-osint.check.json) |
-| XS | 18.2% / 16.0% | 28.3% / 16.6% | 20.4% / 18.3% | [PyTorch](nf-a20n-pw1100g-osint-xs.pt), [ONNX](nf-a20n-pw1100g-osint-xs.onnx), [run](nf-a20n-pw1100g-osint-xs.run.json), [checks](nf-a20n-pw1100g-osint-xs.check.json) |
+[PyTorch](nf-a20n-pw1100g-osint.pt) · [ONNX](nf-a20n-pw1100g-osint.onnx) · [Training record](nf-a20n-pw1100g-osint.run.json) · [Model checks](nf-a20n-pw1100g-osint.check.json)
 
-### Interpreting coverage
+## Interpreting coverage
 
 The run record reports the central 98% of training interval midpoints for each input and phase. Temperature can be reconstructed from ISA when a report lacks it. Cruise inputs use zero vertical speed and acceleration. Climb and descent use endpoint differences, which can hide changes in thrust or level segments between reports. Held-out burn is integrated along the observed path where available and from the report endpoints otherwise.
 

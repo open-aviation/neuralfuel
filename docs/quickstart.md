@@ -21,7 +21,7 @@ Optional dependency groups:
 | group | content | install |
 |---|---|---|
 | `casadi` | CasADi, for use in an optimizer | `uv sync --group casadi` |
-| `reference` | OpenAP, for the comparison with reference models | `uv sync --group reference` |
+| `reference` | OpenAP add-on for licensed BADA 4 comparisons | `uv sync --group reference` |
 | `examples` | matplotlib, for the figures of the examples | `uv sync --group examples` |
 | `dev` | pytest | installed by `uv sync` |
 
@@ -84,7 +84,7 @@ Measured on 16 CPU cores.
 uv run pytest
 ```
 
-Without the optional groups, the tests of CasADi, OpenAP and the examples that need them are skipped. The full suite with all groups:
+Without the optional groups, the tests of CasADi, the BADA adapter and examples that need optional dependencies are skipped. The full suite with all groups:
 
 ```sh
 uv run --group casadi --group reference --group examples pytest -q

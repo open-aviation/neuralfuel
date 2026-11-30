@@ -96,7 +96,7 @@ Trains from scratch, or from `--init model.pt`. Writes `model.pt` and `run.json`
 | `--engine` | | engine family, for example `cfm56_5b` |
 | `--steps` | 19500 | budget in update steps |
 | `--patience-steps` | 3900 | early stopping: steps without a better validation loss |
-| `--epochs` | | budget in passes over the data instead of steps (older runs) |
+| `--epochs` | | budget in passes over the data instead of steps |
 | `--patience` | 30 | with `--epochs`: patience in passes |
 | `--device` | `auto` | `auto`, `cpu`, `cuda` or `cuda:N` |
 | `--threads` | 4 | CPU threads |
@@ -110,7 +110,7 @@ Exit codes: 0, 2 (no prepared data or no `prep.json`, a missing or invalid weigh
 
 `neuralfuel release PREP --out DIR [options] [--json]`
 
-Trains the sizes of `--sizes`, one model per seed, keeps the one with the lowest validation loss per size, validates it on the test split (with the preparation settings of `PREP/prep.json`) and exports it to ONNX. Writes `nf-<type>[-<engine>][-osint][-xs]` `.pt`, `.onnx`, `.run.json` and `.validation.json` into `DIR`. It sets the tier and the accuracy statement of each model (see "Tiers" in [model.md](model.md)) in the `.pt` file, the ONNX metadata and the run record; the cruise fuel error of a `recorder` model is the cruise MAPE of its test split. The file name and the size label come from the trained network. The validation of `release` does not run the surveillance-input test; `validate --surveillance` on a kept model adds it. Do not write to `models/`. The output has `notes`, with one note for each kept model that was trained without the drag-rise term P7 (with the reason).
+Trains conventional MLPs from prepared flight data. The shared ACARS interval models use a separate [training method](training.md#direct-acars-interval-training) and ship in one size. For each size in `--sizes`, the command trains one model per seed, keeps the one with the lowest validation loss per size, validates it on the test split (with the preparation settings of `PREP/prep.json`) and exports it to ONNX. Writes `nf-<type>[-<engine>][-osint][-xs]` `.pt`, `.onnx`, `.run.json` and `.validation.json` into `DIR`. It sets the tier and the accuracy statement of each model (see "Tiers" in [model.md](model.md)) in the `.pt` file, the ONNX metadata and the run record; the cruise fuel error of a `recorder` model is the cruise MAPE of its test split. The file name and the size label come from the trained network. The validation of `release` does not run the surveillance-input test; `validate --surveillance` on a kept model adds it. Do not write to `models/`. The output has `notes`, with one note for each kept model that was trained without the drag-rise term P7 (with the reason).
 
 | option | default | meaning |
 |---|---|---|
@@ -123,7 +123,7 @@ Trains the sizes of `--sizes`, one model per seed, keeps the one with the lowest
 | `--engine` | | engine family, for example `cfm56_5b` |
 | `--steps` | 19500 | budget in update steps |
 | `--patience-steps` | 3900 | early stopping: steps without a better validation loss |
-| `--epochs` | | budget in passes over the data instead of steps (older runs) |
+| `--epochs` | | budget in passes over the data instead of steps |
 | `--patience` | 30 | with `--epochs`: patience in passes |
 | `--device` | `auto` | `auto`, `cpu`, `cuda` or `cuda:N` |
 | `--threads` | 4 | CPU threads |
@@ -132,8 +132,6 @@ Trains the sizes of `--sizes`, one model per seed, keeps the one with the lowest
 | `--cruise-fuel-error-pct` | | estimated cruise fuel error in %; default: the cruise MAPE of the test split; required with `--tier osint` |
 | `--systematic-uncertainty-pct` | | systematic uncertainty (the uncertainty of the fuel-flow level) in %; required with `--tier osint` |
 | `--valid-phases` | `climb,cruise,descent` | comma-separated phases in which the model is valid; `climb,cruise` with `--tier osint` |
-
-The help text of `release` describes `--aircraft` as "ignored with --init"; `release` has no `--init`.
 
 Exit codes: 0, 1 (an ONNX file differs from PyTorch by 1e-4 or more in relative fuel flow, or by a value that is not finite), 2 (bad input, an unknown size, `--set hidden` or `--set layers`, `--tier osint` without `--cruise-fuel-error-pct` and `--systematic-uncertainty-pct`, a negative or non-finite percentage, an unknown or repeated phase in `--valid-phases`).
 
@@ -241,13 +239,13 @@ With `--base`: quality check of a contribution against its base model, without f
 | `--base` | the shared model it continued from; without it, the checks of a model of a new type |
 | `--run` | run record of the model (default: `run.json` next to a file named `model.pt`, else `<stem>.run.json`); required with `--base`, optional without |
 
-Exit codes: 0 no check failed (warnings are allowed), 1 at least one check failed (also `base` for a model file that names another base than its run record, `declared_region` for a run record without `local_data_coverage` (with or without `--base`), `finite` for an input scale of 0 or less or for NaN or infinite outputs or derivatives on the check grids, `archived_teacher` when a historical teacher comparison cannot be reproduced, and `drag_table` for a P7 table of the base that the installed aerox does not reproduce or P7 settings of the contribution that differ from those of the base; `aerox_version` is not compared), 2 (with `--base` no run record; a run record that is not a JSON object or has a part of another shape, a run record of other weights, a base without aircraft settings or data coverage, P7 settings without `table_sha256`, a P7 table grid out of the limits of `neuralfuel.drag`; without `--base` a run record or a meta entry of the model file that names a base model (`init_weights_sha256`; use `--base`), a model without aircraft settings).
+Exit codes: 0 no check failed (warnings are allowed), 1 at least one check failed (also `base` for a model file that names another base than its run record, `declared_region` for a run record without `local_data_coverage` (with or without `--base`), `finite` for an input scale of 0 or less or for NaN or infinite outputs or derivatives on the check grids, and `drag_table` for a P7 table of the base that the installed aerox does not reproduce or P7 settings of the contribution that differ from those of the base; `aerox_version` is not compared), 2 (with `--base` no run record; a run record that is not a JSON object or has a part of another shape, a run record of other weights, a base without aircraft settings or data coverage, P7 settings without `table_sha256`, a P7 table grid out of the limits of `neuralfuel.drag`; without `--base` a run record or a meta entry of the model file that names a base model (`init_weights_sha256`; use `--base`), a model without aircraft settings).
 
 ### models
 
 `neuralfuel models [TYPE] [--dir DIR] [--json]`
 
-Lists the models of the models folder: type, engine family, tier, size, accuracy statement (cruise fuel error, systematic uncertainty, valid phases), the data source of the data coverage (`training data`, `ACARS intervals` or legacy `fuel totals`) and file. The values come from the metadata of each file (`neuralfuel.model.list_models`).
+Lists the models of the models folder: type, engine family, tier, size, accuracy statement (cruise fuel error, systematic uncertainty, valid phases), the data source of the data coverage (`training data` for shared recorder models or `ACARS intervals` for shared ACARS models) and file. The values come from the metadata of each file (`neuralfuel.model.list_models`).
 
 | option | default | meaning |
 |---|---|---|
@@ -258,14 +256,14 @@ Exit codes: 0 (also for a type without models: the list is empty), 2 (no models 
 
 ### compare
 
-`neuralfuel compare --model M [--reference openap|bada:NAME] [--against M2] [--json]`
+`neuralfuel compare --model M [--reference aerox|bada:NAME] [--against M2] [--json]`
 
-Fuel-flow ratio, cruise Mach sensitivity and best-range Mach against reference models on a grid inside the model coverage of the model (see [federated.md](federated.md)). OpenAP needs the dependency group `reference`: `uv run --group reference neuralfuel compare ...`. A neuralfuel model is named `model:<file stem>-<first 8 characters of its weights hash>` in the output; the output holds no file paths. A best-range Mach is marked `*` at the upper bound of the search (the MMO), `_` at the lower bound, `!` outside the data coverage of the model (not tested by data) and `#` outside its model coverage (an extrapolation). The grid is at the ISA deviation in the middle of the model coverage; the output gives it in `dT_isa_k`, and the text names it.
+Fuel-flow ratio, cruise Mach sensitivity and best-range Mach against reference models on a grid inside the model coverage of the model (see [federated.md](federated.md)). AeroX is the default and is installed with NeuralFuel. The optional BADA 4 comparison needs the `reference` dependency group and licensed tables. A neuralfuel model is named `model:<file stem>-<first 8 characters of its weights hash>` in the output; the output holds no file paths. A best-range Mach is marked `*` at the upper bound of the search (the MMO), `_` at the lower bound, `!` outside the data coverage of the model (not tested by data) and `#` outside its model coverage (an extrapolation). The grid is at the ISA deviation in the middle of the model coverage; the output gives it in `dT_isa_k`, and the text names it.
 
 | option | meaning |
 |---|---|
 | `--model` | `model.pt` (required) |
-| `--reference` | `openap[:TYPE]` (default) or `bada:NAME` (local licensed tables, ratios only); repeat for several |
+| `--reference` | `aerox` (default, matching the model’s aircraft and engine family) or `bada:NAME` (local licensed tables, ratios only); repeat for several |
 | `--against` | another neuralfuel model, for example the previous shared model; repeat for several |
 
-Exit codes: 0, 2 (OpenAP not installed, no BADA folder, a model without coverage or aircraft settings, the same reference twice).
+Exit codes: 0, 2 (missing AeroX calibration, missing BADA add-on or table folder, a model without coverage or aircraft settings, the same reference twice).

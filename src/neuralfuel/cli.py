@@ -1120,20 +1120,25 @@ def cmd_models(args):
 
 
 def reference_for(spec, model):
-    """(name, callable, ratios only) of a reference given as openap[:TYPE],
+    """(name, callable, ratios only) of a reference given as aerox,
     bada:NAME or the path of a neuralfuel model."""
     from . import reference as R
 
     kind, _, arg = spec.partition(":")
     try:
-        if kind == "openap":
-            t = arg or model.aircraft.type
-            return f"openap:{t.upper()}", R.openap_reference(t), False
+        if spec == "aerox":
+            ac = model.aircraft
+            if ac is None:
+                raise InputError("the AeroX comparison needs aircraft settings")
+            name = f"aerox:{ac.type.upper()}"
+            if ac.engine:
+                name += f":{ac.engine}"
+            return name, R.aerox_reference(ac.type, ac.engine), False
         if kind == "bada":
             if not arg:
                 raise InputError("bada needs a BADA model name, for example bada:NAME")
             return f"bada:{arg}", R.bada_reference(arg), True
-    except (ImportError, FileNotFoundError) as e:
+    except (ImportError, FileNotFoundError, ValueError) as e:
         raise InputError(str(e)) from e
     from .model import state_hash
 
@@ -1146,7 +1151,7 @@ def cmd_compare(args):
     from .reference import compare
 
     model = load_weights(args.model)
-    refs = list(args.reference or ["openap"]) + list(args.against or [])
+    refs = list(args.reference or ["aerox"]) + list(args.against or [])
     out, text = {"references": {}}, []
     for spec in refs:
         name, fn, ratios_only = reference_for(spec, model)
@@ -1265,7 +1270,7 @@ def parser():
         s.add_argument("prep", help="folder written by 'prep'")
         s.add_argument(
             "--aircraft",
-            help="aircraft type (default a320); ignored with --init",
+            help="aircraft type (default a320)",
         )
         s.add_argument("--engine", help="engine family, for example cfm56_5b")
         s.add_argument(
@@ -1281,7 +1286,7 @@ def parser():
         s.add_argument(
             "--epochs",
             type=int,
-            help="budget in passes over the data instead of steps (older runs)",
+            help="training budget in full passes over the data",
         )
         s.add_argument(
             "--patience", type=int, help="with --epochs: patience in passes (30)"
@@ -1470,8 +1475,8 @@ def parser():
     s.add_argument(
         "--reference",
         action="append",
-        help="openap[:TYPE] (default) or bada:NAME (local licensed tables, ratios "
-        "only); repeat for several",
+        help="aerox (default, matching aircraft and engine family) or bada:NAME "
+        "(local licensed tables, ratios only); repeat for several",
     )
     s.add_argument(
         "--against",

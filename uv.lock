@@ -15,16 +15,16 @@ resolution-markers = [
 
 [[package]]
 name = "aerox"
-version = "0.7.1"
+version = "0.8"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
     { name = "pyyaml" },
     { name = "scipy" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/63/ff/0f4586010e7716ad024d5518f09f059c3e60d7c5b62e2b217ee5077a7cdd/aerox-0.7.1.tar.gz", hash = "sha256:94fc2ebc93fb7abfe16be44b8d4a4841e51dcf37d7307fc53f47cf7d36df7745", size = 2057710, upload-time = "2026-11-28T15:26:01.873Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/c4/c3/a53d34a2380892dea42c5de0c5063fe326e7b1eef7989c5650b67a4f026d/aerox-0.8.tar.gz", hash = "sha256:7274afe513527c5299ae955c0213d19f0f59b3542c4ee51a53419a7f45cc7e85", size = 2066373, upload-time = "2026-11-30T22:16:48.114Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c8/9b/f9ea31c7e16a78b52b9cc412bf17e385fc6ef10a9792e0af1219af7268c4/aerox-0.7.1-py3-none-any.whl", hash = "sha256:6870de3f85018c485d1cdc12f05144c839c61872865d44005a8cf2ddd92cd958", size = 1745357, upload-time = "2026-11-28T15:26:00.061Z" },
+    { url = "https://files.pythonhosted.org/packages/c8/57/10b6e46ee72eeb3fd2c56a054975443c38e955d45352094e2e8b20e3c68d/aerox-0.8-py3-none-any.whl", hash = "sha256:7b0caecc038814ca1eda612fa7737236521b974ed2041756e419d2f14c8a0884", size = 1751094, upload-time = "2026-11-30T22:16:46.457Z" },
 ]
 
 [[package]]
@@ -684,7 +684,7 @@ wheels = [
 
 [[package]]
 name = "neuralfuel"
-version = "0.1.0"
+version = "0.1"
 source = { editable = "." }
 dependencies = [
     { name = "aerox" },
@@ -714,7 +714,7 @@ reference = [
 
 [package.metadata]
 requires-dist = [
-    { name = "aerox", specifier = ">=0.7.1" },
+    { name = "aerox", specifier = ">=0.8" },
     { name = "numpy", specifier = ">=2.5.5" },
     { name = "onnx", specifier = ">=1.23.2" },
     { name = "onnxruntime", specifier = ">=1.32.0" },

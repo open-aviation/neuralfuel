@@ -45,7 +45,7 @@ The budget is a number of update steps (default 19,500, batch 4,096). This is th
 - Training stops early after 3,900 steps without a better validation loss (`patience_steps`, option `--patience-steps`).
 - The model with the lowest validation loss is kept.
 
-The older budget in passes over the data is available with `--epochs` (and `--patience` in passes, default 30); run records written with it have `budget` `epochs`.
+To set the budget in full passes over the data, use `--epochs`. In this mode, `--patience` defaults to 30 passes and the run record reports `budget` as `epochs`.
 
 A short step count (for example `--steps 2000`) is allowed only to test the workflow, for example on the synthetic data. Never use it for a contribution or a release. Run times are in [quickstart.md](quickstart.md).
 
@@ -122,10 +122,10 @@ For each size (`--sizes`, default `standard,xs`) it trains one model per seed, k
 `release` also sets the tier and the accuracy statement of each model (see "Tiers" in [model.md](model.md)). By default the tier is `recorder`, the cruise fuel error is the cruise MAPE of the test split, the systematic uncertainty is not given and the model is valid in climb, cruise and descent. For a model made from open data, give the tier and its numbers:
 
 ```sh
-uv run neuralfuel release work/prep --out work/models --aircraft a320 --engine cfm56_5b --tier osint --cruise-fuel-error-pct 3 --systematic-uncertainty-pct 2
+uv run neuralfuel release work/prep --out work/models --aircraft a320 --engine cfm56_5b --tier osint --sizes standard --cruise-fuel-error-pct 3 --systematic-uncertainty-pct 2
 ```
 
-The files are then named `nf-a320-cfm56_5b-osint` and `nf-a320-cfm56_5b-osint-xs`, and the models are valid in climb and cruise (`--valid-phases` changes this).
+This example exports a conventional MLP named `nf-a320-cfm56_5b-osint` with climb and cruise as its valid phases. The shared ACARS models use the interval-training method below.
 
 ### Speed
 
@@ -141,11 +141,11 @@ uv run neuralfuel release work/prep --out work/models --aircraft a320 --engine c
 
 The shared OSINT fits use measured ACARS interval burn. After initializing the steady-flight surface on cruise observations, climb and cruise losses can update both that surface and the fuel cost of gaining energy. A bounded neural correction adjusts the drag-based estimate. Where available, the training recipe uses engine databank priors. The powered fit integrates eight representative states along matched trajectories or uses three-point Simpson integration over endpoints. Full-batch L-BFGS fits a panel of up to 3,072 sampled intervals per phase. Each of the 20 configurations retains seed 41, which passed the physical checks for every configuration.
 
-A second stage freezes the powered fit. Twelve configurations fit a negative-energy response on predominantly descending trajectories from at least three training aircraft and 30 intervals. The other eight use a regularized symmetric loss on descent intervals, including endpoints when trajectories are unavailable. Each run record identifies the descent fit. Both OSINT size names use the same checkpoint. [Model architecture](model.md#network-and-sizes)
+A second stage freezes the powered fit. Twelve configurations fit a negative-energy response on predominantly descending trajectories from at least three training aircraft and 30 intervals. The other eight use a regularized symmetric loss on descent intervals, including endpoints when trajectories are unavailable. Each run record identifies the descent fit. Each configuration ships one checkpoint and one ONNX export. [Model architecture](model.md#network-and-sizes)
 
 ### Conventional MLP comparison
 
-The following trainer fits the earlier direct MLP architecture to the same curated dataset. From a source checkout, fit the comparison networks to a separate destination, then check the weights and export ONNX.
+The following trainer fits a conventional MLP to the same curated dataset. From a source checkout, fit the comparison networks to a separate destination, then check the weights and export ONNX.
 
 ```sh
 uv run tools/train_acars.py --intervals "$ACARS_INTERVALS" --out work/interval-models
@@ -154,7 +154,7 @@ uv run tools/check_acars.py work/interval-models
 
 The input is the curated `cruise_intervals` parquet dataset, including its non-cruise rows. The trainer uses the timing, fuel-unit and mass screens. Cruise intervals pass the curated use flag. Moving intervals span 3–20 minutes above 10,000 ft at both ends, with mean vertical speed magnitude 300–4,500 ft/min and mean flow between 0.08 and 4 times the type median. Fuel quantity and time differences give the interval burn and duration. Mass uses load sheets where available and a fleet reference otherwise.
 
-For each type/engine and size the trainer initializes a new network, integrates flow at the start, midpoint and end of each interval with Simpson weights, and fits the log of measured mean flow with Huber loss. The endpoint changes give mean vertical speed and a still-air estimate of acceleration. Equal-sized minibatches from climb, cruise and descent keep cruise from overwhelming the vertical phases. Validation aircraft select the checkpoint over 19,500 updates. Separate test aircraft supply the phase errors in the run record.
+For each shared ACARS configuration the comparison trainer initializes a new network, integrates flow at the start, midpoint and end of each interval with Simpson weights, and fits the log of measured mean flow with Huber loss. The endpoint changes give mean vertical speed and a still-air estimate of acceleration. Equal-sized minibatches from climb, cruise and descent keep cruise from overwhelming the vertical phases. Validation aircraft select the checkpoint over 19,500 updates. Separate test aircraft supply the phase errors in the run record.
 
 The inputs for flight-path angle and acceleration share a first-layer weight and scale. Finite-difference penalties encourage convex fuel flow versus Mach in powered flight, increasing flow with mass and energy, and decreasing specific range at MMO. A soft lower bound limits implausibly low flow in steep descent using the lower tail of the training descent measurements. The standard B744 fit uses a larger Mach curvature margin to pass the same quality check as the other models. The network has no teacher. Use `--control` with a separate output folder to reproduce the standard A320 fit with untied inputs and no descent floor. The A320 control showed that these penalties alone leave substantial pointwise descent error. Descent predictions are experimental.
 

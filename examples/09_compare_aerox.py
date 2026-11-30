@@ -1,28 +1,19 @@
-# Run: uv run --group reference examples/09_compare_openap.py
-"""Compare the A320 recorder model with the OpenAP fuel model on a small grid.
+# Run: uv run examples/09_compare_aerox.py
+"""Compare the A320 CFM56-5B recorder model with the AeroX fuel calibration.
 
-neuralfuel.reference.openap_reference gives the OpenAP fuel flow of the A320 at the
-same pressure, static temperature, Mach and flight-path angle as the model state.
-The script prints both fuel flows and their ratio at a few cruise, climb and descent
-states, with the coverage code of each state: 'data' inside the data coverage of the
-model, 'model' inside its model coverage only, 'outside'. OpenAP is a reference, not
-the truth.
+Print total flow in kg/h, the NeuralFuel/AeroX ratio and the recorder coverage
+for cruise, climb and descent at ISA +10 K. The ratio measures the difference
+between predictions at the same state.
 
-For the full comparison on the grid of the review of contributions, run
-`uv run --group reference neuralfuel compare --model models/a320/nf-a320-cfm56_5b.pt`.
-
-Run from the repository root:
-
-    uv run --group reference examples/09_compare_openap.py
-
-Run time: a few seconds.
+For the full grid, run:
+    uv run neuralfuel compare --model models/a320/nf-a320-cfm56_5b.pt
 """
 
 import numpy as np
 
 from neuralfuel.inference import predict
 from neuralfuel.model import load
-from neuralfuel.reference import model_inputs, openap_reference
+from neuralfuel.reference import aerox_reference, model_inputs
 
 MODEL = "a320"  # type designator: the model in models/a320/ (neuralfuel.model.load)
 DT_ISA = 10.0  # K
@@ -30,7 +21,7 @@ DT_ISA = 10.0  # K
 
 def main():
     model = load(MODEL)
-    ref = openap_reference("A320")
+    ref = aerox_reference(model.aircraft.type, model.aircraft.engine)
     rows = []  # (phase, Mach, altitude ft, mass kg, vertical speed ft/min)
     for alt in (31000.0, 35000.0, 37000.0):
         for mass in (56000.0, 62000.0, 68000.0):
@@ -45,17 +36,17 @@ def main():
     ff, code = predict(model, x, coverage=True)
     ff_ref = ref(mach, alt, mass, dT, vs)
 
-    print(f"{MODEL} against OpenAP A320, ISA {DT_ISA:+.0f} K, still air")
+    print(f"A320 {model.aircraft.engine} recorder / AeroX, ISA {DT_ISA:+.0f} K")
     print(
         f"  {'phase':8s} {'Mach':>5s} {'alt ft':>7s} {'mass kg':>8s} {'vs ft/min':>9s} "
-        f"{'model':>6s} {'OpenAP':>6s} {'ratio':>6s}  coverage"
+        f"{'model':>6s} {'AeroX':>6s} {'ratio':>6s}  coverage"
     )
     for i, r in enumerate(rows):
         print(
             f"  {r[0]:8s} {r[1]:5.2f} {r[2]:7.0f} {r[3]:8.0f} {r[4]:9.0f} "
             f"{ff[i]:6.0f} {ff_ref[i]:6.0f} {ff[i] / ff_ref[i]:6.3f}  {code[i]}"
         )
-    print("  fuel flow in kg/h; ratio = model / OpenAP")
+    print("  fuel flow in kg/h; ratio = model / AeroX")
     for p in ("cruise", "climb", "descent"):
         sel = (phase == p) & (code == "data")
         if sel.any():

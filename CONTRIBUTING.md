@@ -115,10 +115,10 @@ The maintainers need no flight data for the review.
    uv run neuralfuel check-model contributions/NAME/model.pt --base models/a320/nf-a320-cfm56_5b.pt --run contributions/NAME/run.json
    ```
 
-2. Comparison with OpenAP and with the current shared model.
+2. Comparison with AeroX fuel and with the current shared model.
 
    ```sh
-   uv run --group reference neuralfuel compare --model contributions/NAME/model.pt --against models/a320/nf-a320-cfm56_5b.pt
+   uv run neuralfuel compare --model contributions/NAME/model.pt --against models/a320/nf-a320-cfm56_5b.pt
    ```
 
    A maintainer with a BADA licence and a local BADA 4 folder (`NEURALFUEL_BADA`, or `bada_path` in the `[reference]` table of `local.toml`) also compares with BADA 4 (`TYPE` is the BADA name of the aircraft type). The output then holds ratios only.

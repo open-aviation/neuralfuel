@@ -12,7 +12,7 @@ Run each script from the repository root. The first comment line of each script 
 | [`06_train_synthetic.py`](06_train_synthetic.py) | the single-user cycle in Python: generate, adapter, check, prepare, train, validate, export | none | about 50 s |
 | [`07_federated_round.py`](07_federated_round.py) | one federated round: base model, two users with different coverage, protection, quality check, merge, error table | none | about 80 s |
 | [`08_local_offsets.py`](08_local_offsets.py) | private per-aircraft phase offsets: fit, apply, bias before and after | none | about 7 s |
-| [`09_compare_openap.py`](09_compare_openap.py) | the A320 recorder model against OpenAP on a small grid | `reference` | about 3 s |
+| [`09_compare_aerox.py`](09_compare_aerox.py) | the A320 recorder model against the AeroX CFM56-5B fuel model on a small grid | none | about 3 s |
 | [`10_osint_tier.py`](10_osint_tier.py) | Cruise fuel flow and coverage for four ACARS models. For the A320 CFM56-5B, compare ACARS and recorder predictions across cruise Mach and from descent to climb at constant speed. | none for tables, `examples` for `--plot` | about 3 s |
 
 Run times on 16 CPU cores with the default options. A script with a dependency group runs with `uv run --group NAME examples/SCRIPT.py`, for example:
@@ -22,7 +22,7 @@ uv run examples/01_predict.py
 uv run --group examples examples/02_cruise_performance.py --plot
 uv run --group examples examples/10_osint_tier.py --plot
 uv run --group casadi examples/05_casadi_optimize.py
-uv run --group reference examples/09_compare_openap.py
+uv run examples/09_compare_aerox.py
 ```
 
 `--plot` writes the PNG files into `examples/output/` (option `--out-dir`), which is in `.gitignore`.

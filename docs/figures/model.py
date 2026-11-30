@@ -116,33 +116,93 @@ def mlp_glyph(ax, cx, cy):
     ax.text(xi - 1.2, iy[1], r"$\ln\,(m/\delta)$", ha="right", va="center", **TEXT)
 
 
+def sketch(ax, x0, y0, w, h, xlabel, ylabel):
+    """Axes of a curve sketch with the origin at (x0, y0)."""
+    ax.plot([x0, x0, x0 + w], [y0 + h, y0, y0], color=AXIS, lw=1.0)
+    ax.text(x0 + w, y0 - 0.5, xlabel, ha="right", va="top", color=MUTED, fontsize=8)
+    ax.text(x0 - 0.5, y0 + h, ylabel, ha="right", va="top", color=MUTED, fontsize=8,
+            rotation=90)  # fmt: skip
+
+
+def curve(ax, x0, y0, w, h, fx, color=VIOLET, **kw):
+    """fx maps [0, 1] to [0, 1]; drawn inside the sketch axes."""
+    u = np.linspace(0, 1, 40)
+    ax.plot(x0 + 0.08 * w + 0.84 * w * u, y0 + h * (0.1 + 0.8 * fx(u)), color=color,
+            lw=1.6, **kw)  # fmt: skip
+
+
+def recorder_penalties(ax):
+    """Five shape penalties used when fitting the recorder MLP."""
+    cw, gap, cy0, ch = 18.4, 1.3, 82.5, 17.0
+    cards = [
+        ("P1", r"$\varepsilon \geq {-}0.005$", "convex in Mach", "Mach", "fuel flow"),
+        ("P2", r"$\varepsilon \geq {-}0.005$", "rises with mass", "mass", "fuel flow"),
+        ("P3", "all states", "rises with energy rate", r"$\varepsilon$", "fuel flow"),
+        ("P6", r"≥ 30,000 ft, $\varepsilon$ = 0", "air range falls at MMO", "Mach",
+         "air range"),
+        ("P7", "level flight", "at least as steep as drag", "Mach", "log"),
+    ]  # fmt: skip
+    xs = [1.4 + cw / 2 + i * (cw + gap) for i in range(len(cards))]
+    for (label, where, line, xl, yl), xc in zip(cards, xs, strict=True):
+        x0 = xc - cw / 2
+        box(ax, x0, cy0, cw, ch, INK2, fill=SURFACE, lw=0.9)
+        ax.text(x0 + 1.2, cy0 + ch - 1.6, label, ha="left", va="center", **TEXT,
+                fontweight="semibold")  # fmt: skip
+        ax.text(x0 + cw - 1.2, cy0 + ch - 1.6, where, ha="right", va="center",
+                color=MUTED, fontsize=8.5)  # fmt: skip
+        ax.text(xc, cy0 + 1.5, line, ha="center", va="center", color=INK2,
+                fontsize=9)  # fmt: skip
+        sx0, sy0, sw, sh = x0 + 3.2, cy0 + 4.6, cw - 6.0, 8.0
+        sketch(ax, sx0, sy0, sw, sh, xl, yl)
+        if label == "P1":
+            curve(ax, sx0, sy0, sw, sh, lambda u: 0.15 + 0.85 * u**2.6)
+        elif label == "P2":
+            curve(ax, sx0, sy0, sw, sh, lambda u: 0.25 + 0.5 * u)
+        elif label == "P3":
+            curve(ax, sx0, sy0, sw, sh, lambda u: 0.05 + 0.9 * u)
+        elif label == "P6":
+            curve(ax, sx0, sy0, sw, sh, lambda u: 0.95 - 3.2 * (u - 0.55) ** 2)
+            mx = sx0 + 0.08 * sw + 0.84 * sw * 0.85
+            ax.plot([mx, mx], [sy0, sy0 + sh], color=MUTED, lw=0.9, ls=(0, (3, 2)))
+            ax.text(mx, sy0 + sh + 0.2, "MMO", ha="center", va="bottom",
+                    color=MUTED, fontsize=8)  # fmt: skip
+        else:
+            curve(ax, sx0, sy0, sw, sh, lambda u: 0.05 + 0.25 * u + 0.4 * u**3,
+                  color=MUTED, ls=(0, (3, 2)))  # fmt: skip
+            curve(ax, sx0, sy0, sw, sh, lambda u: 0.25 + 0.25 * u + 0.5 * u**3)
+            ax.text(sx0 + sw * 0.5, sy0 + sh * 0.62, "fuel flow", ha="right",
+                    va="bottom", color=VIOLET, fontsize=8)  # fmt: skip
+            ax.text(sx0 + sw * 0.62, sy0 + sh * 0.2, "drag", ha="left", va="top",
+                    color=MUTED, fontsize=8)  # fmt: skip
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     out_dir_arg(ap)
     args = ap.parse_args()
 
-    fig, ax = plt.subplots(figsize=(10, 14.2))
+    fig, ax = plt.subplots(figsize=(10, 15.9))
     ax.set_xlim(-0.5, 100.5)
-    ax.set_ylim(-12.5, 129.5)
+    ax.set_ylim(-12.5, 146.5)
     ax.set_aspect("equal")
     ax.axis("off")
 
     # Recorder MLP: five inputs enter the network; temperature has its own path.
-    panel(ax, 81, 129, "A  Recorder MLP",
+    panel(ax, 81, 146, "A  Recorder MLP",
           "A320 with CFM56-5B engines · trained on fuel flow measured on board",
           VIOLET)  # fmt: skip
     ix, iw, bus = 1.5, 29.0, 35.0
-    mid = 109.5
+    mid = 126.5
     for y, sym, label in (
-        (118.5, r"$M$", "Mach number"),
-        (114.0, r"$\ln\,\delta$", "pressure ratio"),
-        (109.5, r"$\ln\,m$", "aircraft mass, kg"),
-        (105.0, r"$\sin\,\gamma$", "vertical speed / true airspeed"),
-        (100.5, r"$\mathrm{acc}_\mathrm{in}$", "inertial acceleration term"),
+        (135.5, r"$M$", "Mach number"),
+        (131.0, r"$\ln\,\delta$", "pressure ratio"),
+        (126.5, r"$\ln\,m$", "aircraft mass, kg"),
+        (122.0, r"$\sin\,\gamma$", "vertical speed / true airspeed"),
+        (117.5, r"$\mathrm{acc}_\mathrm{in}$", "inertial acceleration term"),
     ):
         feature(ax, ix, y, iw, sym, label)
         ax.plot([ix + iw, bus], [y, y], color=INK2, lw=1.2)
-    ax.plot([bus, bus], [100.5, 118.5], color=INK2, lw=1.2)
+    ax.plot([bus, bus], [117.5, 135.5], color=INK2, lw=1.2)
     arrow(ax, (bus, mid), (41, mid))
 
     box(ax, 41, mid - 6, 23, 12, VIOLET)
@@ -157,7 +217,7 @@ def main():
     ax.add_patch(Circle((px, mid), r, facecolor=SURFACE, edgecolor=INK2, lw=1.2))
     ax.text(px, mid, "+", ha="center", va="center", **TEXT)
     arrow(ax, (64, mid), (px - r, mid))
-    ty = 94.6
+    ty = 111.6
     feature(ax, ix, ty, iw, r"$\ln\,\mathrm{\theta}$", "static air temperature, K")
     ax.plot([ix + iw, px, px], [ty, ty, mid - r - 2], color=INK2, lw=1.2)
     arrow(ax, (px, mid - r - 2), (px, mid - r))
@@ -172,11 +232,9 @@ def main():
     ax.text(93.75, mid + 1.2, "fuel flow", ha="center", va="center", **TEXT,
             fontweight="semibold")  # fmt: skip
     ax.text(93.75, mid - 1.6, "kg/h", ha="center", va="center", **SMALL)
-    ax.text(1.5, 87.2, "Shape penalties during training", fontweight="semibold",
+    ax.text(1.5, 104.2, "Shape penalties during training", fontweight="semibold",
             ha="left", va="center", **TEXT)  # fmt: skip
-    ax.text(1.5, 83.8, "P1 Mach convexity  ·  P2 mass  ·  P3 energy rate  ·  "
-            "P6 specific air range at MMO  ·  P7 drag rise", ha="left",
-            va="center", color=INK2, fontsize=9.5)  # fmt: skip
+    recorder_penalties(ax)
 
     # ---- B. ACARS joint-energy model ---------------------------------------
     panel(ax, -12.0, 78.5, "B  ACARS joint-energy model",

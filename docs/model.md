@@ -38,7 +38,7 @@ Recorder training requires accurate on-board airspeed, temperature and mass. Whe
 
 ## Network and sizes
 
-![A. Five flight inputs feed the recorder MLP. Temperature supplies a separate correction. B. The ACARS neural network corrects the drag-based fuel estimate used in climb, cruise and descent.](img/model.png)
+![A. Five flight inputs feed the recorder MLP. Temperature supplies a separate correction. Five sketches show the recorder training penalties. B. The ACARS neural network corrects the drag-based fuel estimate used in climb, cruise and descent.](img/model.png)
 
 ### Recorder network
 

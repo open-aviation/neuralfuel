@@ -31,7 +31,7 @@ Exit codes:
 | [`prep`](#prep) | build 10 s blocks, steady windows and the split |
 | [`train`](#train) | train a model on prepared data |
 | [`release`](#release) | train both sizes (best seed by validation loss), validate and export ONNX |
-| [`release-osint`](#release-osint) | distil the grey box of a settings file into an OSINT-tier model of both sizes, check and export ONNX |
+| [`release-osint`](#release-osint) | distil an archived grey-box teacher using AeroX, check both network sizes and export ONNX |
 | [`validate`](#validate) | validation report (JSON, aggregate numbers only) |
 | [`export`](#export) | export the network to ONNX and compare with PyTorch |
 | [`contribute`](#contribute) | assemble weights, ONNX, run record and report in one folder |
@@ -142,7 +142,7 @@ Exit codes: 0, 1 (an ONNX file differs from PyTorch by 1e-4 or more in relative 
 
 `neuralfuel release-osint SETTINGS --out DIR [options] [--json]`
 
-Distils the grey box of the settings file into the sizes of `--sizes`, one network per seed, keeps the one with the lowest validation loss per size (the teacher term on the validation states), runs the checks of a model of a new type (`check-model` without `--base`) and exports it to ONNX. Writes `nf-<type>[-<engine>]-osint[-xs]` `.pt`, `.onnx`, `.run.json` and `.check.json` into `DIR`. The models have the tier `osint`, the accuracy statement of the settings file, the settings of the grey box (`teacher`) and the coverage with the data coverage of the table `data_coverage` (data source `fuel totals`). No flight data is read. The settings file and the distillation are described in [training.md](training.md). Do not write to `models/`.
+Requires an AeroX installation containing `aerox.models.fuel`. Distils the grey box of the settings file into the sizes of `--sizes`, one network per seed, keeps the one with the lowest validation loss per size (the teacher term on the validation states), runs the checks of a model of a new type (`check-model` without `--base`) and exports it to ONNX. Writes `nf-<type>[-<engine>]-osint[-xs]` `.pt`, `.onnx`, `.run.json` and `.check.json` into `DIR`. The models have the tier `osint`, the accuracy statement of the settings file, the settings of the grey box (`teacher`) and the coverage with the data coverage of the table `data_coverage` (data source `fuel totals`). No flight data is read. The settings file and the distillation are described in [training.md](training.md). Do not write to `models/`.
 
 | option | default | meaning |
 |---|---|---|

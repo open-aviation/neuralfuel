@@ -79,20 +79,9 @@ An `osint` model made by `release-osint` is distilled from a grey box (see below
 
 ## Grey box
 
-AeroX provides the standalone grey-box fuel model in `aerox.models.fuel` in checkouts that include the fuel module. For example, `build_fuel_model("A320", "cfm56_5b")` selects the cruise-calibrated engine-family fit. Its native flight-state API returns total fuel flow in kg/s. NeuralFuel's `GreyBox` adapter supplies archived teacher parameters to AeroX and exposes differentiable log fuel flow in kg/h. Installations with AeroX 0.7.1 use the bundled compatibility implementation. The shared neural OSINT checkpoints load independently of the grey-box calibration.
+AeroX implements the grey-box baseline and supplies 20 cruise calibrations for 16 aircraft types. Its flight-state API returns total flow in kg/s. For the A320 CFM56-5B benchmark, select `build_fuel_model("A320", engine_family="cfm56_5b")`. The engine law, thrust interface and descent limits are documented in [AeroX fuel flow](https://github.com/open-aviation/aerox/blob/main/docs/fuel.md).
 
-The grey box (`neuralfuel.greybox.GreyBox`) is a fuel model with few parameters and public physics. It takes the six inputs of the network and evaluates in torch, so the validation and the quality check run on it. The required thrust is
-
-    T = k_D D + m g eps,  D = 0.5 gamma p0 delta M² S CD(CL, M, h)
-
-with CD the closed-form drag model of aerox for the type (with wave drag), CL the lift coefficient of level flight with the aerox wing area S and h the ISA pressure altitude. The engine law is in corrected form (Tc = T / delta, Fc = F / (delta sqrt(theta))):
-
-    Tp     = s softplus(Tc / s),  s = 0.02 T_ref
-    Fc_pow = c0 exp(level) Tp (M / M_ref)^b (Tp / T_ref)^q
-    Fc     = (Fc_pow^4 + F_idle^4)^(1/4)
-    ln F   = ln delta + 0.5 ln theta + ln Fc
-
-c0 is the TSFC of one engine at its cruise point divided by the square root of theta at the cruise altitude, T_ref is the number of engines times the cruise thrust of one engine divided by delta at the cruise altitude, M_ref is the cruise Mach and F_idle is the number of engines times the idle fuel flow of one engine. These constants come from the ICAO engine databank table of aerox (`neuralfuel.greybox.engine_constants`), or the caller gives them. The parameters are the level (ln of a factor on c0), the Mach exponent b (default 0.47), the thrust exponent q (default 0) and the drag scale k_D (default 1). The level is fitted outside the package, for example to sparse fuel totals from open data; the package takes it as a number. The state is powered where Fc_pow is above F_idle. The idle floor is the ICAO idle fuel flow, which is too low in flight, so the grey box is not valid in descent.
+NeuralFuel calls AeroX when distilling or evaluating an archived teacher. The `GreyBox` adapter passes the engine constants and fitted coefficients from the saved settings, evaluates the six inputs with PyTorch gradients, and converts all three outputs (total, powered and idle) to log kg/h. Running a saved neural network requires only its weights and the normal inference dependencies. [Archived teacher setup](training.md#osint-tier-model-from-a-grey-box-release-osint)
 
 A network made in code (for example `FuelFlowNet.from_data`) and not trained with `train` has no coverage and no constraint settings, and has no aircraft-type settings unless they are given. Its saved file loads without them. `validate` then needs `--aircraft` (and `--engine`), and the validation uses the default constraint settings.
 

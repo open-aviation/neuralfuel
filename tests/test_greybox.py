@@ -6,6 +6,7 @@ workflow, not the accuracy of the distilled models."""
 import copy
 import json
 import math
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -98,12 +99,14 @@ def ac():
 
 @pytest.fixture(scope="module")
 def teacher(ac):
+    pytest.importorskip("aerox.models.fuel")
     return G.GreyBox(G.settings("a320", 0.2, "CFM56-5B4"), ac)
 
 
 @pytest.fixture(scope="module")
 def released(tmp_path_factory):
     """release-osint of the xs size with a tiny budget: (output folder, JSON output)."""
+    pytest.importorskip("aerox.models.fuel")
     d = tmp_path_factory.mktemp("osint")
     (d / "a320.toml").write_text(SETTINGS)
     from neuralfuel.cli import main
@@ -480,6 +483,7 @@ def test_release_osint_data_coverage_rules(capsys, tmp_path):
     bad = bad.replace("wd_t = [220, 340]", "wd_t = [60, 100]")
     p.write_text(SETTINGS.replace(table, bad))
     G.read_settings(p)  # each value is valid alone
+    pytest.importorskip("aerox.models.fuel")
     out = tmp_path / "out"
     code, res = run_cli(
         capsys, "release-osint", str(p), "--out", str(out), "--sizes", "xs", *FAST
@@ -665,7 +669,7 @@ def test_osint_tier_model_is_not_continued(capsys, released, syn_prepared, tmp_p
 def test_greybox_finite_far_below_idle_thrust(teacher):
     """In the low-thrust tail the idle floor dominates: output and gradient stay
     finite in float32 and float64 (Mach 0.78, 39,000 ft, 77 t, eps -0.20 gave NaN
-    with thrust_exp 0). At powered states the output is that of the closed form."""
+    with thrust_exp 0). The powered branch stays finite across the transition."""
     alt = 39000.0
     lnd = math.log(float(G.atmos.isa_delta(alt)))
     lnth = math.log(float(G.atmos.isa_temperature(alt)) / G.atmos.T0)
@@ -681,27 +685,6 @@ def test_greybox_finite_far_below_idle_thrust(teacher):
         assert torch.isfinite(f).all() and torch.isfinite(g).all(), dt
         assert torch.isfinite(pw).all() and (pw[0] < idle[0])
         assert float(f[0].detach()) == pytest.approx(float(idle[0].detach()), abs=1e-4)
-    # the closed form of the powered branch (docstring of neuralfuel.greybox)
-    t = copy.deepcopy(teacher).double()
-    level, b, q, k_d = t.params.unbind()
-    m, lnd_, lnm, sg, acc, _ = x.unbind(-1)
-    thrust = k_d * t.drag_n(m, lnd_, lnm) + torch.exp(lnm) * G.atmos.G0 * (sg + acc)
-    s = G.SOFT_THRUST * t.t_ref
-    tp = s * torch.nn.functional.softplus(thrust / torch.exp(lnd_) / s)
-    lnp = (
-        t.ln_c0
-        + level
-        + torch.log(tp)
-        + b * torch.log(m / t.m_ref)
-        + q * torch.log(tp / t.t_ref)
-    )
-    _, pw, _ = t.parts(x)
-    powered = thrust / torch.exp(lnd_) / s >= G.SOFT_THRUST_TAIL
-    assert powered.sum() > 20 and (~powered).sum() > 20
-    expected = (lnd_ + 0.5 * x[:, 5] + lnp)[powered]
-    # AeroX computes log kg/s then converts to log kg/h. Its softplus uses
-    # logaddexp, while PyTorch switches to the linear asymptote above 20.
-    torch.testing.assert_close(pw[powered], expected, rtol=0, atol=1e-10)
 
 
 class NanTeacher(torch.nn.Module):
@@ -841,18 +824,39 @@ def test_check_new_report_only_rows(released):
     assert not _in_data(box, x[x[:, 3] > 0.01]).any()  # no climb in the data
 
 
-def test_native_aerox_teacher_preserves_units_and_gradients(teacher, monkeypatch):
-    pytest.importorskip("aerox.models.fuel")
-    native = G.GreyBox(teacher.teacher, teacher.aircraft)
-    monkeypatch.setattr(G, "_aerox_fuel", lambda *_: None)
-    legacy = G.GreyBox(teacher.teacher, teacher.aircraft)
+def test_archived_teacher_units_and_gradient(teacher):
+    """Reference log kg/h and energy-rate derivatives from the pre-migration teacher."""
     x = torch.tensor(
         [[0.78, -1.2, 11.0, e, 0.003, -0.22] for e in (-0.2, -0.03, 0, 0.04)],
         dtype=torch.float64,
         requires_grad=True,
     )
-    for a, b in zip(native.parts(x), legacy.parts(x), strict=True):
-        torch.testing.assert_close(a, b, rtol=1e-8, atol=1e-8)
-        da = torch.autograd.grad(a.sum(), x, retain_graph=True)[0]
-        db = torch.autograd.grad(b.sum(), x, retain_graph=True)[0]
-        torch.testing.assert_close(da, db, rtol=1e-7, atol=1e-7)
+    total, powered, idle = teacher.parts(x)
+    assert total.tolist() == pytest.approx(
+        [5.3369098605, 7.3428343733, 7.9217884932, 8.3830448308], abs=1e-8, rel=0
+    )
+    assert powered.tolist() == pytest.approx(
+        [-63.5717428583, 7.3427524583, 7.9217804106, 8.3830435536], abs=1e-8, rel=0
+    )
+    assert idle.tolist() == pytest.approx([5.3369098605] * 4, abs=1e-8, rel=0)
+    gradient = torch.autograd.grad(total.sum(), x)[0][:, 3]
+    assert gradient.tolist() == pytest.approx([0, 26.13487383, 14.65143034, 9.23778412])
+
+
+def test_only_teacher_evaluation_requires_aerox_fuel(monkeypatch, ac):
+    monkeypatch.setitem(sys.modules, "aerox.models.fuel", None)
+    model = load(B789_XS)
+    x = torch.tensor([[0.78, -1.2, 12.0, 0.0, 0.0, -0.22]])
+    assert torch.isfinite(model(x)).all()
+    with pytest.raises(ValueError, match="requires aerox.models.fuel"):
+        G.GreyBox(G.settings("a320", 0.2, "CFM56-5B4"), ac)
+
+
+def test_distilled_checkpoint_predicts_without_teacher_backend(released, monkeypatch):
+    path = released[0] / "nf-a320-cfm56_5b-osint-xs.pt"
+    x = torch.tensor([[0.78, -1.2, 11.0, 0.0, 0.0, -0.22]])
+    expected = load(path)(x)
+    monkeypatch.setitem(sys.modules, "aerox.models.fuel", None)
+    archived = load(path)
+    assert archived.teacher is not None
+    torch.testing.assert_close(archived(x), expected)

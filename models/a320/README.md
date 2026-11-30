@@ -306,7 +306,7 @@ All models below were evaluated on the same clean-flight recorder test blocks at
 |---|---:|---:|---:|
 | Joint ACARS, standard and XS | 6.30% | 1.96% | 22.81% |
 | Previous direct MLP, standard | 8.10% | 2.94% | 38.35% |
-| Cruise-calibrated correction factor | 1.98% | 2.13% | 42.96% |
+| [AeroX cruise-calibrated correction factor](https://github.com/open-aviation/aerox/blob/main/docs/fuel.md) | 1.98% | 2.13% | 42.96% |
 | Recorder standard | 1.23% | 1.76% | 7.03% |
 
 The joint ACARS fit uses seed 41. Descent remains experimental despite the improvement on these two recorder aircraft.

@@ -39,6 +39,8 @@ The data region describes training interval midpoints. For ACARS models a state 
 
 The A320 CFM56-5B joint fit achieved 22.81% descent MAPE on independent high-altitude recorder flights. The recorder model achieved 7.03% on the same blocks. [A320 evidence](a320/README.md#independent-a320-cfm56-5b-recorder-comparison)
 
+The cruise-calibrated correction factor in the A320 comparison is the AeroX grey-box fuel model. To reproduce that row, select the CFM56-5B family in AeroX. To reproduce the direct-network row, load `load("a320", tier="osint", engine="cfm56_5b")` in NeuralFuel. [AeroX fuel model](https://github.com/open-aviation/aerox/blob/main/docs/fuel.md)
+
 ## Files
 
 Every ACARS fit ships PyTorch weights, an ONNX export, a `.run.json` with held-out errors and split counts, and a `.check.json` with shape and export checks. Recorder fits ship their `.validation.json` with the run record. A merged release uses `.merge.json`. Model names retain the aircraft, optional engine family, optional `-osint` tier and optional `-xs` size. [Training](../docs/training.md)

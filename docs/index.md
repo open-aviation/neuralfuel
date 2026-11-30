@@ -15,7 +15,7 @@ The training is federated. A user continues the training of a public shared mode
 | page | content |
 |---|---|
 | [quickstart.md](quickstart.md) | install, the synthetic quick start, run times |
-| [model.md](model.md) | inputs and output, network and sizes, tiers, the grey box, file names, temperature rule, loss and constraints, the rules of the method, limits |
+| [model.md](model.md) | inputs and output, recorder and direct ACARS architectures, tiers, the archived AeroX teacher, file names, temperature rule, loss and constraints, the rules of the method, limits |
 | [data.md](data.md) | suitable data, the schema, adapters, the checks, privacy rules |
 | [training.md](training.md) | prepare, train from scratch and continued, settings, run record, both sizes, `release`, direct ACARS interval training, legacy distillation, `release-osint` |
 | [validation.md](validation.md) | every test of the validation report and how to read it |

@@ -1,33 +1,4 @@
-"""Grey-box fuel-flow model: aerox drag and a corrected engine law.
-
-Required thrust in the still-air form of the model inputs (eps = sin_gamma + acc_in):
-
-    T = k_D D + m g eps,  D = 0.5 gamma p0 delta M^2 S CD(CL, M, h)
-
-CD is the closed-form drag model of aerox for the type (aerox.models.drag,
-build_drag_model(...).expression(), with wave drag), evaluated in torch. CL is that of
-level flight (lift = weight) with the aerox wing area S, and h is the ISA pressure
-altitude, so D at a fixed Mach, pressure altitude and mass does not depend on the
-temperature.
-
-Engine law in corrected form (Tc = T / delta, Fc = F / (delta sqrt(theta))):
-
-    Tp     = s softplus(Tc / s),  s = 0.02 T_ref            (thrust kept positive)
-    Fc_pow = c0 exp(level) Tp (M / M_ref)^b (Tp / T_ref)^q
-    Fc     = (Fc_pow^4 + F_idle^4)^(1/4)                    (smooth idle floor)
-    ln F   = ln delta + 0.5 ln theta + ln Fc
-
-computed in logarithms (ln Tp linear in Tc below Tc / s = SOFT_THRUST_TAIL, where it
-equals ln s + Tc / s to float rounding), so the output and its gradient stay finite far
-below idle thrust in float32 and float64. Here c0 = TSFC at the cruise point /
-sqrt(theta at the cruise altitude, ISA), T_ref = n x cruise thrust of one engine / delta
-at the cruise altitude, M_ref the cruise Mach and F_idle = n x idle fuel flow of one
-engine (n engines). The engine constants come from the ICAO engine databank table of
-aerox (`engine_constants`) or from the caller. Parameters: `level` (ln of a factor on
-c0; it is fitted outside the package, for example to sparse fuel totals from open data,
-and is an input number here), `mach_exp` b, `thrust_exp` q and `drag_scale` k_D. The
-temperature rule is the fixed rule of neuralfuel (exponent 0.5), so the model takes the
-same six inputs as the network (neuralfuel.prep.FEATURES).
+"""Archived teacher settings and a PyTorch adapter for the AeroX fuel model.
 
 The settings of a grey box (TEACHER) are a JSON-ready dict; a network distilled from
 it (neuralfuel.train.distil) stores them in the model file (FuelFlowNet.teacher) and
@@ -82,10 +53,6 @@ ENGINE_KEYS = (
 )
 PARAMETERS = ("level", "mach_exp", "thrust_exp", "drag_scale")
 DEFAULTS = {"mach_exp": 0.47, "thrust_exp": 0.0, "drag_scale": 1.0}
-SOFT_THRUST = 0.02  # scale of the smooth thrust floor, share of T_ref
-# lower bound of Tc / s in the smooth thrust floor: below it ln Tp is linear in Tc
-# (softplus(-30) = 9.4e-14, so ln softplus(u) = u to 5e-14; float32 does not underflow)
-SOFT_THRUST_TAIL = -30.0
 IDLE_POWER = 4.0  # exponent of the smooth maximum of the powered and idle flows
 # teacher deviation: still-air states over the type envelope at powered states
 DEVIATION_EPS = (-0.005, 0.08)
@@ -195,15 +162,6 @@ def settings(type_: str, level: float, engine: str | None = None, **values) -> d
     return out
 
 
-def _alt_m(delta):
-    """ISA pressure altitude (m) from delta (torch, both layers)."""
-    tropo = (1.0 - delta ** (1.0 / atmos.EXP_P)) * atmos.T0 / atmos.LAPSE
-    strato = atmos.H_TROP - atmos.R_GAS * atmos.T_TROP / atmos.G0 * torch.log(
-        delta / atmos.DELTA_TROP
-    )
-    return torch.where(delta > atmos.DELTA_TROP, tropo, strato)
-
-
 class _TorchXP:
     """The array functions that the aerox drag expression uses, in torch."""
 
@@ -218,12 +176,15 @@ class _TorchXP:
 
 
 def _aerox_fuel(airframe, settings):
-    """Use archived coefficients with the native AeroX fuel model when available."""
+    """Rebuild the AeroX fuel model with the coefficients saved by distillation."""
     try:
         from aerox.models.fuel import FuelParameters, build_fuel_model
     except ModuleNotFoundError as exc:
         if exc.name == "aerox.models.fuel":
-            return None  # AeroX 0.7.1
+            raise ValueError(
+                "Evaluating an archived grey-box teacher requires aerox.models.fuel. "
+                "Install an AeroX checkout with the fuel model in this environment."
+            ) from exc
         raise
     params = FuelParameters(
         n_engines=settings["n_engines"],
@@ -249,28 +210,18 @@ class GreyBox(nn.Module):
         if problems:
             raise ValueError("; ".join(problems))
         from aerox import load_aircraft
-        from aerox.models.drag import build_drag_model
 
         from .drag import aerox_drag_model
 
         aerox_drag_model(settings["type"])  # drag.Unavailable without wave drag
         rec = load_aircraft(settings["type"].upper())
         self._fuel = _aerox_fuel(rec, settings)
-        self.expr = (
-            self._fuel.drag if self._fuel else build_drag_model(rec).expression()
-        )
-        self.area = float(rec.wing.area)
+        self.expr = self._fuel.drag
+        self.area = self._fuel.area_m2
         self.teacher = dict(settings)
-        s = settings
-        n = s["n_engines"]
-        theta_cr = float(atmos.isa_temperature(s["cruise_alt_ft"])) / atmos.T0
-        delta_cr = float(atmos.isa_delta(s["cruise_alt_ft"]))
-        self.ln_c0 = math.log(s["tsfc_cruise"] * 3600.0 / math.sqrt(theta_cr))
-        self.t_ref = n * s["cruise_thrust_n"] / delta_cr  # corrected, N
-        self.m_ref = s["cruise_mach"]
-        self.ln_idle = math.log(n * s["idle_ff_kgs"] * 3600.0)  # kg/h
         self.register_buffer(
-            "params", torch.tensor([s[k] for k in PARAMETERS], dtype=torch.float64)
+            "params",
+            torch.tensor([settings[k] for k in PARAMETERS], dtype=torch.float64),
         )
         self.register_buffer("theta_exp", torch.tensor(0.5, dtype=torch.float64))
         self.temperature = "fixed"
@@ -290,49 +241,14 @@ class GreyBox(nn.Module):
 
     def drag_n(self, mach, ln_delta, ln_m):
         """Drag (N) in level flight (lift = weight)."""
-        if self._fuel is not None:
-            return self._fuel.drag_n(mach, ln_delta, ln_m, xp=_TorchXP)
-        delta = torch.exp(ln_delta)
-        q_s = 0.5 * atmos.GAMMA * atmos.P0 * delta * mach**2 * self.area
-        cl = torch.exp(ln_m) * atmos.G0 / q_s
-        cd = self.expr.drag_coefficient(cl, mach, h=_alt_m(delta), xp=_TorchXP)
-        return q_s * cd
+        return self._fuel.drag_n(mach, ln_delta, ln_m, xp=_TorchXP)
 
     def parts(self, x):
-        """(ln F, ln F of the powered branch, ln F of the idle floor) at inputs x
-        (..., 6); the state is powered where the powered branch is above the
-        floor."""
-        if self._fuel is not None:
-            logs = self._fuel.log_flow_parts(
-                *x.unbind(-1),
-                xp=_TorchXP,
-                coefficients=self.params.to(x.dtype).unbind(),
-            )
-            return tuple(value + math.log(3600.0) for value in logs)
-        mach, lnd, lnm, sg, acc, lnth = x.unbind(-1)
-        level, b, q, k_d = self.params.to(x.dtype).unbind()
-        t = k_d * self.drag_n(mach, lnd, lnm) + torch.exp(lnm) * atmos.G0 * (sg + acc)
-        s = SOFT_THRUST * self.t_ref
-        u = t / torch.exp(lnd) / s
-        # below SOFT_THRUST_TAIL, ln Tp = ln s + u to float rounding: Tp is taken at
-        # the tail bound and ln Tp continued linearly, so Tp does not underflow to 0
-        # (log(0) and 0 x log(0) for thrust_exp 0); above it the formula, the output
-        # and the gradient are unchanged
-        uc = torch.clamp(u, min=SOFT_THRUST_TAIL)
-        tp = s * nn.functional.softplus(uc)
-        lnp = (
-            self.ln_c0
-            + level
-            + torch.log(tp)
-            + b * torch.log(mach / self.m_ref)
-            + q * torch.log(tp / self.t_ref)
+        """Log total, powered and idle flow in kg/h at the six network inputs."""
+        logs = self._fuel.log_flow_parts(
+            *x.unbind(-1), xp=_TorchXP, coefficients=self.params.to(x.dtype).unbind()
         )
-        tail = u < SOFT_THRUST_TAIL
-        lnp = torch.where(tail, lnp + (1 + q) * (u - uc), lnp)
-        lni = torch.full_like(lnp, self.ln_idle)
-        lnfc = torch.logaddexp(IDLE_POWER * lnp, IDLE_POWER * lni) / IDLE_POWER
-        base = lnd + self.theta_exp.to(x.dtype) * lnth
-        return base + lnfc, base + lnp, base + lni
+        return tuple(value + math.log(3600.0) for value in logs)
 
     def forward(self, x):
         """x: (..., 6) inputs -> ln fuel flow (kg/h), shape (...)."""

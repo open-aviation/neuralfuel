@@ -2,7 +2,7 @@
 
 All 16 aircraft types have fuel-flow networks trained directly on fuel burned between public ACARS reports. Each aircraft and engine configuration has one compact structured fit. The standard and XS names both load those weights. The A320 CFM56-5B also has both sizes trained on recorder measurements. `load("a320")` selects the standard recorder model. `load("a320", tier="osint")` selects the ACARS model for all engines. An explicit engine family selects that variant. [Load a model](../docs/use.md)
 
-![In panel A, the ACARS neural network adjusts the drag-based fuel estimate using Mach and mass divided by pressure ratio. In panel B, the recorder network predicts fuel flow from measured flight conditions.](../docs/img/model.png)
+![A. Five flight inputs feed the recorder MLP. Temperature supplies a separate correction. B. The ACARS neural network corrects the drag-based fuel estimate used in climb, cruise and descent.](../docs/img/model.png)
 
 ## Direct ACARS models
 

@@ -121,14 +121,65 @@ def main():
     out_dir_arg(ap)
     args = ap.parse_args()
 
-    fig, ax = plt.subplots(figsize=(10, 13))
+    fig, ax = plt.subplots(figsize=(10, 14.2))
     ax.set_xlim(-0.5, 100.5)
-    ax.set_ylim(-50.0, 79)
+    ax.set_ylim(-12.5, 129.5)
     ax.set_aspect("equal")
     ax.axis("off")
 
-    # ---- A. ACARS joint-energy model ---------------------------------------
-    panel(ax, -12.0, 78.5, "A  ACARS joint-energy model",
+    # Recorder MLP: five inputs enter the network; temperature has its own path.
+    panel(ax, 81, 129, "A  Recorder MLP",
+          "A320 with CFM56-5B engines · trained on fuel flow measured on board",
+          VIOLET)  # fmt: skip
+    ix, iw, bus = 1.5, 29.0, 35.0
+    mid = 109.5
+    for y, sym, label in (
+        (118.5, r"$M$", "Mach number"),
+        (114.0, r"$\ln\,\delta$", "pressure ratio"),
+        (109.5, r"$\ln\,m$", "aircraft mass, kg"),
+        (105.0, r"$\sin\,\gamma$", "vertical speed / true airspeed"),
+        (100.5, r"$\mathrm{acc}_\mathrm{in}$", "inertial acceleration term"),
+    ):
+        feature(ax, ix, y, iw, sym, label)
+        ax.plot([ix + iw, bus], [y, y], color=INK2, lw=1.2)
+    ax.plot([bus, bus], [100.5, 118.5], color=INK2, lw=1.2)
+    arrow(ax, (bus, mid), (41, mid))
+
+    box(ax, 41, mid - 6, 23, 12, VIOLET)
+    ax.text(52.5, mid + 3.3, "Recorder MLP", ha="center", va="center", **TEXT,
+            fontweight="semibold")  # fmt: skip
+    ax.text(52.5, mid, "3 softplus layers", ha="center", va="center", **TEXT)
+    ax.text(
+        52.5, mid - 3.1, "64 units each (XS: 32)", ha="center", va="center", **SMALL
+    )
+
+    px, r = 71.0, 1.6
+    ax.add_patch(Circle((px, mid), r, facecolor=SURFACE, edgecolor=INK2, lw=1.2))
+    ax.text(px, mid, "+", ha="center", va="center", **TEXT)
+    arrow(ax, (64, mid), (px - r, mid))
+    ty = 94.6
+    feature(ax, ix, ty, iw, r"$\ln\,\mathrm{\theta}$", "static air temperature, K")
+    ax.plot([ix + iw, px, px], [ty, ty, mid - r - 2], color=INK2, lw=1.2)
+    arrow(ax, (px, mid - r - 2), (px, mid - r))
+    ax.text(35, ty + 1, r"fixed temperature correction: $0.5\,\ln\,\mathrm{\theta}$",
+            ha="left", va="bottom", **SMALL)  # fmt: skip
+    box(ax, 76, mid - 2, 6, 4, INK2, fill=SURFACE)
+    ax.text(79, mid, r"$\ln\,F$", ha="center", va="center", **TEXT)
+    arrow(ax, (px + r, mid), (76, mid))
+    arrow(ax, (82, mid), (88, mid))
+    ax.text(85, mid + 1, "exp", ha="center", va="bottom", **SMALL)
+    box(ax, 88, mid - 4, 11.5, 8, AQUA)
+    ax.text(93.75, mid + 1.2, "fuel flow", ha="center", va="center", **TEXT,
+            fontweight="semibold")  # fmt: skip
+    ax.text(93.75, mid - 1.6, "kg/h", ha="center", va="center", **SMALL)
+    ax.text(1.5, 87.2, "Shape penalties during training", fontweight="semibold",
+            ha="left", va="center", **TEXT)  # fmt: skip
+    ax.text(1.5, 83.8, "P1 Mach convexity  ·  P2 mass  ·  P3 energy rate  ·  "
+            "P6 specific air range at MMO  ·  P7 drag rise", ha="left",
+            va="center", color=INK2, fontsize=9.5)  # fmt: skip
+
+    # ---- B. ACARS joint-energy model ---------------------------------------
+    panel(ax, -12.0, 78.5, "B  ACARS joint-energy model",
           "one model per aircraft and engine configuration · "
           "tier osint, fitted to ACARS interval burn", BLUE)  # fmt: skip
     # State inputs; M, ln δ and ln m go to the drag estimate and the correction MLP.
@@ -272,59 +323,6 @@ def main():
         ax.text(5.6, y + 1.2, l1, ha="left", va="center", color=INK2, fontsize=9.5)
         ax.text(5.6, y - 1.6, l2, ha="left", va="center", color=INK2, fontsize=9.5)
     response(ax, 55.0, -6.5, 29.0, 11.5)
-
-    # ---- B. Recorder MLP ---------------------------------------------------
-    panel(ax, -49.0, -14.5, "B  Recorder MLP",
-          "A320 with CFM56-5B engines · tier recorder · trained on measured "
-          "on-board fuel flow", VIOLET)  # fmt: skip
-    my = -28.5
-    box(ax, ix, my - 4.2, 21.0, 8.4, INK2, fill=SURFACE, lw=1.0)
-    ax.text(ix + 10.5, my + 1.5, r"$M$ · $\ln\,\delta$ · $\ln\,m$", ha="center",
-            va="center", **TEXT)  # fmt: skip
-    ax.text(ix + 10.5, my - 1.7, r"$\sin\,\gamma$ · $\mathrm{acc}_\mathrm{in}$",
-            ha="center", va="center", **TEXT)  # fmt: skip
-    mx0, mw, mh = 31.0, 25.0, 11.0
-    box(ax, mx0, my - mh / 2, mw, mh, VIOLET)
-    ax.text(mx0 + mw / 2, my + 3.0, "MLP", ha="center", va="center", **TEXT,
-            fontweight="semibold")  # fmt: skip
-    ax.text(mx0 + mw / 2, my - 0.2, "3 × 64 softplus", ha="center", va="center",
-            color=INK2, fontsize=9.5)  # fmt: skip
-    ax.text(mx0 + mw / 2, my - 3.2, "XS 3 × 32", ha="center", va="center",
-            color=MUTED, fontsize=9)  # fmt: skip
-    arrow(ax, (ix + 21.0, my), (mx0, my))
-    px, r2 = 63.0, 1.6
-    ax.add_patch(Circle((px, my), r2, facecolor=SURFACE, edgecolor=INK2, lw=1.2))
-    ax.text(px, my + 0.1, "+", ha="center", va="center", fontsize=12, color=INK)
-    arrow(ax, (mx0 + mw, my), (px - r2, my))
-    ax.text((mx0 + mw + px - r2) / 2, my + 0.8, "$g$", ha="center", va="bottom",
-            color=INK2, fontsize=9.5)  # fmt: skip
-    ty = -39.5
-    feature(ax, ix, ty, iw, r"$\ln\,\mathrm{\theta}$", "SAT, K")
-    ax.plot([ix + iw, px, px], [ty, ty, my - r2 - 3.0], color=INK2, lw=1.2)
-    arrow(ax, (px, my - r2 - 3.0), (px, my - r2))
-    ax.text(31.0, ty + 1.0, r"$0.5\,\ln\,\mathrm{\theta}$ · fixed exponent",
-            ha="left", va="bottom", color=INK2, fontsize=9.5)  # fmt: skip
-    lx0, lw = 72.0, 6.5
-    box(ax, lx0, my - 2.0, lw, 4.0, VIOLET, fill=SURFACE, lw=1.0)
-    ax.text(lx0 + lw / 2, my, r"$\ln\,F$", ha="center", va="center", **TEXT)
-    arrow(ax, (px + r2, my), (lx0, my))
-    ox0 = 87.0
-    box(ax, ox0, my - 4.0, 12.5, 8.0, AQUA)
-    ax.text(ox0 + 6.25, my + 1.2, "fuel flow", ha="center", va="center", **TEXT,
-            fontweight="semibold")  # fmt: skip
-    ax.text(ox0 + 6.25, my - 1.6, "kg/h", ha="center", va="center", color=INK2,
-            fontsize=9.5)  # fmt: skip
-    arrow(ax, (lx0 + lw, my), (ox0, my))
-    ax.text((lx0 + lw + ox0) / 2, my + 0.7, "exp", ha="center", va="bottom",
-            color=INK2, fontsize=9)  # fmt: skip
-    pen1 = "Shape penalties on random states: P1 convex in Mach · P2 rises with mass"
-    pen2 = (
-        "P3 rises with "
-        + EPS
-        + " · P6 air range falls at MMO · P7 at least as steep as drag"
-    )
-    ax.text(1.5, -45.1, pen1, ha="left", va="center", color=INK2, fontsize=9.5)
-    ax.text(1.5, -47.5, pen2, ha="left", va="center", color=INK2, fontsize=9.5)
 
     save(fig, "model.png", args.out_dir)
 

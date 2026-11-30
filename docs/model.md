@@ -38,11 +38,20 @@ Recorder training requires accurate on-board airspeed, temperature and mass. Whe
 
 ## Network and sizes
 
-![In panel A, the ACARS neural network adjusts the drag-based fuel estimate using Mach and mass divided by pressure ratio. In panel B, the recorder network predicts fuel flow from measured flight conditions.](img/model.png)
+![A. Five flight inputs feed the recorder MLP. Temperature supplies a separate correction. B. The ACARS neural network corrects the drag-based fuel estimate used in climb, cruise and descent.](img/model.png)
+
+### Recorder network
+
+In panel A, five inputs feed the recorder MLP: Mach number, log pressure ratio, log mass, geometric vertical speed divided by true airspeed, and the inertial acceleration term. The model standardizes these inputs and passes them through three hidden layers of softplus units. It restores the output scale, adds the fixed temperature correction (0.5 × ln θ), and returns log fuel flow. The standard and XS models are trained independently.
+
+| Size | Units per hidden layer | Fitted parameters |
+|---|---:|---:|
+| `standard` | 64 | 8,769 |
+| `xs` | 32 | 2,337 |
 
 ### Direct ACARS network
 
-**The neural network in panel A corrects the fuel flow estimated from drag.** Its two inputs are Mach and the log of mass divided by pressure ratio. They feed a hidden layer of 12 tanh units and one output. The model adds this correction to its estimate of log fuel flow. This gives the fuel flow for holding altitude and speed.
+**The neural network in panel B corrects the fuel flow estimated from drag.** Its two inputs are Mach and the log of mass divided by pressure ratio. They feed a hidden layer of 12 tanh units and one output. The model adds this correction to its estimate of log fuel flow. This gives the fuel flow for holding altitude and speed.
 
 Cruise and climb measurements tell the model how much fuel it takes to hold steady flight and how much extra fuel it takes to climb or accelerate. Training starts with cruise, then fits both quantities using cruise and climb together. Descent training keeps that fit fixed and uses measured descent burn to learn how far fuel flow drops as the aircraft loses energy. The training target in each case is the fuel burned between ACARS reports. [Direct ACARS interval training](training.md#direct-acars-interval-training)
 
@@ -55,15 +64,6 @@ At every flight state, the model runs the same small network and then adjusts st
 | **Negative** | Starts from the same steady estimate and reduces flow toward a fitted idle floor as energy loss increases. In a constant-speed descent, gravity supplies part of the power needed to overcome drag. |
 
 A descending aircraft that accelerates can have ε close to zero. Its predicted fuel flow can therefore be close to steady-flight flow even though the report labels the aircraft as descending. Each aircraft and engine configuration has one 81-parameter model (`joint-energy-v1`). The `standard` and `xs` entries load the same weights. [Phase validation](validation.md#interval-trained-phase-models)
-
-### Recorder network
-
-The recorder model is a multilayer perceptron with three hidden layers of softplus units. It standardizes its inputs and output using constants stored with the weights. The two sizes are independently trained.
-
-| Size | Units per hidden layer | Fitted parameters |
-|---|---:|---:|
-| `standard` | 64 | 8,769 |
-| `xs` | 32 | 2,337 |
 
 ### Temperature rule
 

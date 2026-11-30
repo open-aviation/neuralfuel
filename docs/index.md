@@ -2,7 +2,7 @@
 
 neuralfuel trains, validates and shares small neural-network models of aircraft fuel flow. A model gives the total fuel flow of one aircraft type from Mach, pressure altitude, mass, two energy-rate inputs and the static air temperature. It is trained on flight data with accurate airspeed, mass and fuel flow, with physical constraints. Quick access recorder (QAR) data is one example of suitable data; any source with these quantities at 1 Hz can be used through an adapter.
 
-The training is federated. A user continues the training of a public shared model on local data and shares only the model and aggregate records. A maintainer combines the contributions of several users into the next shared model without flight data. The shared models are in [`models/`](../models/README.md): `recorder` models of the A320, trained on flight-recorder data, and `osint` models of 16 types, trained directly on burn between public ACARS reports for climb and cruise.
+The training is federated. A user continues the training of a public shared model on local data and shares only the model and aggregate records. A maintainer combines the contributions of several users into the next shared model without flight data. The shared models are in [`models/`](../models/README.md): `recorder` models of the A320, trained on flight-recorder data, and `osint` models of 16 types, trained jointly on climb and cruise burn between public ACARS reports.
 
 ## Who it is for
 

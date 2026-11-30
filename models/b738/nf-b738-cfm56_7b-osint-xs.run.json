@@ -1,11 +1,6 @@
 {
   "method": "direct ACARS interval burn",
-  "weights_sha256": "61668dc70faca993ac23955c60adabc3d9c6c3931784a3cf5af23d24e9726d78",
   "tier": "osint",
-  "seed": 17,
-  "steps": 19500,
-  "selected_step": 18000,
-  "validation_loss": 0.006700027767995683,
   "coverage": {
     "format": "neuralfuel-coverage-1",
     "data": {
@@ -337,8 +332,6 @@
       "cruise"
     ]
   },
-  "regularized_descent": true,
-  "descent_soft_floor_kgh": 934.56103515625,
   "counts": {
     "test": {
       "climb": {
@@ -392,25 +385,40 @@
       }
     }
   },
+  "architecture": "joint-energy-v1",
+  "seed": 41,
+  "training_schedule": "joint climb and cruise after cruise warm start",
+  "descent_training": "tracked",
+  "regularized_descent": true,
   "heldout": {
     "climb": {
-      "interval_mape_pct": 7.473667621612549,
-      "interval_median_ape_pct": 5.804903030395508,
-      "interval_bias_pct": -0.23536935448646545,
-      "level_only_mape_pct": 16.846651077270508
+      "interval_mape_pct": 8.519991874694824,
+      "aircraft_mape_pct": 8.632848739624023,
+      "tracked_intervals": 155
     },
     "cruise": {
-      "interval_mape_pct": 9.35661792755127,
-      "interval_median_ape_pct": 6.666642189025879,
-      "interval_bias_pct": 3.835432767868042,
-      "level_only_mape_pct": 9.35661792755127
+      "interval_mape_pct": 8.882608413696289,
+      "aircraft_mape_pct": 14.798842430114746,
+      "tracked_intervals": 139
     },
     "descent": {
-      "interval_mape_pct": 12.522307395935059,
-      "interval_median_ape_pct": 9.326751708984375,
-      "interval_bias_pct": 2.534386157989502,
-      "level_only_mape_pct": 54.344635009765625
+      "interval_mape_pct": 16.345767974853516,
+      "aircraft_mape_pct": 16.20705795288086,
+      "tracked_intervals": 326
     }
   },
-  "mach_curvature_margin": 4e-05
+  "training_objectives": {
+    "warmup": {
+      "loss": 0.005323706105913084,
+      "iterations": 100
+    },
+    "joint": {
+      "loss": 0.005075699258232121,
+      "iterations": 100,
+      "cost_kg_per_nh": 0.1715804487466812
+    }
+  },
+  "research_conversion_max_relative_error": 3.814704541582614e-06,
+  "weights_sha256": "7f2e6be6bf501f4390ca7d80d63909017547bc107c02a46a6ac88413df21fb88",
+  "size": "xs"
 }

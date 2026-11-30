@@ -208,12 +208,33 @@ class _TorchXP:
     """The array functions that the aerox drag expression uses, in torch."""
 
     log, sqrt, exp, sin = torch.log, torch.sqrt, torch.exp, torch.sin
+    where, logaddexp = torch.where, torch.logaddexp
 
     @staticmethod
     def maximum(a, b):
         if torch.is_tensor(b):
             return torch.maximum(a, b)
         return torch.clamp(a, min=b)
+
+
+def _aerox_fuel(airframe, settings):
+    """Use archived coefficients with the native AeroX fuel model when available."""
+    try:
+        from aerox.models.fuel import FuelParameters, build_fuel_model
+    except ModuleNotFoundError as exc:
+        if exc.name == "aerox.models.fuel":
+            return None  # AeroX 0.7.1
+        raise
+    params = FuelParameters(
+        n_engines=settings["n_engines"],
+        tsfc_cruise=settings["tsfc_cruise"],
+        cruise_thrust_n=settings["cruise_thrust_n"],
+        cruise_mach=settings["cruise_mach"],
+        cruise_alt_m=settings["cruise_alt_ft"] * atmos.FT,
+        idle_ff_kgs=settings["idle_ff_kgs"],
+        **{k: settings[k] for k in PARAMETERS},
+    )
+    return build_fuel_model(airframe, parameters=params)
 
 
 class GreyBox(nn.Module):
@@ -234,7 +255,10 @@ class GreyBox(nn.Module):
 
         aerox_drag_model(settings["type"])  # drag.Unavailable without wave drag
         rec = load_aircraft(settings["type"].upper())
-        self.expr = build_drag_model(rec).expression()
+        self._fuel = _aerox_fuel(rec, settings)
+        self.expr = (
+            self._fuel.drag if self._fuel else build_drag_model(rec).expression()
+        )
         self.area = float(rec.wing.area)
         self.teacher = dict(settings)
         s = settings
@@ -266,6 +290,8 @@ class GreyBox(nn.Module):
 
     def drag_n(self, mach, ln_delta, ln_m):
         """Drag (N) in level flight (lift = weight)."""
+        if self._fuel is not None:
+            return self._fuel.drag_n(mach, ln_delta, ln_m, xp=_TorchXP)
         delta = torch.exp(ln_delta)
         q_s = 0.5 * atmos.GAMMA * atmos.P0 * delta * mach**2 * self.area
         cl = torch.exp(ln_m) * atmos.G0 / q_s
@@ -276,6 +302,13 @@ class GreyBox(nn.Module):
         """(ln F, ln F of the powered branch, ln F of the idle floor) at inputs x
         (..., 6); the state is powered where the powered branch is above the
         floor."""
+        if self._fuel is not None:
+            logs = self._fuel.log_flow_parts(
+                *x.unbind(-1),
+                xp=_TorchXP,
+                coefficients=self.params.to(x.dtype).unbind(),
+            )
+            return tuple(value + math.log(3600.0) for value in logs)
         mach, lnd, lnm, sg, acc, lnth = x.unbind(-1)
         level, b, q, k_d = self.params.to(x.dtype).unbind()
         t = k_d * self.drag_n(mach, lnd, lnm) + torch.exp(lnm) * atmos.G0 * (sg + acc)

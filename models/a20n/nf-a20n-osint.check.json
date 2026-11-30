@@ -1,5 +1,5 @@
 {
-  "weights_sha256": "75a0346dea36c38dd9ddbc18811dff71ea7b93e03228daf933d9905218b3b938",
+  "weights_sha256": "3245693189e1531d8761f663a6c461f753bb0d2040e94037cd6bed8b08d315dd",
   "checks": [
     {
       "check": "declared_region",
@@ -35,11 +35,11 @@
     },
     {
       "check": "constraints",
-      "value": 3.8602238602238605,
+      "value": 2.4788424788424788,
       "warn": 1.0,
       "fail": 15.85,
       "status": "warn",
-      "note": "P1 3.05, P2 3.86, P3 2.77, P6 0.91; no P7 settings"
+      "note": "P1 2.48, P2 0.00, P3 0.00, P6 0.00; no P7 settings"
     }
   ],
   "skipped": [
@@ -104,5 +104,5 @@
   "finite_outputs": true,
   "ok": true,
   "warnings": 1,
-  "onnx_max_rel_diff": 9.536747711536009e-07
+  "onnx_max_rel_diff": 3.814704541582614e-06
 }

@@ -139,7 +139,13 @@ uv run neuralfuel release work/prep --out work/models --aircraft a320 --engine c
 
 ## Direct ACARS interval training
 
-The shared OSINT models use the curated ACARS interval dataset. From a source checkout, fit the networks to a separate destination, then check the weights and export ONNX.
+The shared OSINT fits use measured ACARS interval burn. After initializing the steady-flight surface on cruise observations, climb and cruise losses can update both that surface and the fuel cost of gaining energy. A bounded neural correction adjusts the drag-based estimate. Where available, the training recipe uses engine databank priors. The powered fit integrates eight representative states along matched trajectories or uses three-point Simpson integration over endpoints. Full-batch L-BFGS fits a panel of up to 3,072 sampled intervals per phase. Each of the 20 configurations retains seed 41, which passed the physical checks for every configuration.
+
+A second stage freezes the powered fit. Twelve configurations fit a negative-energy response on predominantly descending trajectories from at least three training aircraft and 30 intervals. The other eight use a regularized symmetric loss on descent intervals, including endpoints when trajectories are unavailable. Each run record identifies the descent fit. Both OSINT size names use the same checkpoint. [Model architecture](model.md#network-and-sizes)
+
+### Conventional MLP comparison
+
+The following trainer fits the earlier direct MLP architecture to the same curated dataset. From a source checkout, fit the comparison networks to a separate destination, then check the weights and export ONNX.
 
 ```sh
 uv run tools/train_acars.py --intervals "$ACARS_INTERVALS" --out work/interval-models

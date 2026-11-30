@@ -99,13 +99,17 @@ Three measurements describe different uses of a phase model:
 
 Record the source of mass as well as the source of airspeed. An interval evaluated with estimated zero-fuel weight provides limited evidence about sensitivity to true aircraft weight. Shared tail numbers, overlapping flights and pooled engine configurations also limit how independently results can be compared. The shared OSINT catalogue retains its climb and cruise support. Descent remains experimental. The A320 CFM56-5B recorder model supports all three phases within its documented coverage.
 
+### Retained joint fit
+
+The retained seed was checked against the original research predictions and independently evaluated on the A320 recorder. Its single-checkpoint results are listed in the [A320 card](../models/a320/README.md#independent-a320-cfm56-5b-recorder-comparison). The fleet cards give both interval-weighted and aircraft-weighted MAPE. The architecture was retained across the catalogue despite mixed results compared with freezing the steady-flight surface.
+
 ### Evidence from trajectory-based research fits
 
 The matched surveillance study retained 67,009 measured intervals on 352 aircraft. Across the 20 packaged aircraft and engine configurations, eight had at least three test aircraft with tracked descents. Five met that count for tracked climbs. Only two held-out tracked descents had load-sheet-based zero-fuel weight, both on B738 CFM56-7B.
 
 The table illustrates why the choice of validation source matters. The A320 rows use the same 110 held-out recorder flights. The B738 rows use the same 143 held-out descent intervals on four aircraft. Values are mean absolute percentage errors. The refined networks are research candidates.
 
-| Evaluation | Existing direct network | Trajectory-refined direct network | Cruise-calibrated correction factor |
+| Evaluation | Earlier direct MLP | Trajectory-refined direct network | Cruise-calibrated correction factor |
 |---|---:|---:|---:|
 | A320 CFM56-5B, ten-second climb flow | 8.10% | 7.92% | 1.98% |
 | A320 CFM56-5B, ten-second cruise flow | 2.94% | 3.21% | 2.13% |

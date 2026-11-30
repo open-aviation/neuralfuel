@@ -1,10 +1,10 @@
 # B739 fuel-flow models
 
-These networks learn from the measured fuel burn between consecutive ACARS reports. They support clean climb and cruise within the published envelope. Descent is experimental. The package reports descent states below −300 ft/min as `outside`. [Training method](../../docs/training.md#direct-acars-interval-training)
+These networks jointly learn steady fuel flow and the fuel cost of gaining energy from measured climb and cruise intervals. A separate response is fitted to descending intervals. They support clean climb and cruise within the published envelope. Descent is experimental. The package reports descent states below −300 ft/min as `outside`. [Training method](../../docs/training.md#direct-acars-interval-training)
 
 ### CFM56-7B
 
-`load("b739", tier="osint", engine="cfm56_7b")` loads the standard fit. Add `size="xs"` for the smaller network.
+`load("b739", tier="osint", engine="cfm56_7b")` loads the standard fit. The `xs` lookup loads the same compact joint weights.
 
 The splits contain distinct aircraft. The aircraft counts below are per phase. An aircraft may appear in several phases of the same split. Load-sheet share measures how often a reported zero-fuel weight was available in training. The remaining intervals use an estimated zero-fuel weight.
 
@@ -16,15 +16,15 @@ The splits contain distinct aircraft. The aircraft counts below are per phase. A
 
 The climb test contains 215 intervals from one aircraft. It gives little information about variation across aircraft.
 
-Held-out mean absolute percentage error (MAPE) and signed mean percentage error (bias) compare predicted and measured interval burn. Positive bias means excess predicted burn.
+The first error gives equal weight to each held-out interval. The second averages errors within each aircraft, then gives each aircraft equal weight. Both are mean absolute percentage errors against measured burn.
 
-| Size | Climb MAPE / bias | Cruise MAPE / bias | Experimental descent MAPE / bias | Weights and records |
+| Size | Climb interval / aircraft MAPE | Cruise interval / aircraft MAPE | Experimental descent interval / aircraft MAPE | Weights and records |
 |---|---:|---:|---:|---|
-| Standard | 8.4% / +0.2% | 9.5% / +4.0% | 12.5% / +4.6% | [PyTorch](nf-b739-cfm56_7b-osint.pt), [ONNX](nf-b739-cfm56_7b-osint.onnx), [run](nf-b739-cfm56_7b-osint.run.json), [checks](nf-b739-cfm56_7b-osint.check.json) |
-| XS | 8.3% / +0.9% | 10.0% / +5.4% | 12.8% / +5.6% | [PyTorch](nf-b739-cfm56_7b-osint-xs.pt), [ONNX](nf-b739-cfm56_7b-osint-xs.onnx), [run](nf-b739-cfm56_7b-osint-xs.run.json), [checks](nf-b739-cfm56_7b-osint-xs.check.json) |
+| Standard | 9.3% / 9.3% | 10.4% / 10.4% | 12.9% / 12.9% | [PyTorch](nf-b739-cfm56_7b-osint.pt), [ONNX](nf-b739-cfm56_7b-osint.onnx), [run](nf-b739-cfm56_7b-osint.run.json), [checks](nf-b739-cfm56_7b-osint.check.json) |
+| XS | 9.3% / 9.3% | 10.4% / 10.4% | 12.9% / 12.9% | [PyTorch](nf-b739-cfm56_7b-osint-xs.pt), [ONNX](nf-b739-cfm56_7b-osint-xs.onnx), [run](nf-b739-cfm56_7b-osint-xs.run.json), [checks](nf-b739-cfm56_7b-osint-xs.check.json) |
 
 ### Interpreting coverage
 
-The run record reports the central 98% of training interval midpoints for each input and phase. Temperature can be reconstructed from ISA when a report lacks it. Cruise inputs use zero vertical speed and acceleration. Climb and descent use endpoint differences, which can hide changes in thrust or level segments between reports. The run record also gives the held-out error when the two energy inputs are set to zero.
+The run record reports the central 98% of training interval midpoints for each input and phase. Temperature can be reconstructed from ISA when a report lacks it. Cruise inputs use zero vertical speed and acceleration. Climb and descent use endpoint differences, which can hide changes in thrust or level segments between reports. Held-out burn is integrated along the observed path where available and from the report endpoints otherwise.
 
 The check record includes the observed shape-constraint violations and the ONNX comparison. The model metadata leaves pointwise cruise error and systematic uncertainty unquantified. [Coverage and inference](../../docs/use.md#coverage)

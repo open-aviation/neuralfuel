@@ -3,7 +3,7 @@
 This folder holds the shared neuralfuel models of the A320:
 
 - two `recorder` models with CFM56-5B engines, trained on flight-recorder data: `nf-a320-cfm56_5b` and `nf-a320-cfm56_5b-xs`. `load("a320")` takes the standard size: it is the main model of the A320. The sections from "Files" to "Limits" describe these models.
-- six `osint` models, made without flight-recorder data: `nf-a320-osint` for all engines, `nf-a320-cfm56_5b-osint` and `nf-a320-v2500-osint`, each in two sizes. `load("a320", tier="osint")` takes the model for all engines, and `load("a320", tier="osint", engine="cfm56_5b")` or `load("a320", tier="osint", engine="v2500")` the model of one engine family, without a warning; `load("a320", engine="v2500")` takes the V2500 model with the `OsintTierWarning`, because the folder has no V2500 recorder model. The section "OSINT-tier models" describes them; the OSINT tier is explained in [`../README.md`](../README.md).
+- six `osint` models, made without flight-recorder data: `nf-a320-osint` for all engines, `nf-a320-cfm56_5b-osint` and `nf-a320-v2500-osint`, each available under the standard and XS names with identical weights. `load("a320", tier="osint")` takes the model for all engines, and `load("a320", tier="osint", engine="cfm56_5b")` or `load("a320", tier="osint", engine="v2500")` the model of one engine family, without a warning; `load("a320", engine="v2500")` takes the V2500 model with the `OsintTierWarning`, because the folder has no V2500 recorder model. The section "OSINT-tier models" describes them; the OSINT tier is explained in [`../README.md`](../README.md).
 
 For the recorder models, all numbers below come from the run record (`.run.json`) and the validation report (`.validation.json`) of each model, unless stated otherwise. How to use the models: [`docs/use.md`](../../docs/use.md) and [`examples/`](../../examples/README.md). The inputs, the method and the tests are explained in [`docs/model.md`](../../docs/model.md) and [`docs/validation.md`](../../docs/validation.md).
 
@@ -239,11 +239,11 @@ OpenAP is a reference, not the truth. A BADA 4 comparison needs a licensed local
 
 ## OSINT-tier models
 
-These networks learn from the measured fuel burn between consecutive ACARS reports. They support clean climb and cruise within the published envelope. Descent is experimental. The package reports descent states below −300 ft/min as `outside`. [Training method](../../docs/training.md#direct-acars-interval-training)
+These networks jointly learn steady fuel flow and the fuel cost of gaining energy from measured climb and cruise intervals. A separate response is fitted to descending intervals. They support clean climb and cruise within the published envelope. Descent is experimental. The package reports descent states below −300 ft/min as `outside`. [Training method](../../docs/training.md#direct-acars-interval-training)
 
 ### All engines
 
-`load("a320", tier="osint")` loads the standard fit. Add `size="xs"` for the smaller network.
+`load("a320", tier="osint")` loads the standard fit. The `xs` lookup loads the same compact joint weights.
 
 The splits contain distinct aircraft. The aircraft counts below are per phase. An aircraft may appear in several phases of the same split. Load-sheet share measures how often a reported zero-fuel weight was available in training. The remaining intervals use an estimated zero-fuel weight.
 
@@ -253,16 +253,16 @@ The splits contain distinct aircraft. The aircraft counts below are per phase. A
 | Cruise | 57,927 (135) | 12,283 (27) | 12,659 (27) | 0.3% |
 | Descent | 11,977 (113) | 2,636 (28) | 2,531 (24) | 0.0% |
 
-Held-out mean absolute percentage error (MAPE) and signed mean percentage error (bias) compare predicted and measured interval burn. Positive bias means excess predicted burn.
+The first error gives equal weight to each held-out interval. The second averages errors within each aircraft, then gives each aircraft equal weight. Both are mean absolute percentage errors against measured burn.
 
-| Size | Climb MAPE / bias | Cruise MAPE / bias | Experimental descent MAPE / bias | Weights and records |
+| Size | Climb interval / aircraft MAPE | Cruise interval / aircraft MAPE | Experimental descent interval / aircraft MAPE | Weights and records |
 |---|---:|---:|---:|---|
-| Standard | 13.9% / +4.9% | 11.6% / +3.8% | 29.0% / +12.6% | [PyTorch](nf-a320-osint.pt), [ONNX](nf-a320-osint.onnx), [run](nf-a320-osint.run.json), [checks](nf-a320-osint.check.json) |
-| XS | 14.0% / +5.0% | 11.6% / +4.0% | 28.9% / +11.7% | [PyTorch](nf-a320-osint-xs.pt), [ONNX](nf-a320-osint-xs.onnx), [run](nf-a320-osint-xs.run.json), [checks](nf-a320-osint-xs.check.json) |
+| Standard | 14.1% / 11.1% | 11.6% / 9.0% | 26.7% / 20.6% | [PyTorch](nf-a320-osint.pt), [ONNX](nf-a320-osint.onnx), [run](nf-a320-osint.run.json), [checks](nf-a320-osint.check.json) |
+| XS | 14.1% / 11.1% | 11.6% / 9.0% | 26.7% / 20.6% | [PyTorch](nf-a320-osint-xs.pt), [ONNX](nf-a320-osint-xs.onnx), [run](nf-a320-osint-xs.run.json), [checks](nf-a320-osint-xs.check.json) |
 
 ### CFM56-5B
 
-`load("a320", tier="osint", engine="cfm56_5b")` loads the standard fit. Add `size="xs"` for the smaller network.
+`load("a320", tier="osint", engine="cfm56_5b")` loads the standard fit. The `xs` lookup loads the same compact joint weights.
 
 The splits contain distinct aircraft. The aircraft counts below are per phase. An aircraft may appear in several phases of the same split. Load-sheet share measures how often a reported zero-fuel weight was available in training. The remaining intervals use an estimated zero-fuel weight.
 
@@ -272,16 +272,16 @@ The splits contain distinct aircraft. The aircraft counts below are per phase. A
 | Cruise | 36,238 (79) | 8,213 (16) | 7,522 (17) | 0.4% |
 | Descent | 5,459 (83) | 1,231 (19) | 1,098 (15) | 0.0% |
 
-Held-out mean absolute percentage error (MAPE) and signed mean percentage error (bias) compare predicted and measured interval burn. Positive bias means excess predicted burn.
+The first error gives equal weight to each held-out interval. The second averages errors within each aircraft, then gives each aircraft equal weight. Both are mean absolute percentage errors against measured burn.
 
-| Size | Climb MAPE / bias | Cruise MAPE / bias | Experimental descent MAPE / bias | Weights and records |
+| Size | Climb interval / aircraft MAPE | Cruise interval / aircraft MAPE | Experimental descent interval / aircraft MAPE | Weights and records |
 |---|---:|---:|---:|---|
-| Standard | 14.6% / +6.2% | 12.0% / +4.0% | 33.5% / +12.2% | [PyTorch](nf-a320-cfm56_5b-osint.pt), [ONNX](nf-a320-cfm56_5b-osint.onnx), [run](nf-a320-cfm56_5b-osint.run.json), [checks](nf-a320-cfm56_5b-osint.check.json) |
-| XS | 14.9% / +7.0% | 12.0% / +3.8% | 34.0% / +13.6% | [PyTorch](nf-a320-cfm56_5b-osint-xs.pt), [ONNX](nf-a320-cfm56_5b-osint-xs.onnx), [run](nf-a320-cfm56_5b-osint-xs.run.json), [checks](nf-a320-cfm56_5b-osint-xs.check.json) |
+| Standard | 14.7% / 11.7% | 12.1% / 10.8% | 30.8% / 32.2% | [PyTorch](nf-a320-cfm56_5b-osint.pt), [ONNX](nf-a320-cfm56_5b-osint.onnx), [run](nf-a320-cfm56_5b-osint.run.json), [checks](nf-a320-cfm56_5b-osint.check.json) |
+| XS | 14.7% / 11.7% | 12.1% / 10.8% | 30.8% / 32.2% | [PyTorch](nf-a320-cfm56_5b-osint-xs.pt), [ONNX](nf-a320-cfm56_5b-osint-xs.onnx), [run](nf-a320-cfm56_5b-osint-xs.run.json), [checks](nf-a320-cfm56_5b-osint-xs.check.json) |
 
 ### V2500
 
-`load("a320", tier="osint", engine="v2500")` loads the standard fit. Add `size="xs"` for the smaller network.
+`load("a320", tier="osint", engine="v2500")` loads the standard fit. The `xs` lookup loads the same compact joint weights.
 
 The splits contain distinct aircraft. The aircraft counts below are per phase. An aircraft may appear in several phases of the same split. Load-sheet share measures how often a reported zero-fuel weight was available in training. The remaining intervals use an estimated zero-fuel weight.
 
@@ -291,12 +291,12 @@ The splits contain distinct aircraft. The aircraft counts below are per phase. A
 | Cruise | 17,640 (45) | 3,924 (9) | 3,601 (9) | 0.0% |
 | Descent | 6,026 (26) | 1,347 (5) | 1,191 (4) | 0.0% |
 
-Held-out mean absolute percentage error (MAPE) and signed mean percentage error (bias) compare predicted and measured interval burn. Positive bias means excess predicted burn.
+The first error gives equal weight to each held-out interval. The second averages errors within each aircraft, then gives each aircraft equal weight. Both are mean absolute percentage errors against measured burn.
 
-| Size | Climb MAPE / bias | Cruise MAPE / bias | Experimental descent MAPE / bias | Weights and records |
+| Size | Climb interval / aircraft MAPE | Cruise interval / aircraft MAPE | Experimental descent interval / aircraft MAPE | Weights and records |
 |---|---:|---:|---:|---|
-| Standard | 16.4% / +5.3% | 16.0% / +7.6% | 19.0% / +2.0% | [PyTorch](nf-a320-v2500-osint.pt), [ONNX](nf-a320-v2500-osint.onnx), [run](nf-a320-v2500-osint.run.json), [checks](nf-a320-v2500-osint.check.json) |
-| XS | 16.4% / +5.2% | 16.0% / +7.1% | 19.1% / +1.7% | [PyTorch](nf-a320-v2500-osint-xs.pt), [ONNX](nf-a320-v2500-osint-xs.onnx), [run](nf-a320-v2500-osint-xs.run.json), [checks](nf-a320-v2500-osint-xs.check.json) |
+| Standard | 17.5% / 15.9% | 16.1% / 10.8% | 19.9% / 17.3% | [PyTorch](nf-a320-v2500-osint.pt), [ONNX](nf-a320-v2500-osint.onnx), [run](nf-a320-v2500-osint.run.json), [checks](nf-a320-v2500-osint.check.json) |
+| XS | 17.5% / 15.9% | 16.1% / 10.8% | 19.9% / 17.3% | [PyTorch](nf-a320-v2500-osint-xs.pt), [ONNX](nf-a320-v2500-osint-xs.onnx), [run](nf-a320-v2500-osint-xs.run.json), [checks](nf-a320-v2500-osint-xs.check.json) |
 
 ### Independent A320 CFM56-5B recorder comparison
 
@@ -304,16 +304,15 @@ All models below were evaluated on the same clean-flight recorder test blocks at
 
 | Model | Climb | Cruise | Descent |
 |---|---:|---:|---:|
-| Direct ACARS, standard | 8.10% | 2.94% | 38.35% |
-| Direct ACARS, XS | 10.16% | 2.97% | 37.59% |
-| Direct standard control without the tied energy inputs or descent floor | 7.99% | 2.95% | 38.73% |
-| Previous distilled standard | 2.00% | 2.15% | 42.83% |
+| Joint ACARS, standard and XS | 6.30% | 1.96% | 22.81% |
+| Previous direct MLP, standard | 8.10% | 2.94% | 38.35% |
+| Cruise-calibrated correction factor | 1.98% | 2.13% | 42.96% |
 | Recorder standard | 1.23% | 1.76% | 7.03% |
 
-The regularized standard fit overpredicted descent flow by 36.42% on average. The gain over the control was 0.37 percentage points of MAPE. A paired bootstrap resampling the 110 descent flights 10,000 times gave a 95% interval of 0.23–0.52 points for these fitted networks. The recorder model supports descent. Both ACARS and legacy distilled descent predictions are outside their supported phases.
+The joint ACARS fit uses seed 41. Descent remains experimental despite the improvement on these two recorder aircraft.
 
 ### Interpreting coverage
 
-The run record reports the central 98% of training interval midpoints for each input and phase. Temperature can be reconstructed from ISA when a report lacks it. Cruise inputs use zero vertical speed and acceleration. Climb and descent use endpoint differences, which can hide changes in thrust or level segments between reports. The run record also gives the held-out error when the two energy inputs are set to zero.
+The run record reports the central 98% of training interval midpoints for each input and phase. Temperature can be reconstructed from ISA when a report lacks it. Cruise inputs use zero vertical speed and acceleration. Climb and descent use endpoint differences, which can hide changes in thrust or level segments between reports. Held-out burn is integrated along the observed path where available and from the report endpoints otherwise.
 
 The check record includes the observed shape-constraint violations and the ONNX comparison. The model metadata leaves pointwise cruise error and systematic uncertainty unquantified. [Coverage and inference](../../docs/use.md#coverage)

@@ -32,7 +32,9 @@ In the preparation of the data, the derivatives come from a Savitzky-Golay filte
 
 ## Network and sizes
 
-The network is a multilayer perceptron with 3 hidden layers of softplus units. Every model is released in two sizes (`SIZES` in `src/neuralfuel/aircraft.py`):
+Shared OSINT files use the `joint-energy-v1` architecture. The steady fuel estimate combines profile and induced drag with a bounded neural correction (two inputs, 12 tanh units, one output). Climb and cruise intervals jointly fit this surface and the fuel cost of additional thrust proportional to mass times gravity times the sum of flight-path angle sine and acceleration in g. Below zero energy rate, a separately trained response approaches an idle floor. Both catalogue sizes load the same structured weights. The six inputs and the log fuel-flow output are shared across architectures.
+
+The recorder network is a multilayer perceptron with three hidden layers of softplus units. Recorder models come in two sizes (`SIZES` in `src/neuralfuel/aircraft.py`):
 
 | size | network | weights |
 |---|---|---|
@@ -76,6 +78,8 @@ Each model file has a coverage (`model.coverage`, format `neuralfuel-coverage-1`
 An `osint` model made by `release-osint` is distilled from a grey box (see below and [training.md](training.md)). It also holds the settings of the grey box (`teacher` in `neuralfuel.model`, the ONNX metadata entry `neuralfuel_teacher`), so that its deviation from the grey box can be checked later. `save` and `load` refuse teacher settings with another key set, a value of another type, a number that is not finite, or an engine constant, a drag scale or a number of engines that is not positive. A model trained further from it, and a merged model, keep the teacher settings.
 
 ## Grey box
+
+AeroX provides the standalone grey-box fuel model in `aerox.models.fuel` in checkouts that include the fuel module. For example, `build_fuel_model("A320", "cfm56_5b")` selects the cruise-calibrated engine-family fit. Its native flight-state API returns total fuel flow in kg/s. NeuralFuel's `GreyBox` adapter supplies archived teacher parameters to AeroX and exposes differentiable log fuel flow in kg/h. Installations with AeroX 0.7.1 use the bundled compatibility implementation. The shared neural OSINT checkpoints load independently of the grey-box calibration.
 
 The grey box (`neuralfuel.greybox.GreyBox`) is a fuel model with few parameters and public physics. It takes the six inputs of the network and evaluates in torch, so the validation and the quality check run on it. The required thrust is
 

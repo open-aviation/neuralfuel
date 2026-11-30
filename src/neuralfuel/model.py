@@ -269,6 +269,11 @@ def save(model: FuelFlowNet, path, meta=None):
     torch.save(
         {
             "format": WEIGHTS_FORMAT,
+            **(
+                {"architecture": model.architecture, "size": model.size}
+                if hasattr(model, "architecture")
+                else {}
+            ),
             "features": model.features,
             "hidden": model.hidden,
             "layers": model.layers,
@@ -302,6 +307,17 @@ def _read(path) -> dict:
     fmt = ck.get("format")
     if fmt != WEIGHTS_FORMAT:
         raise ValueError(f"{path}: format '{fmt}' is not {WEIGHTS_FORMAT}")
+    if "architecture" in ck:
+        from .joint import JointFuelFlowNet
+
+        if (
+            ck["architecture"] != JointFuelFlowNet.architecture
+            or not isinstance(ck.get("size"), str)
+            or ck["size"] not in SIZES
+            or (ck.get("hidden"), ck.get("layers"), ck.get("temperature"))
+            != (12, 1, "fixed")
+        ):
+            raise ValueError(f"{path}: invalid structured architecture or size")
     problems = accuracy_problems(ck.get("tier", "recorder"), ck.get("accuracy"))
     if ck.get("teacher") is not None:
         problems += teacher_problems(ck["teacher"])
@@ -333,9 +349,14 @@ def _load_file(path, device="cpu") -> FuelFlowNet:
     n = len(FEATURES) - (rule != "free")
     try:
         ac = from_dict(ck.get("aircraft"))
-        model = FuelFlowNet(
-            np.zeros(n), np.ones(n), 0.0, 1.0, hidden, layers, rule, 0.5, ac
-        )
+        if "architecture" in ck:
+            from .joint import JointFuelFlowNet
+
+            model = JointFuelFlowNet(ck["size"], ac)
+        else:
+            model = FuelFlowNet(
+                np.zeros(n), np.ones(n), 0.0, 1.0, hidden, layers, rule, 0.5, ac
+            )
         model.load_state_dict(ck["state"])
     except (KeyError, TypeError, RuntimeError) as e:
         raise ValueError(f"{path}: invalid {WEIGHTS_FORMAT} file ({e})") from e
@@ -375,7 +396,7 @@ def read_info(path) -> dict:
         "type": t,
         "engine": e,
         "tier": ck.get("tier", "recorder"),
-        "size": size_of(hidden, layers),
+        "size": ck["size"] if "architecture" in ck else size_of(hidden, layers),
         "accuracy": ck.get("accuracy"),
         "data_source": (ck.get("coverage") or {}).get("data_source"),
         "path": str(path),

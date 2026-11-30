@@ -698,7 +698,10 @@ def test_greybox_finite_far_below_idle_thrust(teacher):
     _, pw, _ = t.parts(x)
     powered = thrust / torch.exp(lnd_) / s >= G.SOFT_THRUST_TAIL
     assert powered.sum() > 20 and (~powered).sum() > 20
-    assert torch.equal(pw[powered], (lnd_ + 0.5 * x[:, 5] + lnp)[powered])
+    expected = (lnd_ + 0.5 * x[:, 5] + lnp)[powered]
+    # AeroX computes log kg/s then converts to log kg/h. Its softplus uses
+    # logaddexp, while PyTorch switches to the linear asymptote above 20.
+    torch.testing.assert_close(pw[powered], expected, rtol=0, atol=1e-10)
 
 
 class NanTeacher(torch.nn.Module):
@@ -836,3 +839,20 @@ def test_check_new_report_only_rows(released):
     box = m.coverage["data"]
     x = G.deviation_states(m.aircraft, n=2000)
     assert not _in_data(box, x[x[:, 3] > 0.01]).any()  # no climb in the data
+
+
+def test_native_aerox_teacher_preserves_units_and_gradients(teacher, monkeypatch):
+    pytest.importorskip("aerox.models.fuel")
+    native = G.GreyBox(teacher.teacher, teacher.aircraft)
+    monkeypatch.setattr(G, "_aerox_fuel", lambda *_: None)
+    legacy = G.GreyBox(teacher.teacher, teacher.aircraft)
+    x = torch.tensor(
+        [[0.78, -1.2, 11.0, e, 0.003, -0.22] for e in (-0.2, -0.03, 0, 0.04)],
+        dtype=torch.float64,
+        requires_grad=True,
+    )
+    for a, b in zip(native.parts(x), legacy.parts(x), strict=True):
+        torch.testing.assert_close(a, b, rtol=1e-8, atol=1e-8)
+        da = torch.autograd.grad(a.sum(), x, retain_graph=True)[0]
+        db = torch.autograd.grad(b.sum(), x, retain_graph=True)[0]
+        torch.testing.assert_close(da, db, rtol=1e-7, atol=1e-7)

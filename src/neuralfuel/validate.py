@@ -19,7 +19,7 @@ import torch
 
 from . import __version__, atmos
 from . import drag as dragmod
-from .aircraft import SIZES, Aircraft, model_name, size_of
+from .aircraft import SIZES, Aircraft, model_name
 from .losses import (
     CONSTRAINTS,
     LossConfig,
@@ -968,7 +968,7 @@ def validate(
             "features": list(FEATURES),
             "temperature": model.temperature,
             "theta_exp": model.exponent(),
-            "size": size_of(model.hidden, model.layers),
+            "size": model.size,
             "aircraft": ac.as_dict(),
             "aircraft_from_file": model.aircraft is not None,
             "tier": model.tier,

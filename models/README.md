@@ -2,7 +2,7 @@
 
 All 16 aircraft types have fuel-flow networks trained directly on fuel burned between public ACARS reports. Each aircraft and engine configuration has one compact structured fit. The standard and XS names both load those weights. The A320 CFM56-5B also has both sizes trained on recorder measurements. `load("a320")` selects the standard recorder model. `load("a320", tier="osint")` selects the ACARS model for all engines. An explicit engine family selects that variant. [Load a model](../docs/use.md)
 
-![The recorder MLP and the direct ACARS network share six inputs. ACARS fits climb and cruise jointly, then freezes that fit to learn the negative-energy response.](../docs/img/model.png)
+![In panel A, the ACARS neural network adjusts the drag-based fuel estimate using Mach and mass divided by pressure ratio. In panel B, the recorder network predicts fuel flow from measured flight conditions.](../docs/img/model.png)
 
 ## Direct ACARS models
 
@@ -35,7 +35,7 @@ For descent, both report spacing and the number of held-out aircraft matter. A c
 
 ## Phase coverage and accuracy
 
-Climb and cruise intervals jointly fit a drag-based steady-flight surface, its small neural correction and the fuel cost of gaining energy. A second fit learns the negative-energy response from measured descent burn. Climb and descent training intervals span 3–20 minutes with both endpoints at or above 10,000 ft. The held-out aircraft differ from the training and validation aircraft. A few types have only one test aircraft in climb.
+Climb and cruise measurements are used together to fit steady-flight fuel flow and the extra fuel needed to climb or accelerate. A small neural network corrects the estimate from drag. Descent measurements then determine how fuel flow falls toward idle. Climb and descent training intervals span 3–20 minutes with both endpoints at or above 10,000 ft. The held-out aircraft differ from the training and validation aircraft. A few types have only one test aircraft in climb.
 
 The data region describes training interval midpoints. For ACARS models a state receives the `data` flag only within the supported model envelope. Check `predict(model, x, coverage=True)` before interpreting a result. Unmeasured instantaneous cruise error and systematic uncertainty are stored as null. [Coverage](../docs/use.md#coverage)
 

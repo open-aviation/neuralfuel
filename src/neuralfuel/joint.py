@@ -121,7 +121,7 @@ class JointFuelFlowNet(FuelFlowNet):
             - neutral.log()
             + rim
         )
-        anchor = level + rim
+        log_steady_flow = level + rim
         # Integrate the fitted negative-energy response towards the idle floor.
         z = torch.cat(
             (
@@ -144,13 +144,15 @@ class JointFuelFlowNet(FuelFlowNet):
             (
                 self.log_idle
                 + 0.5 * (log_pressure + log_temp)
-                - anchor
+                - log_steady_flow
                 + 1.4 * self.idle_adjust.tanh()
             )
             .exp()
             .clamp_max(0.82)
         )
-        descending = anchor + (fraction + (1 - fraction) * (-decay).exp()).log()
+        descending = (
+            log_steady_flow + (fraction + (1 - fraction) * (-decay).exp()).log()
+        )
         return torch.where(energy < 0, descending, powered)
 
     def forward(self, x):

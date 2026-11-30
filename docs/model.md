@@ -38,13 +38,15 @@ Recorder training requires accurate on-board airspeed, temperature and mass. Whe
 
 ## Network and sizes
 
-![The recorder MLP and the direct ACARS network share six inputs. ACARS fits climb and cruise jointly, then freezes that fit to learn the negative-energy response.](img/model.png)
+![In panel A, the ACARS neural network adjusts the drag-based fuel estimate using Mach and mass divided by pressure ratio. In panel B, the recorder network predicts fuel flow from measured flight conditions.](img/model.png)
 
 ### Direct ACARS network
 
-Each aircraft and engine configuration has one `joint-energy-v1` network with 81 parameters. Its `standard` and `xs` catalogue entries use identical weights. Training compares fuel predicted over each interval with measured burn. Cruise initializes the steady-flight estimate, then **climb and cruise jointly fit** that estimate and the fuel cost of gaining energy. A second stage holds the powered fit fixed and learns the negative-energy response from descent burn. Twelve configurations use predominantly descending trajectories. The other eight use a regularized fit that can also use report endpoints when a trajectory is unavailable. Engine databank values provide training priors where available. [Direct ACARS interval training](training.md#direct-acars-interval-training)
+**The neural network in panel A corrects the fuel flow estimated from drag.** Its two inputs are Mach and the log of mass divided by pressure ratio. They feed a hidden layer of 12 tanh units and one output. The model adds this correction to its estimate of log fuel flow. This gives the fuel flow for holding altitude and speed.
 
-At inference, the model first estimates steady fuel flow from profile and induced drag terms. A small neural network with 12 tanh units learns a bounded correction from Mach and log(mass / pressure ratio). The model then uses the sum of the two energy inputs, `ε = sin_gamma + acc_in`, to adjust that estimate.
+Cruise and climb measurements tell the model how much fuel it takes to hold steady flight and how much extra fuel it takes to climb or accelerate. Training starts with cruise, then fits both quantities using cruise and climb together. Descent training keeps that fit fixed and uses measured descent burn to learn how far fuel flow drops as the aircraft loses energy. The training target in each case is the fuel burned between ACARS reports. [Direct ACARS interval training](training.md#direct-acars-interval-training)
+
+At every flight state, the model runs the same small network and then adjusts steady-flight fuel flow according to the energy rate, `ε = sin_gamma + acc_in`.
 
 | Energy rate | How the network computes flow |
 |---|---|
@@ -52,7 +54,7 @@ At inference, the model first estimates steady fuel flow from profile and induce
 | **Positive** | Adds the fuel cost of supplying extra thrust, with thrust demand proportional to mass × g × ε. At constant speed, climbing costs fuel because the aircraft gains potential energy. Acceleration also raises demand. |
 | **Negative** | Starts from the same steady estimate and reduces flow toward a fitted idle floor as energy loss increases. In a constant-speed descent, gravity supplies part of the power needed to overcome drag. |
 
-Every prediction uses the trained network. The sign of ε selects the response within it. For example, a descending aircraft that accelerates can have ε close to zero. The *descent* label in an evaluation report uses vertical speed alone, so it can describe a different set of states from the negative-energy response. [Phase validation](validation.md#interval-trained-phase-models)
+A descending aircraft that accelerates can have ε close to zero. Its predicted fuel flow can therefore be close to steady-flight flow even though the report labels the aircraft as descending. Each aircraft and engine configuration has one 81-parameter model (`joint-energy-v1`). The `standard` and `xs` entries load the same weights. [Phase validation](validation.md#interval-trained-phase-models)
 
 ### Recorder network
 

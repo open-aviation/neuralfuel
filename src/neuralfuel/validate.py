@@ -51,7 +51,6 @@ from .support import (
     data_coverage,
     make_coverage,
     model_region,
-    random_model_inputs,
 )
 
 REPORT_FORMAT = "neuralfuel-validation-3"
@@ -1005,44 +1004,9 @@ def validate(
         | ({"drag_rise": drag} if drag else {}),
         "prep": asdict(prep_config) if prep_config is not None else None,
     }
-    if getattr(model, "teacher", None) is not None:
-        report["teacher"] = teacher_section(m64, te, ac, loss_cfg)
     if samples is not None:
         report["surveillance"] = surveillance_test(m64, te, samples, cfg, prep_config)
     return clean_json(report)
-
-
-def teacher_section(model, te, ac, lc):
-    """Deviation of a model with teacher settings (neuralfuel.greybox) from the
-    teacher, rebuilt with the installed aerox: 'type_envelope_powered' at the states
-    of the gate of the quality check (greybox.deviation_states: still air over the
-    type envelope, eps from -0.005 to 0.08), 'model_coverage' at still-air states
-    drawn from the stored model coverage (support.random_model_inputs; for a model
-    without a coverage the one of its settings, support.model_region), and at the
-    evaluated climb and level blocks."""
-    from .greybox import (
-        DEVIATION_SEED,
-        DEVIATION_STATES,
-        GreyBox,
-        deviation,
-        ln_ff,
-        teacher_deviation,
-    )
-
-    t = GreyBox(model.teacher, ac)
-    x = te[te.phase.isin(["climb", "level"])][FEATURES].to_numpy(dtype=float)
-    cov = getattr(model, "coverage", None)
-    reg = cov["model"] if cov is not None else model_region(ac, lc, model.tier)
-    xm = random_model_inputs(reg, DEVIATION_STATES, DEVIATION_SEED)
-    return {
-        "teacher_aerox_version": model.teacher["aerox_version"],
-        "aerox_version": dragmod.aerox_version(),
-        "type_envelope_powered": teacher_deviation(model, t, ac, lc),
-        "model_coverage": teacher_deviation(model, t, ac, lc, x=xm),
-        "evaluated_climb_level": deviation(ln_ff(model, x), ln_ff(t, x))
-        if len(x)
-        else None,
-    }
 
 
 _ACC = dict.fromkeys(("n", "MAPE_pct", "rRMSE_pct", "bias_pct"), NUM)

@@ -75,13 +75,21 @@ Each model file has a coverage (`model.coverage`, format `neuralfuel-coverage-1`
 
 `neuralfuel.support.coverage_of` gives `data`, `model` or `outside` for each state. For a recorder model the data coverage takes precedence. For an OSINT-tier model a state is `data` only if it is also inside the model coverage. The contents and the use in a tool are in [use.md](use.md), section "Coverage".
 
-An `osint` model made by `release-osint` is distilled from a grey box (see below and [training.md](training.md)). It also holds the settings of the grey box (`teacher` in `neuralfuel.model`, the ONNX metadata entry `neuralfuel_teacher`), so that its deviation from the grey box can be checked later. `save` and `load` refuse teacher settings with another key set, a value of another type, a number that is not finite, or an engine constant, a drag scale or a number of engines that is not positive. A model trained further from it, and a merged model, keep the teacher settings.
+Archived distilled checkpoints store the original teacher settings alongside the learned weights. NeuralFuel validates and preserves these settings on load, save and ONNX export (`neuralfuel_teacher`). Prediction uses the saved neural network.
 
 ## Grey box
 
 AeroX implements the grey-box baseline and supplies 20 cruise calibrations for 16 aircraft types. Its flight-state API returns total flow in kg/s. For the A320 CFM56-5B benchmark, select `build_fuel_model("A320", engine_family="cfm56_5b")`. The engine law, thrust interface and descent limits are documented in [AeroX fuel flow](https://github.com/open-aviation/aerox/blob/main/docs/fuel.md).
 
-NeuralFuel calls AeroX when distilling or evaluating an archived teacher. The `GreyBox` adapter passes the engine constants and fitted coefficients from the saved settings, evaluates the six inputs with PyTorch gradients, and converts all three outputs (total, powered and idle) to log kg/h. Running a saved neural network requires only its weights and the normal inference dependencies. [Archived teacher setup](training.md#osint-tier-model-from-a-grey-box-release-osint)
+To reproduce historical teacher-based training or validation, use NeuralFuel revision `82d2164` with an AeroX checkout containing its fuel module. Current model validation compares predictions with observations. [Validation](validation.md)
+
+From a NeuralFuel checkout, the following runs the historical CLI against a separate copy of its source and models. Set `/path/to/aerox` to a checkout containing the fuel model. The same environment can run research scripts that import `neuralfuel.greybox`.
+
+```sh
+archive_dir=$(mktemp -d)
+git archive 82d2164 src models | tar -x -C "$archive_dir"
+PYTHONPATH="$archive_dir/src:/path/to/aerox/src" .venv/bin/neuralfuel release-osint --help
+```
 
 A network made in code (for example `FuelFlowNet.from_data`) and not trained with `train` has no coverage and no constraint settings, and has no aircraft-type settings unless they are given. Its saved file loads without them. `validate` then needs `--aircraft` (and `--engine`), and the validation uses the default constraint settings.
 

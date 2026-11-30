@@ -240,8 +240,8 @@ def sample_collocation(
 
 
 def shape_penalties(model, p, cfg: LossConfig, margin_mass=0.0, margin_energy=0.0):
-    """P1 to P3 at the states p; only the terms with weight > 0. A margin (training
-    only, neuralfuel.train.distil) moves the limit of P2 to f_ln m >= margin_mass and
+    """P1 to P3 at the states p; only the terms with weight > 0. A training
+    margin moves the limit of P2 to f_ln m >= margin_mass and
     of P3 to f_eps >= margin_energy."""
     active = [k for k in SHAPE_TERMS if getattr(cfg, k) > 0]
     p = p.detach().requires_grad_(True)

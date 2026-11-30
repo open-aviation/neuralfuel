@@ -20,14 +20,6 @@ switches the protection off.
 
 Training stops with ValueError at the first non-finite training or validation loss.
 
-Distillation (`distil`): a new network learns a callable teacher, for example the grey
-box of neuralfuel.greybox, without flight data. The loss is the teacher term on a
-fixed pool of states (only where the teacher is powered, above its idle floor), a
-one-sided idle-floor term at the other pool states and the constraint terms with
-larger weights and training margins (DistilConfig). The model is of the 'osint' tier.
-The states of the assumed operation that build the pool are a training input only:
-the run record keeps their box as 'distil_operation', never as a coverage.
-
 RUN_RECORD is the format of the run record (the keys that `train` writes, for
 neuralfuel.privacy.allowed). `check_config` tells whether the settings of a
 TrainConfig are in range.
@@ -48,7 +40,6 @@ import torch.nn.functional as F
 from . import __version__
 from .aircraft import SIZES, Aircraft, aircraft, size_of
 from .drag import Unavailable
-from .greybox import TEACHER
 from .losses import (
     DRAG_RISE,
     SHAPE_TERMS,
@@ -70,6 +61,7 @@ from .model import (
     ACCURACY,
     MAX_HIDDEN,
     MAX_LAYERS,
+    TEACHER,
     TEMPERATURE_RULES,
     TIERS,
     FuelFlowNet,
@@ -80,10 +72,12 @@ from .prep import FEATURES, PrepConfig
 from .privacy import (
     CODE,
     CODE_OR_EMPTY,
+    MAX_SETTING_LIST,
     NUM,
     NUM_KEY,
     SHA256,
     VERSION,
+    Nums,
     Text,
     dumps,
     enum,
@@ -94,10 +88,8 @@ from .support import (
     COVERAGE,
     DATA,
     data_coverage,
-    data_problems,
     make_coverage,
     model_region,
-    random_inputs,
     union_data,
 )
 
@@ -548,392 +540,6 @@ def protection(teacher, shared_data, local_data, ac, lc, device):
     return (xt, wt, f), rec
 
 
-@dataclass
-class DistilConfig:
-    """Settings of the distillation mode (`distil`). The constraint weights of
-    TrainConfig.loss are multiplied by constraint_scale (P1, P2, P6, P7) and
-    energy_scale (P3); the margins move the limits of the hinge terms in training only
-    (the stored constraint settings keep the limits of LossConfig)."""
-
-    teacher: float = 1.0  # weight of the teacher term
-    floor: float = 1.0  # weight of the idle-floor term
-    floor_slope: float = 0.5  # slope of the floor in eps below loss.eps_powered
-    constraint_scale: float = 333.0  # factor on the weights of P1, P2, P6 and P7
-    energy_scale: float = 3000.0  # factor on the weight of P3
-    margin_mass: float = 0.05  # P2 in training: f_ln m >= margin_mass
-    margin_energy: float = 0.2  # P3 in training: f_eps >= margin_energy
-    margin_range: float = 0.2  # P6 in training: M f_M >= p6_min + margin_range
-    margin_drag_rise: float = 0.1  # P7 in training: f_M >= g + margin_drag_rise
-    pool: int = 2**21  # states of the fixed teacher pool
-    teacher_batch: int = 16384  # pool states of the teacher term per step
-    floor_batch: int = 4096  # pool states of the floor term per step
-    pool_eps: tuple = (-0.08, 0.15)  # energy rate of the collocation parts
-    pool_acc_in: float = 0.03  # acc_in uniform in +-pool_acc_in (collocation parts)
-    low_alt_ft: float = 1000.0  # lowest altitude of the low-altitude part
-    low_mach_min: float = 0.25  # lowest Mach of the low-altitude part
-    n_val: int = 65536  # validation states (drawn as the pool, another seed)
-
-
-DISTIL_WEIGHT_DECAY = (
-    1e-4  # weight decay of the distillation (TrainConfig default 1e-6)
-)
-# shares of the pool: collocation states over the type envelope, the same from
-# low_alt_ft to the lowest altitude of the type; the rest is inside the box of the
-# assumed operation
-POOL_SHARES = (0.4, 0.2)
-
-
-def distil_config(**kw) -> TrainConfig:
-    """TrainConfig with the defaults of the distillation (weight decay 1e-4)."""
-    return TrainConfig(**{"weight_decay": DISTIL_WEIGHT_DECAY, **kw})
-
-
-def check_distil_config(d: DistilConfig) -> None:
-    """Raise ValueError for a setting of the distillation out of range."""
-    for k in ("pool", "teacher_batch", "floor_batch", "n_val"):
-        v = getattr(d, k)
-        if not isinstance(v, int) or isinstance(v, bool) or v < 1:
-            raise ValueError(f"distil.{k} must be an integer of 1 or more, got {v!r}")
-    for f in dataclasses.fields(d):
-        v = getattr(d, f.name)
-        vals = v if isinstance(v, tuple) else (v,)
-        if not all(math.isfinite(float(x)) for x in vals):
-            raise ValueError(f"distil.{f.name} must be finite")
-        if f.name != "pool_eps" and any(x < 0 for x in vals):
-            raise ValueError(f"distil.{f.name} must be 0 or more")
-    if not (len(d.pool_eps) == 2 and d.pool_eps[0] < d.pool_eps[1]):
-        raise ValueError("distil.pool_eps must be (low, high)")
-
-
-def distil_pool(n, ac, lc, env, d: DistilConfig, seed):
-    """n model inputs (n, 6), float64: POOL_SHARES[0] collocation states over the
-    type envelope with eps in d.pool_eps, POOL_SHARES[1] the same from d.low_alt_ft
-    to the lowest altitude of the type with Mach from d.low_mach_min (left out if the
-    type starts below d.low_alt_ft), and the rest inside the box env of the assumed
-    operation (support.data_coverage of its states), in equal parts per phase with
-    blocks (support.random_inputs). The energy rate of the
-    collocation states is split into sin_gamma and acc_in, acc_in uniform in
-    +-d.pool_acc_in."""
-    gen = torch.Generator().manual_seed(seed)
-    e = envelope(ac, lc)
-    e.eps = tuple(d.pool_eps)
-    n1, n2 = int(POOL_SHARES[0] * n), int(POOL_SHARES[1] * n)
-    parts = [sample_collocation(n1, gen, "cpu", e, torch.float64).numpy()]
-    if d.low_alt_ft < ac.alt_ft[0] and n2:
-        e2 = envelope(ac, lc)
-        e2.eps = tuple(d.pool_eps)
-        e2.alt_ft = (d.low_alt_ft, ac.alt_ft[0])
-        e2.mach = (d.low_mach_min, ac.mmo)
-        parts.append(sample_collocation(n2, gen, "cpu", e2, torch.float64).numpy())
-    p = np.concatenate(parts)
-    acc = np.random.default_rng(seed).uniform(-d.pool_acc_in, d.pool_acc_in, len(p))
-    x = np.column_stack([p[:, 0], p[:, 1], p[:, 2], p[:, 3] - acc, acc, p[:, 4]])
-    phases = [
-        ph
-        for ph in ("climb", "level", "descent")
-        if (env["phases"].get(ph) or {}).get("blocks")
-    ]
-    n3 = n - len(x)
-    xs = [
-        random_inputs(
-            env, n3 // len(phases) + (k == 0) * (n3 % len(phases)), seed + k, ph
-        )
-        for k, ph in enumerate(phases)
-    ]
-    return np.concatenate([x, *xs])
-
-
-def teacher_targets(teacher, x, lc, d: DistilConfig, chunk=1 << 18):
-    """(ln F of the teacher, powered flag, ln F of the floor) at the inputs x, in
-    float64. A teacher with a method `parts` (neuralfuel.greybox.GreyBox) is powered
-    where its powered branch is above its idle floor; the floor has the slope
-    d.floor_slope in eps below lc.eps_powered. Another teacher is powered everywhere.
-    ValueError if ln F (or a branch of `parts`) is not finite at a state: the fuel
-    flow of the teacher must be finite and positive at every state of the pool."""
-    t64 = copy.deepcopy(teacher).cpu().double().eval()
-    xt = torch.as_tensor(np.asarray(x, dtype=float))
-    f, pw, fl, n_bad = [], [], [], 0
-    with torch.no_grad():
-        for i in range(0, len(xt), chunk):
-            xi = xt[i : i + chunk]
-            if hasattr(t64, "parts"):
-                a, p, q = t64.parts(xi)
-                bad = ~(torch.isfinite(a) & torch.isfinite(p) & torch.isfinite(q))
-                powered = p > q
-            else:  # powered everywhere
-                a = t64(xi)
-                bad = ~torch.isfinite(a)
-                powered = torch.ones_like(bad)
-                q = torch.full_like(a, -math.inf)
-            eps = xi[:, 3] + xi[:, 4]
-            f.append(a)
-            pw.append(powered)
-            fl.append(q + d.floor_slope * torch.clamp(eps - lc.eps_powered, max=0.0))
-            n_bad += int(bad.sum())
-    if n_bad:
-        raise ValueError(
-            f"the teacher gives a fuel flow that is not finite and positive (ln F NaN "
-            f"or infinite) at {n_bad} of {len(xt)} states of the pool"
-        )
-    return torch.cat(f), torch.cat(pw), torch.cat(fl)
-
-
-def distil(
-    teacher,
-    blocks,
-    windows,
-    accuracy,
-    cfg: TrainConfig | None = None,
-    dcfg: DistilConfig | None = None,
-    log=print,
-    phase_rule=None,
-    data=None,
-):
-    """Distil the callable teacher into a new network of the 'osint' tier.
-
-    teacher: a torch module with the six inputs of the network (for example
-    neuralfuel.greybox.GreyBox); its settings (attribute `teacher`) are stored in the
-    model (FuelFlowNet.teacher) and the run record.
-    blocks, windows: states with the columns of neuralfuel.prep and ln_ff, for
-    example of an assumed operation (neuralfuel.greybox.operation_blocks). They give
-    the standardization, a part of the pool (their box, with phase_rule or the
-    defaults of PrepConfig, kept in the run record as 'distil_operation') and the
-    lift-coefficient bound of P7; they are not a data term and not a coverage.
-    data: the data coverage of the evidence of the level (neuralfuel.support, for
-    example the 'data_coverage' of greybox.read_settings), or None; ValueError for a
-    data coverage that support.data_problems refuses and, before the training, for
-    one in which support.random_inputs cannot draw states (ranges that do not fit
-    together, for example a mass range and a W/delta range that no altitude of the
-    altitude range joins). The model gets
-    the coverage with this data coverage, the data source 'fuel totals' and the model
-    coverage of the tier 'osint' (support.model_region).
-    accuracy: the accuracy statement of the model (neuralfuel.model.ACCURACY).
-    cfg: TrainConfig (default distil_config(): weight decay 1e-4): seed, max_steps,
-    lr, weight_decay, size, temperature rule, aircraft, device, threads and the
-    constraint settings and weights of cfg.loss. The point, window and protection
-    weights of cfg.loss, patience_steps and the epoch budget are not used.
-    dcfg: DistilConfig.
-
-    Loss per step (no data term):
-      d.teacher x mean (f - f_teacher)^2 on d.teacher_batch powered pool states
-      + d.floor x mean max(0, f_floor - f)^2 on d.floor_batch other pool states
-      + d.constraint_scale x (P1 + P2 + P6 + P7 terms of cfg.loss)
-      + d.energy_scale x (P3 term of cfg.loss)
-    with the margins of dcfg on P2, P3, P6 and P7. The pool (distil_pool) and its
-    teacher values are fixed for the run. The schedule is that of `train` over
-    max_steps steps; the model of the last step is kept. The validation loss is the
-    teacher term on d.n_val powered validation states. Returns (model on the CPU,
-    run record).
-    """
-    from .model import accuracy_problems
-
-    cfg = cfg or distil_config()
-    dcfg = dcfg or DistilConfig()
-    check_config(cfg)
-    check_distil_config(dcfg)
-    problems = accuracy_problems("osint", accuracy)
-    if data is not None:
-        problems += data_problems(data)
-    if problems:
-        raise ValueError("; ".join(problems))
-    torch.set_num_threads(cfg.threads)
-    device = pick_device(cfg.device)
-    lc = cfg.loss
-    torch.manual_seed(cfg.seed)
-    np.random.seed(cfg.seed)
-    ac = cfg.aircraft.check()
-    region = model_region(ac, lc, "osint")
-    if data is not None:  # the checks of the model draw states from it
-        try:
-            random_inputs(data, 1000, 0, "all", fill=region)
-        except ValueError as e:
-            raise ValueError(
-                f"the data coverage cannot be sampled ({e}): its ranges do not fit "
-                "together"
-            ) from e
-    settings_t = getattr(teacher, "teacher", None)
-    if settings_t is not None and settings_t.get("type") != ac.type:
-        raise ValueError(
-            f"the teacher is of the type '{settings_t.get('type')}', the aircraft "
-            f"settings of the type '{ac.type}'"
-        )
-    model = FuelFlowNet.from_data(
-        blocks, cfg.hidden, cfg.layers, cfg.temperature, cfg.theta_exp, ac
-    )
-    model.tier, model.accuracy, model.teacher = "osint", accuracy, settings_t
-    pc = PrepConfig()
-    rule = {"level_fpm": pc.level_fpm, "cruise_alt_ft": pc.cruise_alt_ft}
-    rule.update({k: float(v) for k, v in (phase_rule or {}).items() if k in rule})
-    env = data_coverage(blocks, windows, ac.wing_area_m2, **rule)
-    model.constraints = constraint_settings(lc)
-    drag, drag_note = None, None
-    if lc.drag_rise == 0:
-        drag_note = "loss.drag_rise is 0"
-    else:
-        try:
-            settings, table = drag_rise_setup(ac, lc, env)
-        except Unavailable as e:
-            drag_note = str(e)
-    if drag_note is None:
-        model.constraints["drag_rise"] = settings
-        gen3 = torch.Generator(device=device)
-        gen3.manual_seed(7000 + cfg.seed)
-        drag = (settings, torch.tensor(table, dtype=torch.float32, device=device), gen3)
-    else:
-        log(f"drag-rise term P7 off: {drag_note}")
-    t0 = time.time()
-    xp = distil_pool(dcfg.pool, ac, lc, env, dcfg, 100 + cfg.seed)
-    ft, pw, fl = teacher_targets(teacher, xp, lc, dcfg)
-    xv = distil_pool(dcfg.n_val, ac, lc, env, dcfg, 200 + cfg.seed)
-    fvt, pwv, _ = teacher_targets(teacher, xv, lc, dcfg)
-    xp = torch.as_tensor(xp)
-    xv = torch.as_tensor(xv)
-
-    def dev(t):
-        return t.float().to(device)
-
-    xt, ftt, xf, flf = dev(xp[pw]), dev(ft[pw]), dev(xp[~pw]), dev(fl[~pw])
-    xvt, fvt = dev(xv[pwv]), dev(fvt[pwv])
-    pool_rec = {
-        "states": len(xp),
-        "teacher_states": int(pw.sum()),
-        "floor_states": int((~pw).sum()),
-        "validation_states": int(pwv.sum()),
-    }
-    if len(xt) == 0 or len(xvt) == 0:
-        raise ValueError("the teacher is not powered at any state of the pool")
-    log(
-        f"distillation: {pool_rec['teacher_states']} powered pool states (teacher "
-        f"term), {pool_rec['floor_states']} at the idle floor; columns: step = update "
-        "steps, val = mean squared error of ln fuel flow against the teacher on the "
-        "validation states"
-    )
-    model = model.to(device)
-    cenv = envelope(ac, lc)
-    gen = torch.Generator(device=device)
-    gen.manual_seed(1000 + cfg.seed)
-    gent = torch.Generator(device=device)
-    gent.manual_seed(5000 + cfg.seed)
-    total, every = cfg.max_steps, cfg.eval_every
-    lr_min = 0.01
-
-    def lr_factor(k):  # cosine from 1 to lr_min over the steps (as `train`)
-        t = min(k, total)
-        return lr_min + (1 - lr_min) * 0.5 * (1 + math.cos(math.pi * t / total))
-
-    opt = torch.optim.AdamW(
-        model.parameters(), lr=cfg.lr, weight_decay=cfg.weight_decay
-    )
-    sched = torch.optim.lr_scheduler.LambdaLR(opt, lr_factor)
-    use_shape = any(getattr(lc, k) > 0 for k in SHAPE_TERMS)
-    hist, tot, n_tot, val = [], {}, 0, float("nan")
-    for step in range(1, total + 1):
-        model.train()
-        j = torch.randint(len(xt), (dcfg.teacher_batch,), generator=gent, device=device)
-        terms = {"teacher": F.mse_loss(model(xt[j]), ftt[j])}
-        loss = dcfg.teacher * terms["teacher"]
-        if len(xf) and dcfg.floor > 0:
-            k = torch.randint(
-                len(xf), (dcfg.floor_batch,), generator=gent, device=device
-            )
-            terms["floor"] = (F.relu(flf[k] - model(xf[k])) ** 2).mean()
-            loss = loss + dcfg.floor * terms["floor"]
-        if use_shape:
-            p = sample_collocation(lc.n_colloc, gen, device, cenv)
-            sp = shape_penalties(model, p, lc, dcfg.margin_mass, dcfg.margin_energy)
-            for k, v in sp.items():
-                terms[k] = v
-                scale = (
-                    dcfg.energy_scale
-                    if k == "energy_monotone"
-                    else dcfg.constraint_scale
-                )
-                loss = loss + scale * getattr(lc, k) * v
-        if lc.range_boundary > 0:
-            terms["range_boundary"] = range_boundary_penalty(
-                model, lc.n_colloc, gen, device, lc, ac, dcfg.margin_range
-            )
-            loss = (
-                loss
-                + dcfg.constraint_scale * lc.range_boundary * (terms["range_boundary"])
-            )
-        if drag is not None:
-            q = drag_rise_states(
-                lc.n_colloc, drag[2], device, ac, lc, drag[0]["cl_max"]
-            )
-            terms["drag_rise"] = drag_rise_penalty(
-                model, q, drag[1], drag[0], ac.wing_area_m2, dcfg.margin_drag_rise
-            )
-            loss = loss + dcfg.constraint_scale * lc.drag_rise * terms["drag_rise"]
-        opt.zero_grad(set_to_none=True)
-        loss.backward()
-        opt.step()
-        sched.step()
-        for k, v in terms.items():
-            tot[k] = tot.get(k, 0.0) + v.detach()
-        n_tot += 1
-        if step % every and step < total:
-            continue
-        mean = {k: (v / n_tot).item() for k, v in tot.items()}
-        model.eval()
-        with torch.no_grad():
-            val = F.mse_loss(model(xvt), fvt).item()
-        if not all(math.isfinite(v) for v in (val, *mean.values())):
-            bad = [k for k, v in mean.items() if not math.isfinite(v)]
-            raise ValueError(
-                f"non-finite loss up to update step {step} (terms: "
-                f"{', '.join(bad) or 'validation'})"
-            )
-        hist.append({"step": step, "val": val, **mean})
-        tot, n_tot = {}, 0
-        if len(hist) % 10 == 1 or step >= total:
-            log(f"step {step:6d} val {val:.3e}")
-    run_time = time.time() - t0
-    model.eval()
-    model.coverage = make_coverage(data, "fuel totals", region)
-    config = asdict(cfg)
-    config["device"] = cfg.device.split(":")[0]
-    rec = {
-        "neuralfuel_version": __version__,
-        "config": config,
-        "distillation": asdict(dcfg),
-        "teacher": settings_t,
-        "init": INIT_TEXT[2],
-        "init_weights_sha256": None,
-        "protection": {"teacher_weight": 0.0},
-        "features": list(FEATURES),
-        "temperature": model.temperature,
-        "theta_exp": model.exponent(),
-        "aircraft": ac.as_dict(),
-        "tier": model.tier,
-        "accuracy": model.accuracy,
-        "size": size_of(model.hidden, model.layers),
-        "n_params": sum(p.numel() for p in model.parameters()),
-        "n_train_blocks": len(blocks),
-        "n_train_windows": len(windows),
-        "pool": pool_rec,
-        "budget": "steps",
-        "val_loss": val,
-        "best_step": total,
-        "steps_run": total,
-        "run_time_s": run_time,
-        "device": device.type,
-        "torch": torch.__version__,
-        "python": platform.python_version(),
-        "coverage": model.coverage,
-        "local_data_coverage": model.coverage["data"],
-        "distil_operation": env,
-        "prep": None,
-        "drag_rise": drag[0] if drag is not None else None,
-    }
-    if drag_note is not None:
-        rec["drag_rise_note"] = drag_note
-    model = model.cpu()
-    rec["weights_sha256"] = state_hash(model)
-    rec["history"] = hist
-    return model, rec
-
-
 def write_run(model, rec, out_dir):
     """Write model.pt and run.json into out_dir."""
     out = Path(out_dir)
@@ -1040,8 +646,29 @@ RUN_RECORD = {
         | dict.fromkeys(HISTORY_TERMS, NUM)
     ],
     "seed_val_losses": {NUM_KEY: NUM},
-    # distillation (distil)
-    "distillation": settings_spec(DistilConfig),
+    # Metadata of archived distillation run records.
+    "distillation": dict.fromkeys(
+        (
+            "teacher",
+            "floor",
+            "floor_slope",
+            "constraint_scale",
+            "energy_scale",
+            "margin_mass",
+            "margin_energy",
+            "margin_range",
+            "margin_drag_rise",
+            "pool",
+            "teacher_batch",
+            "floor_batch",
+            "pool_acc_in",
+            "low_alt_ft",
+            "low_mach_min",
+            "n_val",
+        ),
+        NUM,
+    )
+    | {"pool_eps": Nums(MAX_SETTING_LIST)},
     "teacher": TEACHER,
     "pool": dict.fromkeys(
         ("states", "teacher_states", "floor_states", "validation_states"), NUM

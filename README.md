@@ -36,7 +36,7 @@ The models come in two tiers:
 - `recorder`: trained on flight-recorder data. The A320 with CFM56-5B engines has such models.
 - `osint` (open-source intelligence) networks learn fuel flow directly from the fuel consumed between public ACARS reports. All 16 types support clean climb and cruise within their documented coverage. Descent estimates are experimental.
 
-The cruise-calibrated grey-box baseline is available in AeroX. It estimates flow from drag and engine data in kg/s. NeuralFuel returns kg/h from its trained networks. [AeroX fuel model](https://github.com/open-aviation/aerox/blob/main/docs/fuel.md)
+The cruise-calibrated grey-box baseline is available in AeroX. It estimates flow from drag and engine data in kg/s. NeuralFuel returns kg/h from its trained networks, including archived distilled checkpoints. [AeroX fuel model](https://github.com/open-aviation/aerox/blob/main/docs/fuel.md)
 
 ### Supported models
 

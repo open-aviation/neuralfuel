@@ -40,8 +40,7 @@ systematic uncertainty in per cent (the uncertainty of the fuel-flow level, one 
 for all states; or None) and the phases in which the model is valid (a list from
 PHASES). The statement holds inside the data coverage.
 
-A network distilled from a grey box (neuralfuel.train.distil) also holds the settings
-of that teacher (`teacher`, neuralfuel.greybox.TEACHER); other models have None. A
+Archived distilled networks retain their teacher metadata; other models have None. A
 model trained further from it keeps them, as it keeps the tier and the accuracy
 statement.
 
@@ -71,9 +70,8 @@ from torch import nn
 
 from . import OsintTierWarning
 from .aircraft import SIZES, Aircraft, from_dict, size_of
-from .greybox import teacher_problems
 from .prep import FEATURES
-from .privacy import NUM, enum
+from .privacy import CODE, NUM, VERSION, allowed, enum
 from .support import coverage_problems
 
 WEIGHTS_FORMAT = "neuralfuel-weights-1"
@@ -121,7 +119,7 @@ class FuelFlowNet(nn.Module):
         self.constraints = None  # constraint settings (dict) of the training or None
         self.tier = "recorder"  # one of TIERS
         self.accuracy = None  # accuracy statement (dict, ACCURACY) or None
-        self.teacher = None  # settings of the grey-box teacher (neuralfuel.greybox)
+        self.teacher = None  # settings of the grey-box teacher
         if temperature not in TEMPERATURE_RULES:
             raise ValueError(
                 f"temperature must be one of {TEMPERATURE_RULES}, got '{temperature}'"
@@ -210,6 +208,58 @@ class FuelFlowNet(nn.Module):
         )
 
 
+GREYBOX_FORMAT = "neuralfuel-greybox-1"
+# the settings of a grey box (format of neuralfuel.privacy.allowed)
+TEACHER = {
+    "format": enum(GREYBOX_FORMAT),
+    "type": CODE,
+    "aerox_version": VERSION,
+    "n_engines": NUM,
+    "tsfc_cruise": NUM,  # kg/(N s), one engine at the cruise point
+    "cruise_thrust_n": NUM,  # one engine
+    "cruise_mach": NUM,
+    "cruise_alt_ft": NUM,
+    "idle_ff_kgs": NUM,  # one engine
+    "level": NUM,
+    "mach_exp": NUM,
+    "thrust_exp": NUM,
+    "drag_scale": NUM,
+}
+ENGINE_KEYS = (
+    "tsfc_cruise",
+    "cruise_thrust_n",
+    "cruise_mach",
+    "cruise_alt_ft",
+    "idle_ff_kgs",
+)
+
+
+def _number(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def teacher_problems(t) -> list:
+    """What is wrong with grey-box settings (empty if nothing): a dict with exactly
+    the keys of TEACHER, the format GREYBOX_FORMAT, a type code, finite numbers,
+    positive engine constants and drag scale, and an integer number of engines of 1
+    or more."""
+    if not isinstance(t, dict) or set(t) != set(TEACHER):
+        return [f"the teacher settings must be a dict with the keys {list(TEACHER)}"]
+    kept, dropped = allowed(t, TEACHER, "teacher")
+    out = [f"{p} has another shape" for p in dropped]
+    if t["format"] != GREYBOX_FORMAT:
+        out.append(f"teacher format must be {GREYBOX_FORMAT}")
+    nums = [k for k in TEACHER if TEACHER[k] == NUM]
+    bad = [k for k in nums if not _number(t[k])]
+    out += [f"teacher {k} must be a finite number" for k in bad]
+    if not bad:
+        pos = [*ENGINE_KEYS, "drag_scale", "n_engines"]
+        out += [f"teacher {k} must be positive" for k in pos if t[k] <= 0]
+        if not float(t["n_engines"]).is_integer():
+            out.append("teacher n_engines must be an integer")
+    return out
+
+
 def accuracy_problems(tier, accuracy) -> list:
     """What is wrong with a tier and an accuracy statement (empty if nothing): the
     tier one of TIERS; the statement None (not for 'osint') or a dict with exactly the
@@ -257,7 +307,7 @@ def save(model: FuelFlowNet, path, meta=None):
     coverage, tier, accuracy statement, teacher settings and the state (with
     standardization). ValueError for a tier or accuracy statement that
     accuracy_problems refuses, for teacher settings that
-    neuralfuel.greybox.teacher_problems refuses and for a coverage that
+    teacher_problems refuses and for a coverage that
     neuralfuel.support.coverage_problems refuses."""
     problems = accuracy_problems(model.tier, model.accuracy)
     if model.teacher is not None:

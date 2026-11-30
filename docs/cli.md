@@ -4,7 +4,7 @@ Run every command from the repository root with `uv run neuralfuel COMMAND`. `uv
 
 ## Common rules
 
-- Every command accepts `--json` and then prints exactly one JSON object on stdout, with the fields `command`, `exit_code` and `ok`. This is also true for an error in the command-line arguments (exit code 2, the message in `error`). `train`, `release`, `release-osint` and `merge --method combine` then write their progress lines to stderr. The JSON output and every JSON file that the commands write are standard JSON: a missing or non-finite value is `null`, never `NaN` or `Infinity`.
+- Every command accepts `--json` and then prints exactly one JSON object on stdout, with the fields `command`, `exit_code` and `ok`. This is also true for an error in the command-line arguments (exit code 2, the message in `error`). `train`, `release` and `merge --method combine` then write their progress lines to stderr. The JSON output and every JSON file that the commands write are standard JSON: a missing or non-finite value is `null`, never `NaN` or `Infinity`.
 - The commands check the options and the `--set` settings before they start any work: a name that is not a setting, a value of the wrong type (for example text for a number) and a value out of range (for example `--steps 0` or a negative loss weight) give exit code 2.
 - An output file that is one of the input files (for example `export --out` equal to `--model`, `merge --out` equal to the base or a contribution) gives exit code 2 before any file is written. The paths are compared after they are resolved, and existing files are compared as files, so a link to an input file is also refused.
 - The JSON files that the commands read (run records, validation reports, `prep.json`) must be at most 16 MiB and must have an object at the root; otherwise the exit code is 2.
@@ -18,7 +18,7 @@ Exit codes:
 | code | meaning |
 |---|---|
 | 0 | success |
-| 1 | a check failed (including the schema validation in `check`), the privacy test of `contribute` failed, `merge` refused a contribution or could not run the quality check of the merged model, the ONNX file of `export`, `release` or `release-osint` differs from PyTorch, a quality check of `check-model` or `release-osint` failed |
+| 1 | a check failed (including the schema validation in `check`), the privacy test of `contribute` failed, `merge` refused a contribution or could not run the quality check of the merged model, the ONNX file of `export` or `release` differs from PyTorch, a quality check of `check-model` failed |
 | 2 | bad input: a missing file, a file that is not a model file, an output path that is an input file, a JSON file that is too large or not an object, an unknown adapter, an error of the adapter, a schema error in `prep`, a missing `prep.json`, a missing run record, a run record of other weights, an unknown setting, a value of the wrong type or out of range, an error in the command-line arguments; the `column` field of the JSON output names the column when there is one |
 | 3 | unexpected error |
 
@@ -31,7 +31,6 @@ Exit codes:
 | [`prep`](#prep) | build 10 s blocks, steady windows and the split |
 | [`train`](#train) | train a model on prepared data |
 | [`release`](#release) | train both sizes (best seed by validation loss), validate and export ONNX |
-| [`release-osint`](#release-osint) | distil an archived grey-box teacher using AeroX, check both network sizes and export ONNX |
 | [`validate`](#validate) | validation report (JSON, aggregate numbers only) |
 | [`export`](#export) | export the network to ONNX and compare with PyTorch |
 | [`contribute`](#contribute) | assemble weights, ONNX, run record and report in one folder |
@@ -138,28 +137,6 @@ The help text of `release` describes `--aircraft` as "ignored with --init"; `rel
 
 Exit codes: 0, 1 (an ONNX file differs from PyTorch by 1e-4 or more in relative fuel flow, or by a value that is not finite), 2 (bad input, an unknown size, `--set hidden` or `--set layers`, `--tier osint` without `--cruise-fuel-error-pct` and `--systematic-uncertainty-pct`, a negative or non-finite percentage, an unknown or repeated phase in `--valid-phases`).
 
-### release-osint
-
-`neuralfuel release-osint SETTINGS --out DIR [options] [--json]`
-
-Requires an AeroX installation containing `aerox.models.fuel`. Distils the grey box of the settings file into the sizes of `--sizes`, one network per seed, keeps the one with the lowest validation loss per size (the teacher term on the validation states), runs the checks of a model of a new type (`check-model` without `--base`) and exports it to ONNX. Writes `nf-<type>[-<engine>]-osint[-xs]` `.pt`, `.onnx`, `.run.json` and `.check.json` into `DIR`. The models have the tier `osint`, the accuracy statement of the settings file, the settings of the grey box (`teacher`) and the coverage with the data coverage of the table `data_coverage` (data source `fuel totals`). No flight data is read. The settings file and the distillation are described in [training.md](training.md). Do not write to `models/`.
-
-| option | default | meaning |
-|---|---|---|
-| `SETTINGS` | | settings file (TOML): aircraft type, grey box, assumed operation, accuracy statement |
-| `--out` | | folder of the files (required) |
-| `--seeds` | `0` | comma-separated seeds |
-| `--jobs` | `1` | trainings that run at the same time, one process each |
-| `--sizes` | `standard,xs` | comma-separated sizes |
-| `--steps` | 19500 | budget in update steps |
-| `--device` | `auto` | `auto`, `cpu`, `cuda` or `cuda:N` |
-| `--threads` | 4 | CPU threads |
-| `--set KEY=VALUE` | | a field of `TrainConfig` (for example `weight_decay=0.0001` or `loss.n_colloc=4096`), or of `DistilConfig` with the prefix `distil.` (for example `distil.floor_slope=0.5`); `hidden`, `layers` and `aircraft.*` are refused |
-
-The output gives for each kept model the teacher deviation (`teacher_deviation_mean_pct`, `teacher_deviation_p99_pct`), the largest constraint violation rate, whether the checks passed (`check_ok`) and the ONNX difference.
-
-Exit codes: 0, 1 (a check of a kept model failed, or an ONNX file differs from PyTorch by 1e-4 or more in relative fuel flow), 2 (a missing or invalid settings file: an unknown table or key, a missing level, a missing engine constant that aerox does not have, an invalid accuracy statement, a range that is not [low, high], a value of the wrong type (a number given as a string or a bool, an engine name that is not a string, a phase of `operation` that is not a table), a missing or invalid table `data_coverage` (a value out of range, an unknown key, a value that is not rounded to its publication increment, ranges from which no state can be drawn: checked before the training, so no model file is written); a grey box with a fuel flow that is not finite and positive at a state of the distillation pool; an unknown size; `--set hidden`, `layers` or `aircraft.*`; an unknown setting or a value out of range).
-
 ### validate
 
 `neuralfuel validate PREP --model M --out FILE [options] [--json]`
@@ -264,7 +241,7 @@ With `--base`: quality check of a contribution against its base model, without f
 | `--base` | the shared model it continued from; without it, the checks of a model of a new type |
 | `--run` | run record of the model (default: `run.json` next to a file named `model.pt`, else `<stem>.run.json`); required with `--base`, optional without |
 
-Exit codes: 0 no check failed (warnings are allowed), 1 at least one check failed (also `base` for a model file that names another base than its run record, `declared_region` for a run record without `local_data_coverage` (with or without `--base`), `finite` for an input scale of 0 or less or for NaN or infinite outputs or derivatives on the check grids, `operation_box` for a model with teacher settings without the box of the assumed operation (no run record, or a run record without `distil_operation`: the output has the partial diagnostics and `complete` false), and `drag_table` for a P7 table of the base that the installed aerox does not reproduce or P7 settings of the contribution that differ from those of the base; `aerox_version` is not compared), 2 (with `--base` no run record; a run record that is not a JSON object or has a part of another shape, a run record of other weights, a base without aircraft settings or data coverage, P7 settings without `table_sha256`, a P7 table grid out of the limits of `neuralfuel.drag`; without `--base` a run record or a meta entry of the model file that names a base model (`init_weights_sha256`; use `--base`), a model without aircraft settings).
+Exit codes: 0 no check failed (warnings are allowed), 1 at least one check failed (also `base` for a model file that names another base than its run record, `declared_region` for a run record without `local_data_coverage` (with or without `--base`), `finite` for an input scale of 0 or less or for NaN or infinite outputs or derivatives on the check grids, `archived_teacher` when a historical teacher comparison cannot be reproduced, and `drag_table` for a P7 table of the base that the installed aerox does not reproduce or P7 settings of the contribution that differ from those of the base; `aerox_version` is not compared), 2 (with `--base` no run record; a run record that is not a JSON object or has a part of another shape, a run record of other weights, a base without aircraft settings or data coverage, P7 settings without `table_sha256`, a P7 table grid out of the limits of `neuralfuel.drag`; without `--base` a run record or a meta entry of the model file that names a base model (`init_weights_sha256`; use `--base`), a model without aircraft settings).
 
 ### models
 

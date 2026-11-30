@@ -316,7 +316,7 @@ def export_onnx(model: FuelFlowNet, path, casadi=False, opset=17, n_check=1000, 
     (neuralfuel.support) in 'neuralfuel_coverage' if the model has one, the tier
     (neuralfuel.model) in 'neuralfuel_tier', the accuracy statement in
     'neuralfuel_accuracy' and the settings of the grey-box teacher
-    (neuralfuel.greybox) in 'neuralfuel_teacher' if the model has them.
+    from archived checkpoints in 'neuralfuel_teacher' if the model has them.
     casadi=True also writes Softplus as Log(1 + Exp(x)), which the CasADi ONNX importer
     can read. This form is smooth for an optimizer, but exp overflows in float32 for a
     large pre-activation: casadi=True raises ValueError (before it writes a file) when

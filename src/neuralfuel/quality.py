@@ -90,11 +90,7 @@ limits.
 `cache`: a dict that keeps the results of the base model between calls with the same
 base (for several contributions against one base).
 
-`check_new` checks a model of a new type, which has no base model (a model from
-scratch, or a model distilled from a grey box): the checks above that need no base,
-the violation rates of the constraints and, for a model with teacher settings, the
-deviation from the teacher. It names the checks that it skipped. Rows with the status
-'info' are report-only: they have no limits and never fail.
+`check_new` checks coverage, finite outputs and physical constraints without a base.
 """
 
 import copy
@@ -106,17 +102,14 @@ import torch
 from . import atmos
 from . import drag as dragmod
 from .aggregate import differences, finite_state, record_problems
-from .greybox import DEVIATION_SEED
 from .losses import envelope, model_loss_config, sample_collocation, still_air_inputs
 from .model import FuelFlowNet, state_hash
 from .support import (
     _in_data,
     _in_data_coverage,
-    _in_model,
     coverage_problems,
     model_region,
     random_inputs,
-    random_model_inputs,
 )
 from .validate import (
     ValidationConfig,
@@ -147,13 +140,6 @@ LIMITS = {
 # make the change_outside_* checks warn (about 1 % of the 98,304 test states)
 MIN_OUTSIDE_STATES = 1000
 LIMITS["outside_states"] = (MIN_OUTSIDE_STATES, None)
-# lower limits of best_mach of a model of a new type (points used: the optimum of
-# the teacher inside the box and not on a search bound): fewer than
-# MIN_BEST_MACH_SHARE of the points evaluated make a value below the warning limit
-# warn; fewer than MIN_BEST_MACH_POINTS (less than the 6 masses of one altitude of
-# the cruise grid) leave the check not measured (a warning)
-MIN_BEST_MACH_SHARE = 0.5
-MIN_BEST_MACH_POINTS = 5
 # cruise grid as fractions of the aircraft settings, at the ISA deviation in the
 # middle of the level-flight range of the base data coverage (rounded to 1 K); for the
 # stored settings of the shared A320 models (MMO 0.82, 42.6 to 78 t, up to 39,800 ft)
@@ -334,20 +320,10 @@ def _finite_row(model):
 NAMES = {"model": "contribution", "ref": "base", "env": "the base data coverage"}
 
 
-def _box_test(box):
-    """The test 'inside' (model inputs -> bool) of a data coverage or box."""
-    return lambda x: _in_data(box, x)
-
-
 def _coverage_test(cov):
     """The test 'inside' of the data coverage of a coverage (the code 'data' of
     neuralfuel.support.coverage_of)."""
     return lambda x: _in_data_coverage(cov, x)
-
-
-def _region_test(region):
-    """The test 'inside' of a model coverage."""
-    return lambda x: _in_model(region, x)
 
 
 def _middle(r):
@@ -367,12 +343,6 @@ def _box_level(box):
     sg = float(np.clip(0.0, *lv["sin_gamma"])) if lv.get("sin_gamma") else 0.0
     acc = float(np.clip(0.0, *lv["acc_in"])) if lv.get("acc_in") else 0.0
     return dT, sg, acc
-
-
-def _region_level(region):
-    """(ISA deviation, sin_gamma, acc_in) of the cruise grid of a model coverage: the
-    middle of its ISA range (_middle), steady level flight."""
-    return _middle(region["dT_isa_k"]), 0.0, 0.0
 
 
 def _fuel_level(c64, s64, ac, inside, level, declared, of_ref, names=NAMES):
@@ -404,13 +374,9 @@ def _fuel_level(c64, s64, ac, inside, level, declared, of_ref, names=NAMES):
     return row, cruise, bool(np.isfinite(ratio).all())
 
 
-def _mach_rows(c64, s64, ac, inside, cruise, of_ref, names=NAMES, support=False):
+def _mach_rows(c64, s64, ac, inside, cruise, of_ref, names=NAMES):
     """Rows mach_mean, mach_max and best_mach of the model c64 against the reference
-    s64 on the cruise grid `cruise` of _fuel_level. best_mach: with `support` (a
-    model of a new type against its teacher) at the points where the optimum of the
-    reference is supported (_best_mach_support), else at all points whose state at
-    MMO - best_mach_test is inside (`inside`). Each row names the ISA deviation of
-    the grid ('dT_isa_k')."""
+    s64 on the cruise grid of _fuel_level, with each row at its ISA deviation."""
     rows, xc, ins = [], cruise["x"], cruise["inside"]
     dT, sg, acc = cruise["level"]
     if ins.any():
@@ -432,11 +398,6 @@ def _mach_rows(c64, s64, ac, inside, cruise, of_ref, names=NAMES, support=False)
     A2, W2 = (
         v.ravel() for v in np.meshgrid(cruise["alt"], cruise["mass"], indexing="ij")
     )
-    if support:
-        rows.append(_best_mach_support(c64, s64, ac, inside, A2, W2, cruise, names))
-        for r in rows:
-            r["dT_isa_k"] = dT
-        return rows
     # against a base: the points whose state at MMO - best_mach_test is inside the
     # data coverage, all of them (the gate on which the limits were measured)
     test = level_inputs(
@@ -461,59 +422,6 @@ def _mach_rows(c64, s64, ac, inside, cruise, of_ref, names=NAMES, support=False)
     for r in rows:
         r["dT_isa_k"] = dT
     return rows
-
-
-def _best_mach_support(c64, s64, ac, inside, A, W, cruise, names):
-    """Row best_mach of a model of a new type against its teacher. Evaluated: the
-    points (A, W) of the cruise grid with a state of level flight inside (`inside`)
-    at a Mach of the search. Used: the evaluated points where the optimum of the
-    teacher is supported, inside (level flight at that Mach) and not on a search
-    bound."""
-    dT, sg, acc = cruise["level"]
-    mg = search_mach(ac)
-    x = level_inputs(
-        np.tile(mg, len(A)), np.repeat(A, len(mg)), np.repeat(W, len(mg)), dT, sg, acc
-    )
-    ev = inside(x).reshape(len(A), len(mg)).any(1)
-    n = int(ev.sum())
-    excluded = {
-        "no_state_inside": int((~ev).sum()),
-        "reference_outside": 0,
-        "reference_at_search_bound": 0,
-    }
-    k, value, note = 0, None, f"no cruise point inside {names['env']}"
-    if n:
-        A, W = A[ev], W[ev]
-        bc, lim, _ = best_mach(c64, ac, A, W, dT, sg, acc)
-        bs, up, lo = best_mach(s64, ac, A, W, dT, sg, acc)
-        out = ~inside(level_inputs(bs, A, W, dT, sg, acc))
-        bound = (up | lo) & ~out
-        use = ~out & ~bound
-        k = int(use.sum())
-        excluded["reference_outside"] = int(out.sum())
-        excluded["reference_at_search_bound"] = int(bound.sum())
-        note = (
-            f"{k} of {n} points evaluated; left out: {int(out.sum())} with the "
-            f"optimum of the {names['ref']} outside {names['env']}, "
-            f"{int(bound.sum())} on a search bound; {int(lim[use].sum())} of the "
-            f"{names['model']} at the MMO"
-        )
-        if k >= MIN_BEST_MACH_POINTS:
-            value = np.abs(bc[use] - bs[use]).max()
-    if value is not None:
-        row = _row("best_mach", value, note)
-        if k < MIN_BEST_MACH_SHARE * n and row["status"] == "pass":
-            row["status"] = "warn"
-            row["note"] += (
-                f"; fewer than {MIN_BEST_MACH_SHARE:.0%} of the points: the value "
-                "says little"
-            )
-    else:
-        if n:
-            note += f"; fewer than {MIN_BEST_MACH_POINTS} points"
-        row = _row("best_mach", None, "not measured: " + note)
-    row["points"], row["evaluated"], row["excluded"] = k, n, excluded
-    return row
 
 
 def check_model(
@@ -746,14 +654,7 @@ def check_model(
 
 
 # ---------------------------------------------------------------- new type
-# checks of a model without a base model (check_new): the largest violation rate of
-# P1, P2, P3, P6 and P7 on the constraint grid (%; fail: 1.25 x the largest rate of
-# the shared A320 recorder models, P3 of the standard size, 12.68 %), and the
-# deviation from the grey-box teacher at powered states over the type envelope (%;
-# for the A320 the distillation gives a mean of 0.17 % (standard) to 0.39 % (xs))
 LIMITS["constraints"] = (1.0, 15.85)
-LIMITS["teacher_mean"] = (0.5, 1.0)
-LIMITS["teacher_p99"] = (2.0, 5.0)
 NEEDS_BASE = (
     "compatible",
     "base",
@@ -763,23 +664,11 @@ NEEDS_BASE = (
     "change_outside_max",
     "outside_states",
     "smoothness",
-)
-NEEDS_TEACHER = (
-    "teacher_mean",
-    "teacher_p99",
     "fuel_level",
     "mach_mean",
     "mach_max",
     "best_mach",
 )
-# checks of a distilled model that use the box of the assumed operation of the
-# distillation (distil_operation of the run record)
-NEEDS_OPERATION = ("region_type", "fuel_level", "mach_mean", "mach_max", "best_mach")
-# report-only rows of a model with teacher settings (status 'info', no limits): the
-# deviation from the teacher and the cruise-grid rows over the data coverage and
-# over the whole model coverage
-INFO_CHECKS = ("teacher_mean", "teacher_p99", *NEEDS_OPERATION[1:])
-INFO_STATES = 50_000  # states of the report-only teacher deviation
 CONSTRAINT_NAMES = {
     "mach_convexity": "P1",
     "mass_monotone": "P2",
@@ -789,99 +678,8 @@ CONSTRAINT_NAMES = {
 }
 
 
-def _info(row, suffix):
-    """A report-only copy of a row: the name with the suffix, no limits, status
-    'info'."""
-    return {**row, "check": f"{row['check']}_{suffix}", "warn": None, "fail": None,
-            "status": "info"}  # fmt: skip
-
-
-def _teacher_rows(m64, t64, ac, inside, level, x, names):
-    """Rows teacher_mean, teacher_p99 (at the inputs x), fuel_level, mach_mean,
-    mach_max and best_mach of the model m64 against its teacher t64 over a region
-    (`inside`, `level`, see _fuel_level), and whether the outputs are finite."""
-    from .greybox import deviation
-
-    def of_ref(_, fn):
-        return fn()
-
-    rows = []
-    if len(x):
-        dev = deviation(_ln(m64, x), _ln(t64, x))
-        note = f"{dev['states']} states inside {names['env']}"
-        rows += [
-            _row("teacher_mean", dev["mean_pct"], note),
-            _row("teacher_p99", dev["p99_pct"], note),
-        ]
-    else:
-        rows += [
-            _row(k, None, f"no state inside {names['env']}")
-            for k in ("teacher_mean", "teacher_p99")
-        ]
-    row, cruise, fin = _fuel_level(m64, t64, ac, inside, level, None, of_ref, names)
-    fin = fin and bool(np.isfinite(dlnf_dm(m64, cruise["x"])).all())
-    rows.append(row)
-    rows += _mach_rows(m64, t64, ac, inside, cruise, of_ref, names, support=True)
-    return rows, fin
-
-
 def check_new(model: FuelFlowNet, run_record=None, meta=None) -> dict:
-    """Checks of a model of a new type without a base model, for example a model
-    distilled from a grey box (neuralfuel.train.distil). Returns {'checks': [...],
-    'skipped': [...], 'ok': no check failed, ...}; 'skipped' names each check that
-    needs a base model, a teacher or the run record, with the reason. 'complete' is
-    False when a check that the verdict needs could not run; then 'ok' is False.
-
-      declared_region  (with a run record) the run record belongs to the model and
-                       its declared region is the data coverage of the model
-      finite           all parameters and outputs finite
-      coverage         the model has a complete coverage, and its model coverage is
-                       that of its aircraft and constraint settings
-                       (neuralfuel.support.model_region)
-      operation_box    (a model with teacher settings, only when it fails) the run
-                       record has no box of the assumed operation
-      region_type      share of the box with a mass or Mach outside the type
-      drag_table       (a model with P7 settings) the installed aerox rebuilds the
-                       stored drag-slope table of P7
-      constraints      largest violation rate of P1, P2, P3, P6 and P7 (the P7
-                       settings of the model) on the constraint grid (%)
-      teacher_mean, teacher_p99
-                       (a model with teacher settings) mean and 99 % quantile of the
-                       deviation from the teacher at powered states over the type
-                       envelope, rebuilt with the installed aerox
-                       (neuralfuel.greybox.teacher_deviation, %)
-      fuel_level, mach_mean, mach_max, best_mach
-                       (with teacher settings) as in check_model, with the teacher in
-                       place of the base; best_mach at the points of the grid where
-                       the optimum of the teacher is inside the box (level flight)
-                       and not on a search bound ('points' used of 'evaluated',
-                       'excluded' by reason): below MIN_BEST_MACH_POINTS not measured
-                       (a warning), below MIN_BEST_MACH_SHARE of the points a passing
-                       value warns; each row names the ISA deviation of the grid
-                       ('dT_isa_k')
-
-    The box of region_type and of the cruise-grid checks is the data coverage of the
-    model, and for a model with teacher settings the box of the assumed operation of
-    the distillation ('distil_operation' of the run record). The limits were set on
-    that box. A model with teacher settings without that box (no run record, or a
-    run record without distil_operation) cannot pass: these checks are skipped, the
-    row 'operation_box' fails, 'complete' is False and 'ok' is False.
-
-    Report-only rows (status 'info', no limits) of a model with teacher settings:
-    the INFO_CHECKS with the suffix '_data' over the data coverage (a variable
-    without a range takes the range of the model coverage) and with the suffix
-    '_model' over the whole model coverage. They show where the network deviates
-    from the physics model.
-
-    'finite' also fails for input scales (x_std) of 0 or less and for NaN or infinite
-    outputs or derivatives on the constraint grid and the cruise grid.
-
-    ValueError for a run record of other weights, a run record or a meta entry
-    (`meta`) of a continued model (give the base model to check_model), a model
-    without aircraft settings, and P7 settings without table_sha256.
-    """
-    from .greybox import GreyBox, teacher_deviation
-
+    """Check the neural network itself. Archived teacher comparisons are unavailable."""
     rows, skipped = [], []
     out = {
         "weights_sha256": state_hash(model),
@@ -920,25 +718,15 @@ def check_new(model: FuelFlowNet, run_record=None, meta=None) -> dict:
             "the model coverage is not that of the aircraft and constraint settings"
         )
     rows.append(_flag("coverage", not cov_problems, "; ".join(cov_problems)))
-    distilled = model.teacher is not None
-    if distilled:
-        box = (run_record or {}).get("distil_operation")
-        names = {"model": "model", "ref": "teacher", "env": "the operation box"}
-        box_why = "needs the run record (distil_operation)"
-    else:
-        box = cov["data"] if not cov_problems else None
-        names = {"model": "model", "ref": "teacher", "env": "the data coverage"}
-        box_why = "needs a data coverage"
+    box = cov["data"] if not cov_problems else None
     fill = cov["model"] if not cov_problems else None
-    if distilled and box is None:  # the verdict needs the operation box
+    if model.teacher is not None:
         out["complete"] = False
         rows.append(
             _flag(
-                "operation_box",
+                "archived_teacher",
                 False,
-                "no box of the assumed operation (distil_operation of the run "
-                "record): region_type and the cruise-grid checks cannot run, the "
-                "result is incomplete",
+                "Use the original NeuralFuel version to reproduce teacher comparisons.",
             )
         )
     if box is not None:
@@ -946,11 +734,11 @@ def check_new(model: FuelFlowNet, run_record=None, meta=None) -> dict:
             _row(
                 "region_type",
                 region_type_share(box, ac, fill=fill),
-                names["env"],
+                "the data coverage",
             )
         )
     else:
-        skipped.append({"check": "region_type", "reason": box_why})
+        skipped.append({"check": "region_type", "reason": "needs a data coverage"})
     d = (model.constraints or {}).get("drag_rise")
     if d:
         same = stored_drag_table(d)[1]
@@ -970,7 +758,7 @@ def check_new(model: FuelFlowNet, run_record=None, meta=None) -> dict:
     p, _ = constraint_grid(_grid(), ValidationConfig(), envelope(ac, lc))
     f, g, h = hessian(m64, p)
     v = _violations(m64, p, h, g, ac, lc, d)
-    # outputs and derivatives on the check grids (with a teacher also the cruise grid)
+    # outputs and derivatives on the check grids
     finite_out = all(np.isfinite(a).all() for a in (f, g, h))
     rows.append(
         _row(
@@ -980,71 +768,6 @@ def check_new(model: FuelFlowNet, run_record=None, meta=None) -> dict:
             + ("" if d else "; no P7 settings"),
         )
     )
-    if distilled and not cov_problems:
-        t = GreyBox(model.teacher, ac)
-        dev = teacher_deviation(model, t, ac, lc)
-        note = (
-            f"{dev['states']} powered states over the type envelope; teacher of aerox "
-            f"{model.teacher['aerox_version']} rebuilt with the installed aerox "
-            f"{dragmod.aerox_version()}"
-        )
-        rows.append(_row("teacher_mean", dev["mean_pct"], note))
-        rows.append(_row("teacher_p99", dev["p99_pct"], note))
-        t64 = _m64(t)
-
-        def of_ref(_, fn):
-            return fn()
-
-        if box is not None:
-            row, cruise, fin = _fuel_level(
-                m64, t64, ac, _box_test(box), _box_level(box), None, of_ref, names
-            )
-            finite_out = (
-                finite_out
-                and fin
-                and bool(np.isfinite(dlnf_dm(m64, cruise["x"])).all())
-            )
-            rows.append(row)
-            rows += _mach_rows(
-                m64, t64, ac, _box_test(box), cruise, of_ref, names, support=True
-            )
-        else:
-            skipped += [{"check": k, "reason": box_why} for k in NEEDS_OPERATION[1:]]
-        # report-only rows: over the data coverage and over the model coverage
-        regions = []
-        if cov["data"] is not None:
-            data, in_data = cov["data"], _coverage_test(cov)
-            x = random_inputs(data, INFO_STATES, DEVIATION_SEED, "all", fill)
-            regions.append(
-                ("data", in_data, _box_level(data), x[in_data(x)], "the data coverage")
-            )
-        regions.append(
-            (
-                "model",
-                _region_test(cov["model"]),
-                _region_level(cov["model"]),
-                random_model_inputs(cov["model"], INFO_STATES, DEVIATION_SEED),
-                "the model coverage",
-            )
-        )
-        for suffix, inside, level, x, where in regions:
-            info, fin = _teacher_rows(
-                m64, t64, ac, inside, level, x, {**names, "env": where}
-            )
-            finite_out = finite_out and fin
-            rows += [_info(r, suffix) for r in info]
-        if cov["data"] is None:
-            skipped += [
-                {"check": f"{k}_data", "reason": "needs a data coverage"}
-                for k in INFO_CHECKS
-            ]
-    else:
-        why = (
-            "needs the teacher settings in the model file"
-            if not distilled
-            else "needs a valid coverage"
-        )
-        skipped += [{"check": k, "reason": why} for k in NEEDS_TEACHER]
     skipped += [{"check": k, "reason": "needs a base model"} for k in NEEDS_BASE]
     out["finite_outputs"] = finite_out
     if not finite_out:

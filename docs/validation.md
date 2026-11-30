@@ -27,7 +27,6 @@ The report contains no flight identifiers, dates, positions or aircraft labels. 
 | `noise_sensitivity` | change of the prediction for input noise |
 | `coverage_share` | the coverage of the model and the shares of evaluated blocks in the data coverage, in the model coverage only and outside both |
 | `coverage` | ranges and histograms of the evaluated and the training data |
-| `teacher` | only for a model with teacher settings: deviation from the grey-box teacher |
 | `surveillance` | optional: accuracy with Mode S quality inputs |
 | `config`, `constraint_settings`, `prep` | the settings of the tests, of the constraints and of the preparation |
 | `config` | the settings of the tests |
@@ -60,7 +59,6 @@ The report contains no flight identifiers, dates, positions or aircraft labels. 
 
 **Coverage** (`coverage`). For the evaluated data and for the training data: the numbers of blocks, flights, windows, blocks per phase and cruise blocks, and the range, quantiles (0, 1, 50, 99, 100 %) and histogram counts of Mach, altitude, mass, ISA deviation and energy rate.
 
-**Teacher deviation** (`teacher`, only for a model with teacher settings, for example an OSINT-tier model from `release-osint`). The grey box is rebuilt from the teacher settings of the model file with the installed aerox (`aerox_version`; the version of the model file is `teacher_aerox_version`). The section gives the number of states, the mean and the 99 % quantile of 100 \|ln F - ln F_teacher\| (%) at 200,000 still-air states over the type envelope with eps from -0.005 to 0.08 (`type_envelope_powered`, the states of the gate of the quality check), at 200,000 still-air states drawn from the stored model coverage (`model_coverage`) and at the evaluated climb and level blocks (`evaluated_climb_level`). The validation of the grey box itself has the deviation 0.
 
 **Surveillance-input test** (`surveillance`, optional: `--surveillance`, or `samples=` in Python). The 1 Hz samples of the evaluated flights are rebuilt at Mode S quality: Mach rounded to 0.004, pressure altitude rounded to 25 ft, groundspeed rounded to 1 kt, temperature unchanged. The energy inputs come from the rounded altitude and groundspeed through the Savitzky-Golay filter of `surveillance_inputs`, and the inputs are averaged over the same 10 s blocks. The test reports the accuracy per phase with these inputs and with the recorded inputs on the same blocks. The schema has no wind, so an airspeed from groundspeed and wind (ADS-B) is not tested. `--surveillance` reads the 1 Hz samples through the adapter (`--data`, `--adapter`, `NEURALFUEL_DATA` or `local.toml`).
 

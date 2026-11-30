@@ -41,24 +41,28 @@ plt.rcParams.update(
 )
 
 TEXT = {"color": INK, "fontsize": 10}
-SMALL = {"color": MUTED, "fontsize": 9}
+SMALL = {"color": INK2, "fontsize": 9}
 EPS = r"$\varepsilon$"
-EDGE = "#999892"
-BLOCK_LW = 0.85
+BLOCK_FILL = "#eeede9"
+PLUS_RADIUS = 1.6
 
 
-def block(ax, x, y, w, h, color=None, *, dashed=False):
-    """Draw an inner block with a fine outline and its original fill color."""
-    edge = to_rgba(color, 0.62) if color else EDGE
-    fill = to_rgba(color, 0.08) if color else SURFACE
-    box(ax, x, y, w, h, edge, fill=fill, dashed=dashed, lw=BLOCK_LW)
+def block(ax, x, y, w, h, color=None):
+    """Group labels on a lightly tinted background."""
+    fill = to_rgba(color, 0.15) if color else BLOCK_FILL
+    box(ax, x, y, w, h, "none", fill=fill, lw=0)
+
+
+def operator_circle(ax, x, y, symbol, radius):
+    ax.add_patch(Circle((x, y), radius, facecolor=BLOCK_FILL, edgecolor=INK2, lw=0.8))
+    ax.text(x, y, symbol, ha="center", va="center", **TEXT)
 
 
 def feature(ax, x0, y, w, sym, name, h=3.8):
     """Input box with its symbol on the left and its source on the right."""
     block(ax, x0, y - h / 2, w, h)
     ax.text(x0 + 1.0, y, sym, ha="left", va="center", **TEXT)
-    ax.text(x0 + w - 0.9, y, name, ha="right", va="center", color=MUTED, fontsize=8.5)
+    ax.text(x0 + w - 0.9, y, name, ha="right", va="center", color=INK2, fontsize=8.5)
 
 
 def badge(ax, x, y, n, color):
@@ -129,8 +133,8 @@ def mlp_glyph(ax, cx, cy):
 def sketch(ax, x0, y0, w, h, xlabel, ylabel):
     """Axes of a curve sketch with the origin at (x0, y0)."""
     ax.plot([x0, x0, x0 + w], [y0 + h, y0, y0], color=AXIS, lw=1.0)
-    ax.text(x0 + w, y0 - 0.5, xlabel, ha="right", va="top", color=MUTED, fontsize=8)
-    ax.text(x0 - 0.5, y0 + h, ylabel, ha="right", va="top", color=MUTED, fontsize=8,
+    ax.text(x0 + w, y0 - 0.5, xlabel, ha="right", va="top", color=INK2, fontsize=8)
+    ax.text(x0 - 0.5, y0 + h, ylabel, ha="right", va="top", color=INK2, fontsize=8,
             rotation=90)  # fmt: skip
 
 
@@ -159,7 +163,7 @@ def recorder_penalties(ax):
         ax.text(x0 + 1.2, cy0 + ch - 1.6, label, ha="left", va="center", **TEXT,
                 fontweight="semibold")  # fmt: skip
         ax.text(x0 + cw - 1.2, cy0 + ch - 1.6, where, ha="right", va="center",
-                color=MUTED, fontsize=8.5)  # fmt: skip
+                color=INK2, fontsize=8.5)  # fmt: skip
         ax.text(xc, cy0 + 1.5, line, ha="center", va="center", color=INK2,
                 fontsize=9)  # fmt: skip
         sx0, sy0, sw, sh = x0 + 3.2, cy0 + 4.6, cw - 6.0, 8.0
@@ -223,9 +227,8 @@ def main():
         52.5, mid - 3.1, "64 units each (XS: 32)", ha="center", va="center", **SMALL
     )
 
-    px, r = 71.0, 1.6
-    ax.add_patch(Circle((px, mid), r, facecolor=SURFACE, edgecolor=EDGE, lw=BLOCK_LW))
-    ax.text(px, mid, "+", ha="center", va="center", **TEXT)
+    px, r = 71.0, PLUS_RADIUS
+    operator_circle(ax, px, mid, "+", r)
     arrow(ax, (64, mid), (px - r, mid))
     ty = 111.6
     feature(ax, ix, ty, iw, r"$\ln\,\mathrm{\theta}$", "static air temperature, K")
@@ -251,7 +254,7 @@ def main():
           "one model per aircraft and engine configuration · "
           "tier osint, fitted to ACARS interval burn", BLUE)  # fmt: skip
     # Flow: state inputs -> drag estimate, correction network and temperature term
-    # -> summing bar -> exp -> steady-flight fuel flow -> climb and descent branches
+    # -> sum -> exp -> steady-flight fuel flow -> climb and descent branches
     # -> selector (set by the energy rate) -> fuel flow. Each arrow is straight; the
     # only bends are the plain input buses.
     iw, ix = 17.0, 1.5
@@ -285,15 +288,16 @@ def main():
             color=INK2, fontsize=9.5)  # fmt: skip
     arrow(ax, (bus, 53.0), (dx0, 53.0))
 
-    # Summing bar: drag estimate + correction + temperature term, in log fuel flow.
-    bx, bw_ = 58.3, 3.6
-    block(ax, bx, 37.5, bw_, 31.0)
-    ax.text(bx + bw_ / 2, 53.1, "+", ha="center", va="center", fontsize=12, color=INK)
-    arrow(ax, (dx0 + dw, 67.0), (bx, 67.0))
-    arrow(ax, (dx0 + dw, 53.0), (bx, 53.0))
-    ax.text((dx0 + dw + bx) / 2, 53.8, "correction", ha="center", va="bottom",
-            color=INK2, fontsize=9)  # fmt: skip
-    arrow(ax, (ix + iw, 39.5), (bx, 39.5))
+    # Sum drag, neural correction and temperature in log fuel flow.
+    sx, sy = 60.1, 53.0
+    operator_circle(ax, sx, sy, "+", PLUS_RADIUS)
+    ax.plot([dx0 + dw, sx], [67.0, 67.0], color=INK2, lw=1.2)
+    arrow(ax, (sx, 67.0), (sx, sy + PLUS_RADIUS))
+    arrow(ax, (dx0 + dw, sy), (sx - PLUS_RADIUS, sy))
+    ax.text((dx0 + dw + sx - PLUS_RADIUS) / 2, sy + 0.8, "correction",
+            ha="center", va="bottom", color=INK2, fontsize=9)  # fmt: skip
+    ax.plot([ix + iw, sx], [39.5, 39.5], color=INK2, lw=1.2)
+    arrow(ax, (sx, 39.5), (sx, sy - PLUS_RADIUS))
     ax.text(26.0, 40.3, r"fixed temperature correction: $0.5\,\ln\,\mathrm{\theta}$",
             ha="left", va="bottom", **SMALL)  # fmt: skip
 
@@ -305,8 +309,10 @@ def main():
             **TEXT, fontweight="semibold")  # fmt: skip
     ax.text(fx0 + fw / 2, 51.2, r"$\varepsilon = 0$", ha="center", va="center",
             color=INK2, fontsize=9.5)  # fmt: skip
-    ax.text((bx + bw_ + fx0) / 2, 53.8, "exp", ha="center", va="bottom", **SMALL)
-    arrow(ax, (bx + bw_, 53.0), (fx0, 53.0))
+    ax.text(
+        (sx + PLUS_RADIUS + fx0) / 2, 53.8, "exp", ha="center", va="bottom", **SMALL
+    )
+    arrow(ax, (sx + PLUS_RADIUS, 53.0), (fx0, 53.0))
 
     # Climb and descent both start from the steady-flight fuel flow: one straight
     # arrow down into each branch.
@@ -315,7 +321,7 @@ def main():
     yc = by0 + bh / 2
     block(ax, cb_x, by0, bw, bh, BLUE)
     badge(ax, cb_x, by0 + bh, 1, BLUE)
-    block(ax, db_x, by0, bw, bh, ORANGE, dashed=True)
+    block(ax, db_x, by0, bw, bh, ORANGE)
     badge(ax, db_x, by0 + bh, 2, ORANGE)
     branches = (
         (cb_x, r"$\varepsilon \geq 0$ · climb, cruise", "steady-flight fuel flow",
@@ -339,13 +345,14 @@ def main():
     feature(ax, ix, ey + 2.75, iw, r"$\sin\,\gamma$", "VS / TAS")
     feature(ax, ix, ey - 2.75, iw, r"$\mathrm{acc}_\mathrm{in}$", "inertial")
     nx = 23.5
-    ax.add_patch(Circle((nx, ey), 1.5, facecolor=SURFACE, edgecolor=EDGE, lw=BLOCK_LW))
-    ax.text(nx, ey + 0.1, "+", ha="center", va="center", fontsize=12, color=INK)
-    arrow(ax, (ix + iw, ey + 2.75), (nx - 1.1, ey + 1.0))
-    arrow(ax, (ix + iw, ey - 2.75), (nx - 1.1, ey - 1.0))
-    block(ax, 28.0, ey - 2.0, 6.0, 4.0)
-    ax.text(31.0, ey, EPS, ha="center", va="center", **TEXT)
-    arrow(ax, (nx + 1.5, ey), (28.0, ey))
+    operator_circle(ax, nx, ey, "+", PLUS_RADIUS)
+    for dy in (2.75, -2.75):
+        dx = ix + iw - nx
+        scale = PLUS_RADIUS / np.hypot(dx, dy)
+        arrow(ax, (ix + iw, ey + dy), (nx + scale * dx, ey + scale * dy))
+    ex, er = 31.0, 1.8
+    operator_circle(ax, ex, ey, EPS, er)
+    arrow(ax, (nx + PLUS_RADIUS, ey), (ex - er, ey))
     select = r"$\varepsilon = \sin\gamma + \mathrm{acc}_\mathrm{in}$ selects the branch"
     ax.text(1.5, 25.4, select, ha="left", va="center", color=INK2, fontsize=9.5)
     ax.text(1.5, 22.7, "and sets the size of the energy adjustment", ha="left",
@@ -354,14 +361,11 @@ def main():
     # Selector: both branches arrive from above, the energy rate from the left.
     ccx, dcx = cb_x + bw / 2, db_x + bw / 2
     selx, sely, r = (ccx + dcx) / 2, ey, 2.3
-    ax.add_patch(
-        Circle((selx, sely), r, facecolor=SURFACE, edgecolor=EDGE, lw=BLOCK_LW)
-    )
-    ax.text(selx, sely + 0.1, EPS, ha="center", va="center", fontsize=11, color=INK)
+    operator_circle(ax, selx, sely, EPS, r)
     for cx in (ccx, dcx):
         d = np.hypot(cx - selx, by0 - sely)
         arrow(ax, (cx, by0), (selx + r * (cx - selx) / d, sely + r * (by0 - sely) / d))
-    arrow(ax, (34.0, ey), (selx - r, sely))
+    arrow(ax, (ex + er, ey), (selx - r, sely))
     ox0, ow = 89.5, 10.0
     block(ax, ox0, sely - 4.0, ow, 8.0, AQUA)
     ax.text(ox0 + ow / 2, sely + 1.2, "fuel flow", ha="center", va="center", **TEXT,

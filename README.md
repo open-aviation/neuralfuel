@@ -6,7 +6,6 @@ Detailed flight data with fuel information (such as QAR data) is hard to share f
 
 The models calculate the total fuel flow from Mach number, pressure altitude, mass, energy-rate variables and static air temperature. The training uses physical constraints. The inputs, the network and the constraints are described in [docs/model.md](docs/model.md).
 
-![A. Five flight inputs feed the recorder MLP. Temperature supplies a separate correction. Five sketches show the recorder training penalties. B. The ACARS neural network corrects the drag-based fuel estimate used in climb, cruise and descent.](docs/img/model.png)
 
 ## Install
 
@@ -29,12 +28,16 @@ The quick start with synthetic data is in [docs/quickstart.md](docs/quickstart.m
 
 ## Shared models
 
+
+
 The shared models come with the package. In the repository they are in the folder [`models/`](models/README.md), one folder per aircraft type (lower-case ICAO type code), each with a model card.
 
 The models come in two tiers:
 
 - `recorder`: trained on flight-recorder data. The A320 with CFM56-5B engines has such models.
 - `osint` (open-source intelligence) networks learn fuel flow directly from the fuel consumed between public ACARS reports. All 16 types support clean climb and cruise within their documented coverage. Descent estimates are experimental.
+
+![A. Five flight inputs feed the recorder MLP. Temperature supplies a separate correction. Five sketches show the recorder training penalties. B. The ACARS neural network corrects the drag-based fuel estimate used in climb, cruise and descent.](docs/img/model.png)
 
 The cruise-calibrated grey-box baseline is available in AeroX. It estimates flow from drag and engine data in kg/s. NeuralFuel returns kg/h from its trained networks, including archived distilled checkpoints. [AeroX fuel model](https://github.com/open-aviation/aerox/blob/main/docs/fuel.md)
 
@@ -91,8 +94,6 @@ On A320 CFM56-5B recorder test flights at or above 10,000 ft, the standard ACARS
 ## Contributing to the federated model training
 
 A user can continue the training of a public shared model on local data and share only the model weights, the run record and an aggregate validation report; the raw data stays with the user. neuralfuel combines the contributions of users into the next shared model without revealing any flight data. The workflow and the quality check of a contribution are described in [docs/federated.md](docs/federated.md).
-
-![One federated round: users train on private data and share only the model weights, the run record and the validation report](docs/img/federated_round.png)
 
 To contribute a model trained on your own data, see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 

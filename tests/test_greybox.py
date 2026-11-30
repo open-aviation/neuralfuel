@@ -516,9 +516,24 @@ class Bowl(torch.nn.Module):
 
 
 def b789_box():
-    """The box of the assumed operation of the shipped B789 xs model."""
-    rec = json.loads(B789_XS.with_suffix(".run.json").read_text())
-    return rec["distil_operation"]
+    """Synthetic B789 cruise box with the optimum near the upper Mach limit."""
+    return {
+        "phase_rule": {"level_fpm": 300, "cruise_alt_ft": 25000},
+        "phases": {
+            "level": {
+                "blocks": 100,
+                "mach": [0.821, 0.869],
+                "alt_ft": [32080, 39920],
+                "mass_kg": [159350, 247180],
+                "wd_t": [622.8, 1271.7],
+                "dT_isa_k": [-2.2, 11.5],
+                "sin_gamma": [0, 0],
+                "acc_in": [0, 0],
+            }
+        },
+        "cruise": {"max_wd_t": 1332.4, "max_cl": 0.754},
+        "wing_area_m2": 360,
+    }
 
 
 def best_mach_row(model, ref, env=None, support=True):
@@ -733,13 +748,14 @@ class NanNet(FuelFlowNet):
         return torch.where(x[..., 0] > 0.79, torch.nan, 0.0).to(f.dtype) + f
 
 
-@pytest.mark.parametrize("path", [SHARED_XS, B789_XS])
-def test_check_new_fails_non_finite_outputs(path):
+@pytest.mark.parametrize("with_teacher", [False, True])
+def test_check_new_fails_non_finite_outputs(with_teacher, released):
     """check_new fails 'finite' for an input scale of 0 (NaN outputs) and for NaN
     outputs of a model with finite parameters, without a teacher (the A320
-    recorder model) and with one (B789); comparisons with NaN are not passed as
-    'no violation'."""
-    m = load(path, tier="recorder" if path == SHARED_XS else "osint")
+    recorder model) and with one (a synthetic distillation)."""
+    m = load(
+        released[0] / "nf-a320-cfm56_5b-osint-xs.pt" if with_teacher else SHARED_XS
+    )
     z = copy.deepcopy(m)
     with torch.no_grad():
         z.x_std[1] = 0.0

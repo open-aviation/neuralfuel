@@ -50,24 +50,17 @@ Each model file has a tier and an accuracy statement (`tier` and `accuracy` in `
 | tier | source | valid phases |
 |---|---|---|
 | `recorder` | flight-recorder data with accurate fuel flow, airspeed, temperature and mass | climb, cruise, descent |
-| `osint` | open data: fuel totals of whole flights and a physics shape of the fuel flow | climb and cruise; not descent |
+| `osint` | measured burn between public ACARS reports | climb and cruise; not descent |
 
-The name `osint` stands for open-source intelligence (OSINT): the level of these models comes from public ACARS messages. A file without a tier is a `recorder` model. The shared models of both tiers, with their accuracy statements, are listed in [`models/README.md`](../models/README.md). The accuracy statement is null or holds:
+The name `osint` stands for open-source intelligence (OSINT): the shared networks are fitted directly to public ACARS intervals. A file without a tier is a `recorder` model. The shared models of both tiers, with their accuracy statements, are listed in [`models/README.md`](../models/README.md). The accuracy statement is null or holds:
 
 | key | meaning |
 |---|---|
-| `cruise_fuel_error_pct` | cruise fuel error: estimated error of the cruise fuel flow at one state, in % (a `recorder` model from `release`: the cruise MAPE of the test split) |
+| `cruise_fuel_error_pct` | cruise fuel error: estimated error of cruise fuel flow at one state, in %, or null when unquantified (a `recorder` model from `release`: the cruise MAPE of the test split) |
 | `systematic_uncertainty_pct` | systematic uncertainty: estimated uncertainty of the fuel-flow level, in %, or null |
 | `valid_phases` | the phases in which the model is valid, from `climb`, `cruise` and `descent` |
 
-The accuracy statement refers to the data coverage of the model (see "Coverage" below). For the shared OSINT-tier models the data coverage is cruise only: the fuel totals come from cruise. Climb is a valid phase of these models because it is inside the model coverage (physics), but no data tests it.
-
-The two numbers of an `osint` model have different meanings. An `osint` model has a shape and a level. The shape is how the fuel flow changes with Mach, altitude, mass and energy rate; it comes from physics. The level is one scale factor for all states; it is fitted to the fuel totals in public ACARS messages.
-
-- The systematic uncertainty is the estimated uncertainty of this scale factor. It is a bias: an error of the level changes the fuel flow by the same percentage at every state, in climb and in cruise, and so also the trip fuel. It does not average out over many flights. It does not include errors of the shape, for example a wrong response to Mach. The model card of each shared model describes the known errors of its shape.
-- The cruise fuel error is the estimated error of the cruise fuel flow at one state. It includes the scatter between aircraft and between states, which partly averages out over many flights.
-
-For the shared OSINT-tier models, both numbers are partly assumptions. The base values of the cruise fuel error (2.5 % for flights with known mass, 3.0 % for flights with assumed mass) come from a test on A320 recorder data that was reduced to reports like those in the messages, and are assumed to apply to the other types. The term for the fleet fallback value of the mass, the term for an unknown engine and the added points of the cruise rule are assumed values. The only test against recorder data is the A320 with CFM56-5B engines, where the fuel flow of the OSINT-tier model is 0.35 % lower than that of the recorder model on average over the cruise states inside the data coverage of both models, and from 2.1 % lower to 0.4 % higher state by state. The parts of both numbers are in [`models/README.md`](../models/README.md).
+The shared OSINT models have independent aircraft partitions for training, checkpoint selection and evaluation. Their model cards give held-out interval errors per phase. A fuel total across several minutes cannot establish instantaneous fuel-flow accuracy or systematic error. The corresponding metadata fields may be null. The cards describe the separate A320 recorder benchmark. [Shared models](../models/README.md)
 
 An `osint` model must have an accuracy statement. `save` and `load` refuse a tier outside the two names, a key outside the table, a number that is not finite or is negative, a bool in place of a number, and a phase name outside the three. `train` gives a new model the tier `recorder` and no accuracy statement; a model trained further with `--init`, and a merged model, keep the tier and the statement of the given model. `train --init` refuses every OSINT-tier model: a first model from flight data for such a type is trained from scratch. `release` sets both (see [training.md](training.md)).
 
@@ -75,8 +68,8 @@ An `osint` model must have an accuracy statement. `save` and `load` refuse a tie
 
 Each model file has a coverage (`model.coverage`, format `neuralfuel-coverage-1`) with two regions of flight states:
 
-- **Data coverage** (`data`): the region supported by measurements. The accuracy statement holds here. Its data source (`data_source`) is `training data` for a recorder model (the training split) or `fuel totals` for an OSINT-tier model (the cruise fuel totals of its level).
-- **Model coverage** (`model`): the region where the physics supports the model: the region of the collocation states of the physical constraints, bounded by the aircraft limits (Mach to the MMO, CAS to the VMO, the mass and altitude ranges of the type). It also bounds each of sin_gamma and acc_in by the eps range (extended to 0), because the network takes them as two inputs. The definition is the same for both tiers, with two limits for an OSINT-tier model, because descent is not modelled: the energy rate starts at `eps_powered` (inside the eps range of the constraint settings), and no state has a geometric vertical speed below -300 ft/min (`min_vs_fpm`, minus `level_fpm` of the phase rule). The model is physically consistent here, but no data tests it.
+- **Data coverage** (`data`): the region supported by measurements. The accuracy statement holds here. Its data source (`data_source`) is `training data` for a recorder model (the training split) or `ACARS intervals` for a directly trained OSINT model (midpoints of training intervals). Legacy distilled models use `fuel totals`.
+- **Model coverage** (`model`): the region where the physics supports the model: the region of the collocation states of the physical constraints, bounded by the aircraft limits (Mach to the MMO, CAS to the VMO, the mass and altitude ranges of the type). It also bounds each of sin_gamma and acc_in by the eps range (extended to 0), because the network takes them as two inputs. The definition is the same for both tiers, with two limits for an OSINT-tier model, because descent is experimental: the energy rate starts at `eps_powered` (inside the eps range of the constraint settings), and no state has a geometric vertical speed below -300 ft/min (`min_vs_fpm`, minus `level_fpm` of the phase rule). The model is physically consistent here, but no data tests it.
 
 `neuralfuel.support.coverage_of` gives `data`, `model` or `outside` for each state. For a recorder model the data coverage takes precedence. For an OSINT-tier model a state is `data` only if it is also inside the model coverage. The contents and the use in a tool are in [use.md](use.md), section "Coverage".
 
@@ -101,7 +94,7 @@ A network made in code (for example `FuelFlowNet.from_data`) and not trained wit
 
 ## File names
 
-A model file is named `nf-<type>[-<engine family>][-osint][-xs].pt`, all in lower case, and the ONNX file has the same stem with `.onnx`. Examples: `nf-a320-cfm56_5b.pt` (A320 with CFM56-5B engines, standard size), `nf-a320-cfm56_5b-xs.pt` (small size), `nf-a320-cfm56_5b-osint.pt` (a model of the `osint` tier). A name without an engine family, such as `nf-a320.pt`, is the generic model of the type, trained on data of all its engine variants. `neuralfuel.aircraft.model_name` builds the name. The name is a convention: `load` and `list_models` take the type, the engine family, the tier and the size from the metadata of the file.
+A model file is named `nf-<type>[-<engine family>][-osint][-xs].pt`, all in lower case, and the ONNX file has the same stem with `.onnx`. Examples: `nf-a320-cfm56_5b.pt` (A320 with CFM56-5B engines, standard size), `nf-a320-cfm56_5b-xs.pt` (small size), `nf-a320-cfm56_5b-osint.pt` (a model of the `osint` tier). A name without an engine family, such as `nf-a320.pt` or `nf-a320-osint.pt`, is the model for all engines of the type, made from data of all its engine variants. `neuralfuel.aircraft.model_name` builds the name. The name is a convention: `load` and `list_models` take the type, the engine family, the tier and the size from the metadata of the file.
 
 ## Aircraft-type settings
 
@@ -186,6 +179,6 @@ The results depend on these rules:
 - Clean configuration only: flaps and slats retracted, speed brake retracted, landing gear up. The models do not cover take-off, approach and landing configurations.
 - The accuracy statement holds inside the data coverage only. Inside the model coverage only, the model is physically consistent, but not tested by data: use it with care. Outside both, the model still returns a value, but nothing supports it (see [use.md](use.md)).
 - The temperature exponent 0.5 is fixed, not learned. For the shared A320 recorder models it is provisional (see the model card).
-- A model of the `osint` tier is not valid in descent. Its accuracy statement gives the estimated cruise fuel error and the systematic uncertainty (the uncertainty of the fuel-flow level). A model distilled from a grey box has the shape of the grey box: its accuracy is that of the grey box and of its fitted level. The limits of each shared OSINT-tier model are in its model card (see [`models/README.md`](../models/README.md)).
+- The shared ACARS networks support climb and cruise. Descent remains experimental. Each run records held-out interval errors, and the accuracy statement leaves unmeasured pointwise uncertainty fields null. The limits of each shared OSINT-tier model are in its model card (see [`models/README.md`](../models/README.md)).
 - The shared A320 recorder models come from one dataset with two aircraft. Other aircraft, engines and operations can differ. The descent error is much higher than in climb and level flight. The accuracy, the coverage and the comparison with OpenAP are in [`models/a320/README.md`](../models/a320/README.md).
 - The limits of the federation tests are in [federated.md](federated.md).

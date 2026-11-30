@@ -137,9 +137,44 @@ The trainings of `release` are independent. `--jobs N` runs N of them at the sam
 uv run neuralfuel release work/prep --out work/models --aircraft a320 --engine cfm56_5b --seeds 0,1,2 --jobs 6
 ```
 
+## Direct ACARS interval training
+
+The shared OSINT models use the curated ACARS interval dataset. From a source checkout, fit the networks to a separate destination, then check the weights and export ONNX.
+
+```sh
+uv run tools/train_acars.py --intervals "$ACARS_INTERVALS" --out work/interval-models
+uv run tools/check_acars.py work/interval-models
+```
+
+The input is the curated `cruise_intervals` parquet dataset, including its non-cruise rows. The trainer uses the timing, fuel-unit and mass screens. Cruise intervals pass the curated use flag. Moving intervals span 3–20 minutes above 10,000 ft at both ends, with mean vertical speed magnitude 300–4,500 ft/min and mean flow between 0.08 and 4 times the type median. Fuel quantity and time differences give the interval burn and duration. Mass uses load sheets where available and a fleet reference otherwise.
+
+For each type/engine and size the trainer initializes a new network, integrates flow at the start, midpoint and end of each interval with Simpson weights, and fits the log of measured mean flow with Huber loss. The endpoint changes give mean vertical speed and a still-air estimate of acceleration. Equal-sized minibatches from climb, cruise and descent keep cruise from overwhelming the vertical phases. Validation aircraft select the checkpoint over 19,500 updates. Separate test aircraft supply the phase errors in the run record.
+
+The inputs for flight-path angle and acceleration share a first-layer weight and scale. Finite-difference penalties encourage convex fuel flow versus Mach in powered flight, increasing flow with mass and energy, and decreasing specific range at MMO. A soft lower bound limits implausibly low flow in steep descent using the lower tail of the training descent measurements. The standard B744 fit uses a larger Mach curvature margin to pass the same quality check as the other models. The network has no teacher. Use `--control` with a separate output folder to reproduce the standard A320 fit with untied inputs and no descent floor. The A320 control showed that these penalties alone leave substantial pointwise descent error. Descent predictions are experimental.
+
+### Training with a measured trajectory
+
+If you can match an interval to a time-resolved trajectory, pass a local track cache to the direct trainer. Each label still represents the change in measured total fuel quantity. The network predicts fuel flow at points along the path and the loss compares their time average with measured burn divided by elapsed time. This permits training without instantaneous fuel-flow labels.
+
+```sh
+uv run tools/train_acars.py --intervals "$ACARS_INTERVALS" --tracks "$ACARS_TRACKS" --out work/tracked-models
+uv run tools/check_acars.py work/tracked-models
+```
+
+The local cache contains two aligned files.
+
+| File | Contents |
+|---|---|
+| `frame.parquet` | One row per tracked interval. Include its unique curated `interval_id`, `airframe_id`, aircraft `type` and elapsed `dt_min` from the same fuel dataset. |
+| `x.npy` | A finite float32 array of shape `(intervals, time points, 6)`. Each row contains equal-duration midpoint samples in the package's prepared feature order. See [model inputs](model.md). |
+
+The trainer checks the identifiers, aircraft and durations before pairing a trajectory with a fuel label. Use a vetted track with verified altitude, airspeed, time and fuel units. When the number of nodes is divisible by eight, training samples one point in each of eight equal-time strata. Validation and test use every point. Intervals without a track use the endpoint calculation. The eligible interval population, phase sampling and whole-aircraft partitions follow the same rules as the endpoint trainer. The run record lists matched counts by split and phase and reports both observation methods on identical matched test intervals. Keep the cache local.
+
+In a controlled A320 CFM56-5B experiment, training on five-minute measured fuel totals with the full trajectory gave 6.73% mean absolute error in observed descent fuel per flight on the opposite recorder aircraft. Using endpoint-reconstructed trajectories gave 7.97%. Instantaneous descent errors were 12.39% and 14.51%, respectively. This comparison used two aircraft and high-altitude clean flight. See [interpreting phase validation](validation.md#interval-trained-phase-models).
+
 ## OSINT-tier model from a grey box: release-osint
 
-A model of the `osint` tier is made without flight data in two steps. Outside the package, the level of a grey-box fuel model is fitted to sparse fuel totals from open data. The package then distils the grey box into the network:
+The legacy distillation workflow remains available for models with a grey-box teacher. Outside the package, the level of a grey-box fuel model is fitted to sparse fuel totals from open data. The package then distils the grey box into the network:
 
 ```sh
 uv run neuralfuel release-osint a320-osint.toml --out work/osint --seeds 0,1,2

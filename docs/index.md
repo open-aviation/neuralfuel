@@ -2,7 +2,7 @@
 
 neuralfuel trains, validates and shares small neural-network models of aircraft fuel flow. A model gives the total fuel flow of one aircraft type from Mach, pressure altitude, mass, two energy-rate inputs and the static air temperature. It is trained on flight data with accurate airspeed, mass and fuel flow, with physical constraints. Quick access recorder (QAR) data is one example of suitable data; any source with these quantities at 1 Hz can be used through an adapter.
 
-The training is federated. A user continues the training of a public shared model on local data and shares only the model and aggregate records. A maintainer combines the contributions of several users into the next shared model without flight data. The shared models are in [`models/`](../models/README.md): `recorder` models of the A320, trained on flight-recorder data, and `osint` models of 16 types, made from physics and fuel totals in public ACARS messages (valid in climb and cruise).
+The training is federated. A user continues the training of a public shared model on local data and shares only the model and aggregate records. A maintainer combines the contributions of several users into the next shared model without flight data. The shared models are in [`models/`](../models/README.md): `recorder` models of the A320, trained on flight-recorder data, and `osint` models of 16 types, trained directly on burn between public ACARS reports for climb and cruise.
 
 ## Who it is for
 
@@ -17,7 +17,7 @@ The training is federated. A user continues the training of a public shared mode
 | [quickstart.md](quickstart.md) | install, the synthetic quick start, run times |
 | [model.md](model.md) | inputs and output, network and sizes, tiers, the grey box, file names, temperature rule, loss and constraints, the rules of the method, limits |
 | [data.md](data.md) | suitable data, the schema, adapters, the checks, privacy rules |
-| [training.md](training.md) | prepare, train from scratch and continued, settings, run record, both sizes, `release`, OSINT-tier models from a grey box, `release-osint` |
+| [training.md](training.md) | prepare, train from scratch and continued, settings, run record, both sizes, `release`, direct ACARS interval training, legacy distillation, `release-osint` |
 | [validation.md](validation.md) | every test of the validation report and how to read it |
 | [federated.md](federated.md) | user and maintainer workflow, protection against forgetting, aggregation, quality check, checks of a model of a new type, flight data for a type with an OSINT-tier model, comparison with reference models, private local correction |
 | [use.md](use.md) | Python, ONNX, CasADi, inputs from ADS-B or Mode S data, the coverage (data coverage and model coverage) |

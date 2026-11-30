@@ -1,2186 +1,416 @@
 {
- "neuralfuel_version": "0.1.0",
- "config": {
-  "seed": 0,
-  "max_steps": 19500,
-  "patience_steps": 3900,
-  "eval_every": 130,
-  "max_epochs": null,
-  "patience": null,
-  "lr": 0.002,
-  "batch": 4096,
-  "weight_decay": 0.0001,
-  "hidden": 64,
-  "layers": 3,
-  "temperature": "fixed",
-  "theta_exp": 0.5,
-  "aircraft": {
-   "type": "a359",
-   "engine": "trent_xwb",
-   "mmo": 0.89,
-   "vmo_kt": 340.0,
-   "mass_kg": [
-    135000.0,
-    283000.0
-   ],
-   "alt_ft": [
-    10000.0,
-    43100.0
-   ],
-   "wing_area_m2": 442.0
+  "method": "direct ACARS interval burn",
+  "weights_sha256": "3fb6b576e45bdbfd788b50343f98522e8fe02c5b26b42d9377a56ee1a88beaf4",
+  "tier": "osint",
+  "seed": 17,
+  "steps": 19500,
+  "selected_step": 19000,
+  "validation_loss": 0.003881570705004833,
+  "coverage": {
+    "format": "neuralfuel-coverage-1",
+    "data": {
+      "quantiles": [
+        0.01,
+        0.99
+      ],
+      "phase_rule": {
+        "level_fpm": 300.0,
+        "cruise_alt_ft": 25000.0
+      },
+      "phases": {
+        "all": {
+          "blocks": 40941,
+          "mach": [
+            0.6942000150680542,
+            0.8569999933242798
+          ],
+          "alt_ft": [
+            25250.000422366793,
+            41099.99902168352
+          ],
+          "mass_kg": [
+            185778.41283134324,
+            264604.23218199174
+          ],
+          "wd_t": [
+            519.3003932483273,
+            1204.366168716748
+          ],
+          "dT_isa_k": [
+            -7.000001631027942,
+            15.999999965210321
+          ],
+          "sin_gamma": [
+            -0.030596520379185674,
+            0.01378514114767313
+          ],
+          "acc_in": [
+            -0.006916442420333624,
+            0.00233846781775355
+          ]
+        },
+        "climb": {
+          "blocks": 940,
+          "mach": [
+            0.7317799961566925,
+            0.8500000238418579
+          ],
+          "alt_ft": [
+            24950.000307977265,
+            37205.00006810773
+          ],
+          "mass_kg": [
+            187558.53876901945,
+            278674.799805963
+          ],
+          "wd_t": [
+            653.2826855041016,
+            1021.9397020612774
+          ],
+          "dT_isa_k": [
+            -4.715920592599188,
+            19.26814959424752
+          ],
+          "sin_gamma": [
+            0.006303505590185523,
+            0.023441307190805675
+          ],
+          "acc_in": [
+            -0.0010026801942149177,
+            0.006465623429976404
+          ]
+        },
+        "level": {
+          "blocks": 38332,
+          "mach": [
+            0.8364999890327454,
+            0.8569999933242798
+          ],
+          "alt_ft": [
+            34000.00064308374,
+            41999.999048611055
+          ],
+          "mass_kg": [
+            187058.15079133515,
+            260233.08046371498
+          ],
+          "wd_t": [
+            919.3804588568805,
+            1205.8913102390102
+          ],
+          "dT_isa_k": [
+            -7.000001631027942,
+            15.558919792628899
+          ],
+          "sin_gamma": [
+            0.0,
+            0.0
+          ],
+          "acc_in": [
+            0.0,
+            0.0
+          ]
+        },
+        "descent": {
+          "blocks": 1669,
+          "mach": [
+            0.5519999861717224,
+            0.8531599926948547
+          ],
+          "alt_ft": [
+            17018.00008704929,
+            38515.99982623742
+          ],
+          "mass_kg": [
+            179890.3483706866,
+            196614.7499909324
+          ],
+          "wd_t": [
+            358.9153667597943,
+            959.434756351164
+          ],
+          "dT_isa_k": [
+            -5.131870412887432,
+            18.310970788927822
+          ],
+          "sin_gamma": [
+            -0.047739060074090955,
+            -0.0064649173617362995
+          ],
+          "acc_in": [
+            -0.011572132967412472,
+            0.0010064975218847384
+          ]
+        }
+      },
+      "cruise": {
+        "windows": 38332,
+        "max_wd_t": 1395.6107518560605,
+        "max_cl": 0.6139135589100346
+      },
+      "wing_area_m2": 442.0
+    },
+    "data_source": "ACARS intervals",
+    "model": {
+      "mach": [
+        0.45,
+        0.89
+      ],
+      "cas_kt": [
+        180.0,
+        340.0
+      ],
+      "alt_ft": [
+        10000.0,
+        43100.0
+      ],
+      "mass_kg": [
+        135000.0,
+        283000.0
+      ],
+      "dT_isa_k": [
+        -15.0,
+        25.0
+      ],
+      "eps": [
+        -0.005,
+        0.08
+      ],
+      "sin_gamma": [
+        -0.08,
+        0.08
+      ],
+      "acc_in": [
+        -0.08,
+        0.08
+      ],
+      "min_vs_fpm": -300.0
+    }
   },
-  "device": "cuda",
-  "threads": 4,
-  "loss": {
-   "points": 1.0,
-   "window": 0.1,
-   "mach_convexity": 0.001,
-   "mass_monotone": 0.001,
-   "energy_monotone": 0.001,
-   "range_boundary": 0.001,
-   "drag_rise": 0.01,
-   "n_window_batch": 512,
-   "n_colloc": 4096,
-   "scale_mach": 0.1,
-   "scale_eps": 0.02,
-   "eps_powered": -0.005,
-   "p6_alt_min_ft": 30000.0,
-   "p6_min": 1.1,
-   "drag_rise_mach_min": 0.7,
-   "drag_rise_cl_factor": 1.1,
-   "mach_min": 0.45,
-   "min_cas_kt": 180.0,
-   "eps": [
-    -0.08,
-    0.08
-   ],
-   "dT_isa": [
-    -15.0,
-    25.0
-   ],
-   "teacher": 10.0,
-   "n_teacher_points": 262144,
-   "teacher_seed": 777
-  }
- },
- "distillation": {
-  "teacher": 1.0,
-  "floor": 1.0,
-  "floor_slope": 0.5,
-  "constraint_scale": 333.0,
-  "energy_scale": 3000.0,
-  "margin_mass": 0.05,
-  "margin_energy": 0.2,
-  "margin_range": 0.2,
-  "margin_drag_rise": 0.1,
-  "pool": 2097152,
-  "teacher_batch": 16384,
-  "floor_batch": 4096,
-  "pool_eps": [
-   -0.08,
-   0.15
-  ],
-  "pool_acc_in": 0.03,
-  "low_alt_ft": 1000.0,
-  "low_mach_min": 0.25,
-  "n_val": 65536
- },
- "teacher": {
-  "format": "neuralfuel-greybox-1",
-  "type": "a359",
-  "aerox_version": "0.7.1",
-  "n_engines": 2.0,
-  "tsfc_cruise": 1.55e-05,
-  "cruise_thrust_n": 71495.66581849025,
-  "cruise_mach": 0.8,
-  "cruise_alt_ft": 35000.0,
-  "idle_ff_kgs": 0.291,
-  "level": -0.07309,
-  "mach_exp": 0.47,
-  "thrust_exp": 0.0,
-  "drag_scale": 1.0
- },
- "init": "distilled from a teacher",
- "init_weights_sha256": null,
- "protection": {
-  "teacher_weight": 0.0
- },
- "features": [
-  "mach",
-  "ln_delta",
-  "ln_m",
-  "sin_gamma",
-  "acc_in",
-  "ln_theta"
- ],
- "temperature": "fixed",
- "theta_exp": 0.5,
- "aircraft": {
-  "type": "a359",
-  "engine": "trent_xwb",
-  "mmo": 0.89,
-  "vmo_kt": 340.0,
-  "mass_kg": [
-   135000.0,
-   283000.0
-  ],
-  "alt_ft": [
-   10000.0,
-   43100.0
-  ],
-  "wing_area_m2": 442.0
- },
- "tier": "osint",
- "accuracy": {
-  "cruise_fuel_error_pct": 2.5,
-  "systematic_uncertainty_pct": 2.3,
-  "valid_phases": [
-   "climb",
-   "cruise"
-  ]
- },
- "size": "standard",
- "n_params": 8769,
- "n_train_blocks": 45000,
- "n_train_windows": 30000,
- "pool": {
-  "states": 2097152,
-  "teacher_states": 1898447,
-  "floor_states": 198705,
-  "validation_states": 59279
- },
- "budget": "steps",
- "val_loss": 2.967572618217673e-05,
- "best_step": 19500,
- "steps_run": 19500,
- "run_time_s": 285.8811159133911,
- "device": "cuda",
- "torch": "2.15.0+cu132",
- "python": "3.13.16",
- "coverage": {
-  "format": "neuralfuel-coverage-1",
-  "data": {
-   "quantiles": [
-    0.01,
-    0.99
-   ],
-   "phase_rule": {
-    "level_fpm": 300.0,
-    "cruise_alt_ft": 25000.0
-   },
-   "phases": {
-    "all": {
-     "blocks": 600,
-     "mach": [
-      0.835,
-      0.86
-     ],
-     "alt_ft": [
-      32500.0,
-      41000.0
-     ],
-     "mass_kg": [
-      180000.0,
-      268000.0
-     ],
-     "wd_t": [
-      875.0,
-      1185.0
-     ],
-     "dT_isa_k": [
-      -8.0,
-      16.0
-     ],
-     "sin_gamma": null,
-     "acc_in": null
+  "local_data_coverage": {
+    "quantiles": [
+      0.01,
+      0.99
+    ],
+    "phase_rule": {
+      "level_fpm": 300.0,
+      "cruise_alt_ft": 25000.0
     },
+    "phases": {
+      "all": {
+        "blocks": 40941,
+        "mach": [
+          0.6942000150680542,
+          0.8569999933242798
+        ],
+        "alt_ft": [
+          25250.000422366793,
+          41099.99902168352
+        ],
+        "mass_kg": [
+          185778.41283134324,
+          264604.23218199174
+        ],
+        "wd_t": [
+          519.3003932483273,
+          1204.366168716748
+        ],
+        "dT_isa_k": [
+          -7.000001631027942,
+          15.999999965210321
+        ],
+        "sin_gamma": [
+          -0.030596520379185674,
+          0.01378514114767313
+        ],
+        "acc_in": [
+          -0.006916442420333624,
+          0.00233846781775355
+        ]
+      },
+      "climb": {
+        "blocks": 940,
+        "mach": [
+          0.7317799961566925,
+          0.8500000238418579
+        ],
+        "alt_ft": [
+          24950.000307977265,
+          37205.00006810773
+        ],
+        "mass_kg": [
+          187558.53876901945,
+          278674.799805963
+        ],
+        "wd_t": [
+          653.2826855041016,
+          1021.9397020612774
+        ],
+        "dT_isa_k": [
+          -4.715920592599188,
+          19.26814959424752
+        ],
+        "sin_gamma": [
+          0.006303505590185523,
+          0.023441307190805675
+        ],
+        "acc_in": [
+          -0.0010026801942149177,
+          0.006465623429976404
+        ]
+      },
+      "level": {
+        "blocks": 38332,
+        "mach": [
+          0.8364999890327454,
+          0.8569999933242798
+        ],
+        "alt_ft": [
+          34000.00064308374,
+          41999.999048611055
+        ],
+        "mass_kg": [
+          187058.15079133515,
+          260233.08046371498
+        ],
+        "wd_t": [
+          919.3804588568805,
+          1205.8913102390102
+        ],
+        "dT_isa_k": [
+          -7.000001631027942,
+          15.558919792628899
+        ],
+        "sin_gamma": [
+          0.0,
+          0.0
+        ],
+        "acc_in": [
+          0.0,
+          0.0
+        ]
+      },
+      "descent": {
+        "blocks": 1669,
+        "mach": [
+          0.5519999861717224,
+          0.8531599926948547
+        ],
+        "alt_ft": [
+          17018.00008704929,
+          38515.99982623742
+        ],
+        "mass_kg": [
+          179890.3483706866,
+          196614.7499909324
+        ],
+        "wd_t": [
+          358.9153667597943,
+          959.434756351164
+        ],
+        "dT_isa_k": [
+          -5.131870412887432,
+          18.310970788927822
+        ],
+        "sin_gamma": [
+          -0.047739060074090955,
+          -0.0064649173617362995
+        ],
+        "acc_in": [
+          -0.011572132967412472,
+          0.0010064975218847384
+        ]
+      }
+    },
+    "cruise": {
+      "windows": 38332,
+      "max_wd_t": 1395.6107518560605,
+      "max_cl": 0.6139135589100346
+    },
+    "wing_area_m2": 442.0
+  },
+  "accuracy": {
+    "cruise_fuel_error_pct": null,
+    "systematic_uncertainty_pct": null,
+    "valid_phases": [
+      "climb",
+      "cruise"
+    ]
+  },
+  "regularized_descent": true,
+  "descent_soft_floor_kgh": 1552.582275390625,
+  "counts": {
+    "test": {
+      "climb": {
+        "intervals": 205,
+        "aircraft": 11,
+        "known_mass": 6
+      },
+      "cruise": {
+        "intervals": 9022,
+        "aircraft": 11,
+        "known_mass": 237
+      },
+      "descent": {
+        "intervals": 389,
+        "aircraft": 11,
+        "known_mass": 1
+      }
+    },
+    "val": {
+      "climb": {
+        "intervals": 192,
+        "aircraft": 11,
+        "known_mass": 6
+      },
+      "cruise": {
+        "intervals": 7721,
+        "aircraft": 11,
+        "known_mass": 116
+      },
+      "descent": {
+        "intervals": 332,
+        "aircraft": 11,
+        "known_mass": 5
+      }
+    },
+    "train": {
+      "climb": {
+        "intervals": 940,
+        "aircraft": 48,
+        "known_mass": 22
+      },
+      "cruise": {
+        "intervals": 38332,
+        "aircraft": 51,
+        "known_mass": 648
+      },
+      "descent": {
+        "intervals": 1669,
+        "aircraft": 50,
+        "known_mass": 32
+      }
+    }
+  },
+  "heldout": {
     "climb": {
-     "blocks": 0,
-     "mach": null,
-     "alt_ft": null,
-     "mass_kg": null,
-     "wd_t": null,
-     "dT_isa_k": null,
-     "sin_gamma": null,
-     "acc_in": null
+      "interval_mape_pct": 5.510822772979736,
+      "interval_median_ape_pct": 4.141738414764404,
+      "interval_bias_pct": -0.3635285198688507,
+      "level_only_mape_pct": 18.627117156982422
     },
-    "level": {
-     "blocks": 600,
-     "mach": [
-      0.835,
-      0.86
-     ],
-     "alt_ft": [
-      32500.0,
-      41000.0
-     ],
-     "mass_kg": [
-      180000.0,
-      268000.0
-     ],
-     "wd_t": [
-      875.0,
-      1185.0
-     ],
-     "dT_isa_k": [
-      -8.0,
-      16.0
-     ],
-     "sin_gamma": null,
-     "acc_in": null
+    "cruise": {
+      "interval_mape_pct": 6.412369251251221,
+      "interval_median_ape_pct": 4.889049530029297,
+      "interval_bias_pct": -0.4584543704986572,
+      "level_only_mape_pct": 6.412369251251221
     },
     "descent": {
-     "blocks": 0,
-     "mach": null,
-     "alt_ft": null,
-     "mass_kg": null,
-     "wd_t": null,
-     "dT_isa_k": null,
-     "sin_gamma": null,
-     "acc_in": null
+      "interval_mape_pct": 8.708305358886719,
+      "interval_median_ape_pct": 6.295895576477051,
+      "interval_bias_pct": 1.915658712387085,
+      "level_only_mape_pct": 74.56129455566406
     }
-   },
-   "cruise": {
-    "windows": 600,
-    "max_wd_t": 1185.0,
-    "max_cl": 0.52
-   },
-   "wing_area_m2": 442.0,
-   "runs": 600,
-   "share_with_temperature": 1.0
   },
-  "data_source": "fuel totals",
-  "model": {
-   "mach": [
-    0.45,
-    0.89
-   ],
-   "cas_kt": [
-    180.0,
-    340.0
-   ],
-   "alt_ft": [
-    10000.0,
-    43100.0
-   ],
-   "mass_kg": [
-    135000.0,
-    283000.0
-   ],
-   "dT_isa_k": [
-    -15.0,
-    25.0
-   ],
-   "eps": [
-    -0.005,
-    0.08
-   ],
-   "sin_gamma": [
-    -0.08,
-    0.08
-   ],
-   "acc_in": [
-    -0.08,
-    0.08
-   ],
-   "min_vs_fpm": -300.0
-  }
- },
- "local_data_coverage": {
-  "quantiles": [
-   0.01,
-   0.99
-  ],
-  "phase_rule": {
-   "level_fpm": 300.0,
-   "cruise_alt_ft": 25000.0
-  },
-  "phases": {
-   "all": {
-    "blocks": 600,
-    "mach": [
-     0.835,
-     0.86
-    ],
-    "alt_ft": [
-     32500.0,
-     41000.0
-    ],
-    "mass_kg": [
-     180000.0,
-     268000.0
-    ],
-    "wd_t": [
-     875.0,
-     1185.0
-    ],
-    "dT_isa_k": [
-     -8.0,
-     16.0
-    ],
-    "sin_gamma": null,
-    "acc_in": null
-   },
-   "climb": {
-    "blocks": 0,
-    "mach": null,
-    "alt_ft": null,
-    "mass_kg": null,
-    "wd_t": null,
-    "dT_isa_k": null,
-    "sin_gamma": null,
-    "acc_in": null
-   },
-   "level": {
-    "blocks": 600,
-    "mach": [
-     0.835,
-     0.86
-    ],
-    "alt_ft": [
-     32500.0,
-     41000.0
-    ],
-    "mass_kg": [
-     180000.0,
-     268000.0
-    ],
-    "wd_t": [
-     875.0,
-     1185.0
-    ],
-    "dT_isa_k": [
-     -8.0,
-     16.0
-    ],
-    "sin_gamma": null,
-    "acc_in": null
-   },
-   "descent": {
-    "blocks": 0,
-    "mach": null,
-    "alt_ft": null,
-    "mass_kg": null,
-    "wd_t": null,
-    "dT_isa_k": null,
-    "sin_gamma": null,
-    "acc_in": null
-   }
-  },
-  "cruise": {
-   "windows": 600,
-   "max_wd_t": 1185.0,
-   "max_cl": 0.52
-  },
-  "wing_area_m2": 442.0,
-  "runs": 600,
-  "share_with_temperature": 1.0
- },
- "distil_operation": {
-  "quantiles": [
-   0.01,
-   0.99
-  ],
-  "phase_rule": {
-   "level_fpm": 300.0,
-   "cruise_alt_ft": 25000.0
-  },
-  "phases": {
-   "all": {
-    "blocks": 45000,
-    "mach": [
-     0.5494993405972902,
-     0.89
-    ],
-    "alt_ft": [
-     10854.212287707258,
-     39921.776847270325
-    ],
-    "mass_kg": [
-     182232.95026675388,
-     270766.569384984
-    ],
-    "wd_t": [
-     314.2862986516253,
-     1397.5780516141851
-    ],
-    "dT_isa_k": [
-     -3.841894415750395,
-     12.337178404316335
-    ],
-    "sin_gamma": [
-     -0.002156436119816274,
-     0.068297939273231
-    ],
-    "acc_in": [
-     -0.006493472252577423,
-     0.009586019232534994
-    ]
-   },
-   "climb": {
-    "blocks": 15000,
-    "mach": [
-     0.543964595093652,
-     0.89
-    ],
-    "alt_ft": [
-     10296.44774695741,
-     37764.03363426082
-    ],
-    "mass_kg": [
-     182201.76119168135,
-     270720.0943766609
-    ],
-    "wd_t": [
-     291.03530934050275,
-     1212.677469348165
-    ],
-    "dT_isa_k": [
-     -3.8271802424906944,
-     12.332026938207926
-    ],
-    "sin_gamma": [
-     0.010589480553539818,
-     0.06942512508425656
-    ],
-    "acc_in": [
-     -0.004843924402080383,
-     0.009868677669081784
-    ]
-   },
-   "level": {
-    "blocks": 30000,
-    "mach": [
-     0.8353213147992323,
-     0.8636736026272365
-    ],
-    "alt_ft": [
-     35052.68726905713,
-     39947.88362425834
-    ],
-    "mass_kg": [
-     182260.9573880495,
-     270772.8243989498
-    ],
-    "wd_t": [
-     808.6083456746584,
-     1410.5672536180916
-    ],
-    "dT_isa_k": [
-     -3.8468272476558623,
-     12.345199203807478
-    ],
-    "sin_gamma": [
-     -0.0023288916333604895,
-     0.0023748185761568695
-    ],
-    "acc_in": [
-     -0.006900031432424179,
-     0.006902766869643007
-    ]
-   },
-   "descent": {
-    "blocks": 0,
-    "mach": null,
-    "alt_ft": null,
-    "mass_kg": null,
-    "wd_t": null,
-    "dT_isa_k": null,
-    "sin_gamma": null,
-    "acc_in": null
-   }
-  },
-  "cruise": {
-   "windows": 30000,
-   "max_wd_t": 1461.5705827766044,
-   "max_cl": 0.6515059241584412
-  },
-  "wing_area_m2": 442.0
- },
- "prep": null,
- "drag_rise": {
-  "weight": 0.01,
-  "mach_min": 0.7,
-  "mach_max": 0.89,
-  "cl_factor": 1.1,
-  "cl_max": 0.7166565165742854,
-  "aerox_version": "0.7.1",
-  "table": {
-   "type": "a359",
-   "wing_area_m2": 442.0,
-   "mach": [
-    0.7,
-    0.89,
-    39
-   ],
-   "cl": [
-    0.05,
-    0.7166565165742854,
-    68
-   ],
-   "ln_delta": [
-    -1.8359280206475221,
-    -0.37439628078149423,
-    12
-   ],
-   "dmach": 0.0001
-  },
-  "table_sha256": "5551e9081bdc8ebc4013529cb39d2332c64b2fbcb90c31029e0115c3c51ab1eb"
- },
- "weights_sha256": "5a369fcaa11f99f857bef221ce54b0dd6945530622f108a5a190100cbbed6192",
- "history": [
-  {
-   "step": 130,
-   "val": 0.03126789629459381,
-   "teacher": 0.12862977385520935,
-   "floor": 0.003997893072664738,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0003082025214098394,
-   "energy_monotone": 1.349021232499581e-07,
-   "range_boundary": 0.08730585873126984,
-   "drag_rise": 0.06201281026005745
-  },
-  {
-   "step": 260,
-   "val": 0.01783057115972042,
-   "teacher": 0.02253955602645874,
-   "floor": 0.0023360762279480696,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 0.0,
-   "range_boundary": 0.0,
-   "drag_rise": 0.00019059571786783636
-  },
-  {
-   "step": 390,
-   "val": 0.014239558950066566,
-   "teacher": 0.01614326238632202,
-   "floor": 0.0016859965398907661,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 0.0,
-   "range_boundary": 0.0,
-   "drag_rise": 0.00011870585876749828
-  },
-  {
-   "step": 520,
-   "val": 0.011684234254062176,
-   "teacher": 0.013207610696554184,
-   "floor": 0.0009810923365876079,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 0.0,
-   "range_boundary": 0.0,
-   "drag_rise": 7.693950465181842e-05
-  },
-  {
-   "step": 650,
-   "val": 0.009904000908136368,
-   "teacher": 0.011060897260904312,
-   "floor": 0.0005139558925293386,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 0.0,
-   "range_boundary": 0.0,
-   "drag_rise": 5.5634587624808773e-05
-  },
-  {
-   "step": 780,
-   "val": 0.008604065515100956,
-   "teacher": 0.009533495642244816,
-   "floor": 0.0003166554670315236,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 0.0,
-   "range_boundary": 0.0,
-   "drag_rise": 5.38896129000932e-05
-  },
-  {
-   "step": 910,
-   "val": 0.007159471046179533,
-   "teacher": 0.008108939975500107,
-   "floor": 0.00022325332975015044,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 0.0,
-   "range_boundary": 0.0,
-   "drag_rise": 6.135996227385476e-05
-  },
-  {
-   "step": 1040,
-   "val": 0.005558428820222616,
-   "teacher": 0.006552735809236765,
-   "floor": 0.00014566823665518314,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 0.0,
-   "range_boundary": 0.0,
-   "drag_rise": 6.105996726546437e-05
-  },
-  {
-   "step": 1170,
-   "val": 0.004044615663588047,
-   "teacher": 0.004963085521012545,
-   "floor": 9.765242430148646e-05,
-   "mach_convexity": 0.0,
-   "mass_monotone": 1.583723907572221e-08,
-   "energy_monotone": 0.0,
-   "range_boundary": 0.0,
-   "drag_rise": 4.378816447569989e-05
-  },
-  {
-   "step": 1300,
-   "val": 0.003004517173394561,
-   "teacher": 0.0036083476152271032,
-   "floor": 8.471496403217316e-05,
-   "mach_convexity": 0.0,
-   "mass_monotone": 5.08991490733024e-07,
-   "energy_monotone": 5.7356271554454e-07,
-   "range_boundary": 0.0,
-   "drag_rise": 2.057217716355808e-05
-  },
-  {
-   "step": 1430,
-   "val": 0.00233193370513618,
-   "teacher": 0.0026839347556233406,
-   "floor": 6.689433212159202e-05,
-   "mach_convexity": 0.0,
-   "mass_monotone": 9.194378662868985e-07,
-   "energy_monotone": 2.5260642360080965e-06,
-   "range_boundary": 0.0,
-   "drag_rise": 8.900206012185663e-06
-  },
-  {
-   "step": 1560,
-   "val": 0.0017942009726539254,
-   "teacher": 0.0020615803077816963,
-   "floor": 4.732825982500799e-05,
-   "mach_convexity": 0.0,
-   "mass_monotone": 7.826898809071281e-07,
-   "energy_monotone": 2.7336729999660747e-06,
-   "range_boundary": 0.0,
-   "drag_rise": 4.090150014235405e-06
-  },
-  {
-   "step": 1690,
-   "val": 0.001463472144678235,
-   "teacher": 0.001623031566850841,
-   "floor": 3.5422366636339575e-05,
-   "mach_convexity": 0.0,
-   "mass_monotone": 2.596292461021221e-07,
-   "energy_monotone": 2.6032030291389674e-06,
-   "range_boundary": 0.0,
-   "drag_rise": 2.1754879071522737e-06
-  },
-  {
-   "step": 1820,
-   "val": 0.0012124074855819345,
-   "teacher": 0.0013263787841424346,
-   "floor": 2.663017949089408e-05,
-   "mach_convexity": 0.0,
-   "mass_monotone": 5.10891631222421e-08,
-   "energy_monotone": 2.319777877346496e-06,
-   "range_boundary": 0.0,
-   "drag_rise": 1.3652816051035188e-06
-  },
-  {
-   "step": 1950,
-   "val": 0.001037309062667191,
-   "teacher": 0.0011149783385917544,
-   "floor": 1.9806368072750047e-05,
-   "mach_convexity": 0.0,
-   "mass_monotone": 3.2268339111851674e-09,
-   "energy_monotone": 1.5385885490104556e-06,
-   "range_boundary": 0.0,
-   "drag_rise": 9.205013498103654e-07
-  },
-  {
-   "step": 2080,
-   "val": 0.0008713274728506804,
-   "teacher": 0.0009401265415363014,
-   "floor": 1.5656405594199896e-05,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 9.588446800989914e-07,
-   "range_boundary": 0.0,
-   "drag_rise": 6.304422868197435e-07
-  },
-  {
-   "step": 2210,
-   "val": 0.0008008911972865462,
-   "teacher": 0.0008115992532111704,
-   "floor": 1.3443447642202955e-05,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 8.616372042524745e-07,
-   "range_boundary": 0.0,
-   "drag_rise": 5.502973863258376e-07
-  },
-  {
-   "step": 2340,
-   "val": 0.0006912696990184486,
-   "teacher": 0.0007107514538802207,
-   "floor": 1.1460207133495715e-05,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 9.468915322941029e-07,
-   "range_boundary": 0.0,
-   "drag_rise": 4.142913780924573e-07
-  },
-  {
-   "step": 2470,
-   "val": 0.0005636432324536145,
-   "teacher": 0.0006249646539799869,
-   "floor": 9.733096703712363e-06,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 9.338447171103326e-07,
-   "range_boundary": 0.0,
-   "drag_rise": 4.245516436185426e-07
-  },
-  {
-   "step": 2600,
-   "val": 0.0005696549196727574,
-   "teacher": 0.000536038656719029,
-   "floor": 8.104707376332954e-06,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 8.868613008417014e-07,
-   "range_boundary": 0.0,
-   "drag_rise": 3.007314148817386e-07
-  },
-  {
-   "step": 2730,
-   "val": 0.0004814712447114289,
-   "teacher": 0.0004885515663772821,
-   "floor": 6.899772415636107e-06,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 7.99621830083197e-07,
-   "range_boundary": 0.0,
-   "drag_rise": 3.531129380007769e-07
-  },
-  {
-   "step": 2860,
-   "val": 0.0003879694559145719,
-   "teacher": 0.00043985087540932,
-   "floor": 6.312821369647281e-06,
-   "mach_convexity": 6.715240863375271e-11,
-   "mass_monotone": 0.0,
-   "energy_monotone": 8.119758376778918e-07,
-   "range_boundary": 0.0,
-   "drag_rise": 2.7783761424871045e-07
-  },
-  {
-   "step": 2990,
-   "val": 0.0003463374450802803,
-   "teacher": 0.00040508981328457594,
-   "floor": 5.485419933393132e-06,
-   "mach_convexity": 4.158491884176385e-10,
-   "mass_monotone": 0.0,
-   "energy_monotone": 6.666947456324124e-07,
-   "range_boundary": 0.0,
-   "drag_rise": 2.2422413792355655e-07
-  },
-  {
-   "step": 3120,
-   "val": 0.00032232931698672473,
-   "teacher": 0.0003688443684950471,
-   "floor": 4.4343419176584575e-06,
-   "mach_convexity": 1.1337352168183656e-09,
-   "mass_monotone": 0.0,
-   "energy_monotone": 5.919652608099568e-07,
-   "range_boundary": 0.0,
-   "drag_rise": 2.5465723751949554e-07
-  },
-  {
-   "step": 3250,
-   "val": 0.0003161899803671986,
-   "teacher": 0.0003574762085918337,
-   "floor": 4.23191204390605e-06,
-   "mach_convexity": 1.9944244034064695e-09,
-   "mass_monotone": 0.0,
-   "energy_monotone": 6.376656074280618e-07,
-   "range_boundary": 0.0,
-   "drag_rise": 2.2275123967574473e-07
-  },
-  {
-   "step": 3380,
-   "val": 0.002489846432581544,
-   "teacher": 0.0004018144973088056,
-   "floor": 6.3975767261581495e-06,
-   "mach_convexity": 3.3012232947271514e-09,
-   "mass_monotone": 0.0,
-   "energy_monotone": 2.1360710888984613e-06,
-   "range_boundary": 0.0,
-   "drag_rise": 2.3818493843918986e-07
-  },
-  {
-   "step": 3510,
-   "val": 0.0002513856743462384,
-   "teacher": 0.00038052978925406933,
-   "floor": 5.848024102306226e-06,
-   "mach_convexity": 1.6906094302271413e-09,
-   "mass_monotone": 0.0,
-   "energy_monotone": 3.204089864539128e-07,
-   "range_boundary": 0.0,
-   "drag_rise": 2.5831465677583765e-07
-  },
-  {
-   "step": 3640,
-   "val": 0.00023139537370298058,
-   "teacher": 0.00023676242562942207,
-   "floor": 2.226344349764986e-06,
-   "mach_convexity": 1.8027025427969079e-09,
-   "mass_monotone": 0.0,
-   "energy_monotone": 3.380755231319199e-07,
-   "range_boundary": 0.0,
-   "drag_rise": 1.4740133735813288e-07
-  },
-  {
-   "step": 3770,
-   "val": 0.00022734688536729664,
-   "teacher": 0.00022389533114619553,
-   "floor": 2.096261368933483e-06,
-   "mach_convexity": 1.3481977756413244e-09,
-   "mass_monotone": 0.0,
-   "energy_monotone": 3.6824141602664895e-07,
-   "range_boundary": 0.0,
-   "drag_rise": 1.5070011727402743e-07
-  },
-  {
-   "step": 3900,
-   "val": 0.00020706617215182632,
-   "teacher": 0.0002363917592447251,
-   "floor": 2.3403079012496164e-06,
-   "mach_convexity": 7.964937598359256e-10,
-   "mass_monotone": 0.0,
-   "energy_monotone": 4.1570362441234465e-07,
-   "range_boundary": 0.0,
-   "drag_rise": 1.7048570555289189e-07
-  },
-  {
-   "step": 4030,
-   "val": 0.00037231174064800143,
-   "teacher": 0.0002457139198668301,
-   "floor": 2.1225425825832644e-06,
-   "mach_convexity": 2.3755514222401075e-10,
-   "mass_monotone": 0.0,
-   "energy_monotone": 4.098766055449232e-07,
-   "range_boundary": 0.0,
-   "drag_rise": 1.3985541613692476e-07
-  },
-  {
-   "step": 4160,
-   "val": 0.00018744112458080053,
-   "teacher": 0.00021030988136772066,
-   "floor": 2.4346018108190037e-06,
-   "mach_convexity": 7.183004191446685e-11,
-   "mass_monotone": 0.0,
-   "energy_monotone": 3.7733676094831026e-07,
-   "range_boundary": 0.0,
-   "drag_rise": 1.2814983563202986e-07
-  },
-  {
-   "step": 4290,
-   "val": 0.00020294322166591883,
-   "teacher": 0.00022438525047618896,
-   "floor": 2.0809561647183727e-06,
-   "mach_convexity": 4.440580715636688e-12,
-   "mass_monotone": 0.0,
-   "energy_monotone": 3.8942371816119703e-07,
-   "range_boundary": 0.0,
-   "drag_rise": 1.0892969015685594e-07
-  },
-  {
-   "step": 4420,
-   "val": 0.00017120894335675985,
-   "teacher": 0.0001960843801498413,
-   "floor": 1.232808358508919e-06,
-   "mach_convexity": 6.349245028488856e-19,
-   "mass_monotone": 0.0,
-   "energy_monotone": 2.3526061454504088e-07,
-   "range_boundary": 0.0,
-   "drag_rise": 1.1540913646967965e-07
-  },
-  {
-   "step": 4550,
-   "val": 0.0001637777895666659,
-   "teacher": 0.00020514400966931134,
-   "floor": 1.4942033885745332e-06,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 2.3186218811588333e-07,
-   "range_boundary": 0.0,
-   "drag_rise": 1.0798316907312255e-07
-  },
-  {
-   "step": 4680,
-   "val": 0.00015979762247297913,
-   "teacher": 0.00019226571021135896,
-   "floor": 1.398758968207403e-06,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 2.4852764113347803e-07,
-   "range_boundary": 0.0,
-   "drag_rise": 8.588909139461975e-08
-  },
-  {
-   "step": 4810,
-   "val": 0.0001680201676208526,
-   "teacher": 0.00018251656729262322,
-   "floor": 1.9972410427726572e-06,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 3.8030373161745956e-07,
-   "range_boundary": 0.0,
-   "drag_rise": 7.507048138677419e-08
-  },
-  {
-   "step": 4940,
-   "val": 0.00020342475909274071,
-   "teacher": 0.0001680364366620779,
-   "floor": 9.62126136982988e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 1.7332541801806656e-07,
-   "range_boundary": 0.0,
-   "drag_rise": 7.725021333726545e-08
-  },
-  {
-   "step": 5070,
-   "val": 0.0023646934423595667,
-   "teacher": 0.001287291874177754,
-   "floor": 6.227513222256675e-05,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 7.271227332239505e-06,
-   "range_boundary": 0.0,
-   "drag_rise": 6.749174872311414e-07
-  },
-  {
-   "step": 5200,
-   "val": 0.00016587646678090096,
-   "teacher": 0.0005175546975806355,
-   "floor": 2.0517059965641238e-05,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 1.5066406376718078e-05,
-   "range_boundary": 0.0,
-   "drag_rise": 2.0280519663629093e-07
-  },
-  {
-   "step": 5330,
-   "val": 0.00014935521176084876,
-   "teacher": 0.00014897625078447163,
-   "floor": 1.265353489543486e-06,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 1.7751334269178187e-07,
-   "range_boundary": 0.0,
-   "drag_rise": 3.6004415449042426e-08
-  },
-  {
-   "step": 5460,
-   "val": 0.00013980563380755484,
-   "teacher": 0.0001371150865452364,
-   "floor": 9.30678368149529e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 1.000750202706513e-07,
-   "range_boundary": 0.0,
-   "drag_rise": 4.112765239483451e-08
-  },
-  {
-   "step": 5590,
-   "val": 0.0001352970430161804,
-   "teacher": 0.00012875391985289752,
-   "floor": 8.240116926572227e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 7.976562699241185e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 4.0117452471122306e-08
-  },
-  {
-   "step": 5720,
-   "val": 0.00013022776693105698,
-   "teacher": 0.00012302014511078596,
-   "floor": 8.165728218045842e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 7.434289983621056e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 3.381774860145015e-08
-  },
-  {
-   "step": 5850,
-   "val": 0.00012610519479494542,
-   "teacher": 0.00011943947902182117,
-   "floor": 7.655267495465523e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 7.510497823659534e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 4.167160838619566e-08
-  },
-  {
-   "step": 5980,
-   "val": 0.0001222557621076703,
-   "teacher": 0.00011418179201427847,
-   "floor": 7.323695285776921e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 7.397216705840037e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 3.974585283117449e-08
-  },
-  {
-   "step": 6110,
-   "val": 0.00011928105232072994,
-   "teacher": 0.00011199935397598892,
-   "floor": 6.970777235437708e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 7.543304292312314e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 3.308258911260964e-08
-  },
-  {
-   "step": 6240,
-   "val": 0.00011536692181834951,
-   "teacher": 0.00010864342766581103,
-   "floor": 6.809052592871012e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 7.358489995112905e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 3.701845230352774e-08
-  },
-  {
-   "step": 6370,
-   "val": 0.00011083430581493303,
-   "teacher": 0.00010708565969252959,
-   "floor": 6.2486236629411e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 7.092706511002689e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 3.3369545349160035e-08
-  },
-  {
-   "step": 6500,
-   "val": 0.00010951562580885366,
-   "teacher": 0.00010222548007732257,
-   "floor": 6.200856432769797e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 7.258354628447705e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 4.9674781621433794e-08
-  },
-  {
-   "step": 6630,
-   "val": 0.00013533559103962034,
-   "teacher": 0.00010270975326420739,
-   "floor": 6.241845653676137e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 7.363679799254896e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 3.6080862741982855e-08
-  },
-  {
-   "step": 6760,
-   "val": 0.00010560362716205418,
-   "teacher": 0.00011189246288267896,
-   "floor": 6.740625622114749e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 7.923404865550765e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 4.101353212604408e-08
-  },
-  {
-   "step": 6890,
-   "val": 0.00010380089952377602,
-   "teacher": 0.00011262394400546327,
-   "floor": 6.588454652955988e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 7.675529900552647e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 3.5688394461885764e-08
-  },
-  {
-   "step": 7020,
-   "val": 0.0001474205928388983,
-   "teacher": 0.0001274920505238697,
-   "floor": 6.980914690757345e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 9.758968388950962e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 4.321213253888345e-08
-  },
-  {
-   "step": 7150,
-   "val": 0.00010369338269811124,
-   "teacher": 0.00011245843052165583,
-   "floor": 6.749875183231779e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 6.928970464059603e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 3.871802789490175e-08
-  },
-  {
-   "step": 7280,
-   "val": 9.968929953174666e-05,
-   "teacher": 0.0001030719286063686,
-   "floor": 6.624595130233502e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 8.676129681361999e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 3.454224639654058e-08
-  },
-  {
-   "step": 7410,
-   "val": 0.00011980460112681612,
-   "teacher": 0.00011601715232245624,
-   "floor": 6.280524189605785e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 7.240048205403582e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 3.320603525480692e-08
-  },
-  {
-   "step": 7540,
-   "val": 9.02901083463803e-05,
-   "teacher": 0.00010290939098922536,
-   "floor": 6.427406447073736e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 8.863595724051265e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 3.306008622416812e-08
-  },
-  {
-   "step": 7670,
-   "val": 9.54742863541469e-05,
-   "teacher": 0.00011121186980744824,
-   "floor": 8.001420042091922e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 1.0697144858795582e-07,
-   "range_boundary": 0.0,
-   "drag_rise": 3.755506838842848e-08
-  },
-  {
-   "step": 7800,
-   "val": 0.0001318776048719883,
-   "teacher": 9.309282904723659e-05,
-   "floor": 5.32934450347966e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 6.856975431901446e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 3.500280243429188e-08
-  },
-  {
-   "step": 7930,
-   "val": 0.00010443606151966378,
-   "teacher": 0.0001086393604055047,
-   "floor": 7.537867645623919e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 1.2319816278250073e-07,
-   "range_boundary": 0.0,
-   "drag_rise": 3.2931698257243625e-08
-  },
-  {
-   "step": 8060,
-   "val": 9.212789154844359e-05,
-   "teacher": 9.976849833037704e-05,
-   "floor": 6.247805686143693e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 8.036787590981476e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 2.956710254409245e-08
-  },
-  {
-   "step": 8190,
-   "val": 0.00010601839312585071,
-   "teacher": 9.250320727005601e-05,
-   "floor": 5.606502782029565e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 6.711250932767143e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 3.195621189888698e-08
-  },
-  {
-   "step": 8320,
-   "val": 9.757559018908069e-05,
-   "teacher": 9.138661698671058e-05,
-   "floor": 5.863702199349063e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 7.731307505309815e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 3.297557782389049e-08
-  },
-  {
-   "step": 8450,
-   "val": 8.27129406388849e-05,
-   "teacher": 8.662949403515086e-05,
-   "floor": 5.226157213655824e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 6.724099677057893e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 2.665393239453806e-08
-  },
-  {
-   "step": 8580,
-   "val": 7.953946624184027e-05,
-   "teacher": 9.36259311856702e-05,
-   "floor": 5.482447704707738e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 7.661133594183411e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 3.533321901727504e-08
-  },
-  {
-   "step": 8710,
-   "val": 0.00011379786155885085,
-   "teacher": 0.00010770983499241993,
-   "floor": 8.314965498357196e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 1.8859027761664038e-07,
-   "range_boundary": 0.0,
-   "drag_rise": 3.412361238019912e-08
-  },
-  {
-   "step": 8840,
-   "val": 7.885441300459206e-05,
-   "teacher": 7.455098239006475e-05,
-   "floor": 5.879132913833018e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 7.26876763224027e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 2.823860434375547e-08
-  },
-  {
-   "step": 8970,
-   "val": 0.00014529931650031358,
-   "teacher": 7.71315535530448e-05,
-   "floor": 5.040253654442495e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 7.389584766315238e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 2.4672473841746978e-08
-  },
-  {
-   "step": 9100,
-   "val": 8.511738269589841e-05,
-   "teacher": 9.105230128625408e-05,
-   "floor": 6.455543370975647e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 1.0368594871579262e-07,
-   "range_boundary": 0.0,
-   "drag_rise": 2.974495849628056e-08
-  },
-  {
-   "step": 9230,
-   "val": 6.958467565709725e-05,
-   "teacher": 6.70319568598643e-05,
-   "floor": 4.0836513903741434e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 5.013524884134313e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 2.5327112851414313e-08
-  },
-  {
-   "step": 9360,
-   "val": 6.819795089541003e-05,
-   "teacher": 7.987658318597823e-05,
-   "floor": 5.889313570150989e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 1.0194510480232566e-07,
-   "range_boundary": 0.0,
-   "drag_rise": 2.331832149593538e-08
-  },
-  {
-   "step": 9490,
-   "val": 6.807956378906965e-05,
-   "teacher": 7.562342943856493e-05,
-   "floor": 4.621302025498153e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 6.570898136715186e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 2.3678966343254615e-08
-  },
-  {
-   "step": 9620,
-   "val": 0.0001648601028136909,
-   "teacher": 6.938475416973233e-05,
-   "floor": 4.7126019353527226e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 6.763504956097677e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 2.157510436973098e-08
-  },
-  {
-   "step": 9750,
-   "val": 7.555167394457385e-05,
-   "teacher": 7.187887240434065e-05,
-   "floor": 4.4967737267143093e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 7.284952374675413e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.592176701592507e-08
-  },
-  {
-   "step": 9880,
-   "val": 7.038441253826022e-05,
-   "teacher": 8.301002526422963e-05,
-   "floor": 7.720370831520995e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 1.4583298479919904e-07,
-   "range_boundary": 0.0,
-   "drag_rise": 2.206836668960932e-08
-  },
-  {
-   "step": 10010,
-   "val": 6.217890768311918e-05,
-   "teacher": 5.9856800362467766e-05,
-   "floor": 3.506622476834309e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 4.691759514230398e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 2.4939737386375782e-08
-  },
-  {
-   "step": 10140,
-   "val": 6.134662544354796e-05,
-   "teacher": 6.934095290489495e-05,
-   "floor": 4.2879841544163355e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 5.956287196795529e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.667564397678234e-08
-  },
-  {
-   "step": 10270,
-   "val": 7.073157030390576e-05,
-   "teacher": 6.345658039208502e-05,
-   "floor": 4.596634539666411e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 7.477327557126046e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.6237574840261004e-08
-  },
-  {
-   "step": 10400,
-   "val": 6.345385918393731e-05,
-   "teacher": 5.704120849259198e-05,
-   "floor": 3.5159007438778644e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 4.362471983654359e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 2.211670313556624e-08
-  },
-  {
-   "step": 10530,
-   "val": 0.0001459319464629516,
-   "teacher": 7.014760922174901e-05,
-   "floor": 5.446485147331259e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 9.050335592064584e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.8140173807523752e-08
-  },
-  {
-   "step": 10660,
-   "val": 5.955085362074897e-05,
-   "teacher": 5.858103759237565e-05,
-   "floor": 3.955220506668411e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 7.184314654296031e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.8493890863169327e-08
-  },
-  {
-   "step": 10790,
-   "val": 9.586720261722803e-05,
-   "teacher": 0.00022792282106820494,
-   "floor": 1.1671604625007603e-05,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 3.5526782085071318e-06,
-   "range_boundary": 0.0,
-   "drag_rise": 4.013542564962336e-08
-  },
-  {
-   "step": 10920,
-   "val": 5.769834388047457e-05,
-   "teacher": 5.684082498191856e-05,
-   "floor": 3.381977649041801e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 5.7549371490495105e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 4.451813584438469e-09
-  },
-  {
-   "step": 11050,
-   "val": 5.677402441506274e-05,
-   "teacher": 5.081666313344613e-05,
-   "floor": 2.9073581231386925e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 3.259071590377971e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.624182210946401e-08
-  },
-  {
-   "step": 11180,
-   "val": 5.532081922865473e-05,
-   "teacher": 5.004086051485501e-05,
-   "floor": 2.880798888327263e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 2.8139480079403256e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.6337949659828155e-08
-  },
-  {
-   "step": 11310,
-   "val": 5.415001942310482e-05,
-   "teacher": 4.8901612899499014e-05,
-   "floor": 2.8925171591254184e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 2.8468463142417022e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 2.0600531058789784e-08
-  },
-  {
-   "step": 11440,
-   "val": 5.743970541516319e-05,
-   "teacher": 4.79606278531719e-05,
-   "floor": 2.9048462124592334e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 3.19208304233598e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.6962395932296204e-08
-  },
-  {
-   "step": 11570,
-   "val": 5.412653990788385e-05,
-   "teacher": 4.739837095257826e-05,
-   "floor": 2.6961305366057786e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 3.226681144496979e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.6839265981616336e-08
-  },
-  {
-   "step": 11700,
-   "val": 5.4803738748887554e-05,
-   "teacher": 4.648846879717894e-05,
-   "floor": 2.799937703912292e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 3.213046895211846e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.3106395080342281e-08
-  },
-  {
-   "step": 11830,
-   "val": 5.1423066906863824e-05,
-   "teacher": 4.6130804548738524e-05,
-   "floor": 2.914790400154743e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 3.3539848232067015e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.7408529728868416e-08
-  },
-  {
-   "step": 11960,
-   "val": 5.6305081670871004e-05,
-   "teacher": 4.69744554720819e-05,
-   "floor": 2.855727814221609e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 3.628325728755044e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.780152203423313e-08
-  },
-  {
-   "step": 12090,
-   "val": 4.933401942253113e-05,
-   "teacher": 4.6222870878409594e-05,
-   "floor": 2.9417634550554794e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 3.488183253352872e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.3874112525513738e-08
-  },
-  {
-   "step": 12220,
-   "val": 6.125449726823717e-05,
-   "teacher": 4.4950615119887516e-05,
-   "floor": 2.7893770493392367e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 3.535594572667833e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.8613633301356458e-08
-  },
-  {
-   "step": 12350,
-   "val": 4.911501309834421e-05,
-   "teacher": 4.740747681353241e-05,
-   "floor": 2.9859131700504804e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 3.9868922385721817e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.463197651929704e-08
-  },
-  {
-   "step": 12480,
-   "val": 4.680238271248527e-05,
-   "teacher": 4.4098364014644176e-05,
-   "floor": 2.751038152837282e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 3.781994095675145e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.778469993496401e-08
-  },
-  {
-   "step": 12610,
-   "val": 4.911144060315564e-05,
-   "teacher": 4.5882097765570506e-05,
-   "floor": 2.836747228229797e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 3.712563056978979e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.7188831691328232e-08
-  },
-  {
-   "step": 12740,
-   "val": 4.642085332307033e-05,
-   "teacher": 4.270123099558987e-05,
-   "floor": 2.5658621893853706e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 3.4034620455258846e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.2284975703380496e-08
-  },
-  {
-   "step": 12870,
-   "val": 4.5375836634775624e-05,
-   "teacher": 4.17037881561555e-05,
-   "floor": 2.7372166755412763e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 3.4524159531201803e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.3494681816439424e-08
-  },
-  {
-   "step": 13000,
-   "val": 4.440791963133961e-05,
-   "teacher": 4.3440915760584176e-05,
-   "floor": 2.6942251452055643e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 3.5037945878002574e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.2230096935184065e-08
-  },
-  {
-   "step": 13130,
-   "val": 4.6417724661296234e-05,
-   "teacher": 3.9480550185544416e-05,
-   "floor": 2.4018149247240217e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 3.277382276678509e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.1654112341830114e-08
-  },
-  {
-   "step": 13260,
-   "val": 5.6595628848299384e-05,
-   "teacher": 4.503045420278795e-05,
-   "floor": 2.9400285939118476e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 5.117354362482729e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.364269586190403e-08
-  },
-  {
-   "step": 13390,
-   "val": 4.393728886498138e-05,
-   "teacher": 3.851501605822705e-05,
-   "floor": 2.3998813958314713e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 3.2118915527235004e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.4149115656891809e-08
-  },
-  {
-   "step": 13520,
-   "val": 4.2265968659194186e-05,
-   "teacher": 3.824440136668272e-05,
-   "floor": 2.3098553469935723e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 3.386015023920663e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.7004518682028902e-08
-  },
-  {
-   "step": 13650,
-   "val": 4.189437458990142e-05,
-   "teacher": 3.75803247152362e-05,
-   "floor": 2.2156557122343656e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 3.124406688925774e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.419753825615544e-08
-  },
-  {
-   "step": 13780,
-   "val": 4.086686021764763e-05,
-   "teacher": 3.6924735468346626e-05,
-   "floor": 2.1899109015066642e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 3.007890825301729e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 8.947029783712424e-09
-  },
-  {
-   "step": 13910,
-   "val": 5.2845538448309526e-05,
-   "teacher": 3.687791831907816e-05,
-   "floor": 2.1452481746564445e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 3.19878310506283e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.4103400225451423e-08
-  },
-  {
-   "step": 14040,
-   "val": 3.9775728509994224e-05,
-   "teacher": 3.756919613806531e-05,
-   "floor": 2.2487407136395632e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 3.4453016439783823e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.6658562529414667e-08
-  },
-  {
-   "step": 14170,
-   "val": 4.2360778024885803e-05,
-   "teacher": 3.5932971513830125e-05,
-   "floor": 2.1331378263766965e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 3.221571986955496e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 8.245431892817123e-09
-  },
-  {
-   "step": 14300,
-   "val": 3.898165232385509e-05,
-   "teacher": 3.539928366080858e-05,
-   "floor": 2.2942819555282767e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 3.0204560630409105e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 8.96733087785151e-09
-  },
-  {
-   "step": 14430,
-   "val": 3.954654675908387e-05,
-   "teacher": 3.4053406125167385e-05,
-   "floor": 2.2106199537574867e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 3.0495559855125975e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.1940759492290454e-08
-  },
-  {
-   "step": 14560,
-   "val": 3.757417289307341e-05,
-   "teacher": 3.431889126659371e-05,
-   "floor": 2.2399041199605563e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 3.389220282201677e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.334689958554236e-08
-  },
-  {
-   "step": 14690,
-   "val": 3.747532900888473e-05,
-   "teacher": 3.455288242548704e-05,
-   "floor": 2.0633569874917157e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 2.849044911101828e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.5353000648588022e-08
-  },
-  {
-   "step": 14820,
-   "val": 3.687393109430559e-05,
-   "teacher": 3.330163599457592e-05,
-   "floor": 2.0386437427077908e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 2.768052986823477e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.1203435512641136e-08
-  },
-  {
-   "step": 14950,
-   "val": 3.6842062399955466e-05,
-   "teacher": 3.2283995096804574e-05,
-   "floor": 2.0225077435043204e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 2.6760954341398246e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.3553226096973958e-08
-  },
-  {
-   "step": 15080,
-   "val": 3.701636887853965e-05,
-   "teacher": 3.184815068379976e-05,
-   "floor": 1.90088883300632e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 2.5499639733084223e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 8.859771583047404e-09
-  },
-  {
-   "step": 15210,
-   "val": 3.5552799090510234e-05,
-   "teacher": 3.287617437308654e-05,
-   "floor": 2.1499178615158598e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 2.80559486753873e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.2297485696421973e-08
-  },
-  {
-   "step": 15340,
-   "val": 3.627203841460869e-05,
-   "teacher": 3.075821223319508e-05,
-   "floor": 1.9649203863991715e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 2.4002931198197075e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.3500680573486079e-08
-  },
-  {
-   "step": 15470,
-   "val": 3.528786328388378e-05,
-   "teacher": 3.0609964596806094e-05,
-   "floor": 1.89198004818536e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 2.417144528976678e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.2033283702805875e-08
-  },
-  {
-   "step": 15600,
-   "val": 3.501358878565952e-05,
-   "teacher": 3.071698301937431e-05,
-   "floor": 1.7239820238046377e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 2.529308851251244e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.2904261659230087e-08
-  },
-  {
-   "step": 15730,
-   "val": 3.456960985204205e-05,
-   "teacher": 3.017234121216461e-05,
-   "floor": 1.7615039382690156e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 2.4180605961987567e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.3142171795266222e-08
-  },
-  {
-   "step": 15860,
-   "val": 3.383252624189481e-05,
-   "teacher": 2.996410876221489e-05,
-   "floor": 1.8476740137884917e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 2.3407299210020938e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 7.49008499667525e-09
-  },
-  {
-   "step": 15990,
-   "val": 3.3859480026876554e-05,
-   "teacher": 2.9826238460373133e-05,
-   "floor": 1.7128292029156e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 2.3763680800925613e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.5060718894233105e-08
-  },
-  {
-   "step": 16120,
-   "val": 3.3625696232775226e-05,
-   "teacher": 2.9734241252299398e-05,
-   "floor": 1.7561090714934835e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 2.2914186104117107e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 9.689327562512062e-09
-  },
-  {
-   "step": 16250,
-   "val": 3.34918950102292e-05,
-   "teacher": 2.864272755687125e-05,
-   "floor": 1.6887464937553887e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 2.28303278504427e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.4000169024086517e-08
-  },
-  {
-   "step": 16380,
-   "val": 3.266996645834297e-05,
-   "teacher": 2.9059699954814278e-05,
-   "floor": 1.730281979916981e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 2.1232084534972273e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 4.715184243053727e-09
-  },
-  {
-   "step": 16510,
-   "val": 3.2493331673322245e-05,
-   "teacher": 2.8321233912720345e-05,
-   "floor": 1.7143226216376206e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 2.293615075643629e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.5957848376046968e-08
-  },
-  {
-   "step": 16640,
-   "val": 3.2580232073087245e-05,
-   "teacher": 2.8234404453542084e-05,
-   "floor": 1.6648107248329325e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 2.069956117622951e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.1970912261460853e-08
-  },
-  {
-   "step": 16770,
-   "val": 3.18141101161018e-05,
-   "teacher": 2.85688311123522e-05,
-   "floor": 1.5651851015263674e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 2.1429640284509333e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 7.338239793597268e-09
-  },
-  {
-   "step": 16900,
-   "val": 3.2155588996829465e-05,
-   "teacher": 2.814338222378865e-05,
-   "floor": 1.728382272858653e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 2.1129723748458673e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.0968626895646594e-08
-  },
-  {
-   "step": 17030,
-   "val": 3.168794501107186e-05,
-   "teacher": 2.7703417799784802e-05,
-   "floor": 1.5708891965005023e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 2.1258587779016125e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 7.53131246256089e-09
-  },
-  {
-   "step": 17160,
-   "val": 3.154643491143361e-05,
-   "teacher": 2.7711874281521887e-05,
-   "floor": 1.5897254002084082e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 2.040446922535466e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.5720697632559677e-08
-  },
-  {
-   "step": 17290,
-   "val": 3.11865696858149e-05,
-   "teacher": 2.793459498207085e-05,
-   "floor": 1.4845817020159302e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 1.887092615504571e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.0183356380366604e-08
-  },
-  {
-   "step": 17420,
-   "val": 3.127658783341758e-05,
-   "teacher": 2.6792968128575012e-05,
-   "floor": 1.68395771993346e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 1.8766094456168503e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 8.377082139077174e-09
-  },
-  {
-   "step": 17550,
-   "val": 3.118270979030058e-05,
-   "teacher": 2.7131729439133778e-05,
-   "floor": 1.6330754704085848e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 1.95753955267719e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 8.823696440174444e-09
-  },
-  {
-   "step": 17680,
-   "val": 3.096674117841758e-05,
-   "teacher": 2.6452524252817966e-05,
-   "floor": 1.6197019192532025e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 2.028231982365014e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.0588236065700585e-08
-  },
-  {
-   "step": 17810,
-   "val": 3.0773757316637784e-05,
-   "teacher": 2.6918363801087253e-05,
-   "floor": 1.63322340540617e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 1.8913910437845516e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.0274393780207447e-08
-  },
-  {
-   "step": 17940,
-   "val": 3.0409386454266496e-05,
-   "teacher": 2.6970617909682915e-05,
-   "floor": 1.307292762930956e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 1.853004683027848e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 5.058268914837072e-09
-  },
-  {
-   "step": 18070,
-   "val": 3.0504595997626893e-05,
-   "teacher": 2.6310439352528192e-05,
-   "floor": 1.661143045339486e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 1.854411024737601e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.0016130147505464e-08
-  },
-  {
-   "step": 18200,
-   "val": 3.0247179893194698e-05,
-   "teacher": 2.634916927490849e-05,
-   "floor": 1.4237723178212036e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 1.92803959464527e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 9.054164529231912e-09
-  },
-  {
-   "step": 18330,
-   "val": 3.0051021894905716e-05,
-   "teacher": 2.6641910153557546e-05,
-   "floor": 1.539087008950446e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 1.8778491650550677e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 8.940777007637735e-09
-  },
-  {
-   "step": 18460,
-   "val": 3.0039987905183807e-05,
-   "teacher": 2.6123716452275403e-05,
-   "floor": 1.4409854998120863e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 1.802608728951327e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 8.586864552739826e-09
-  },
-  {
-   "step": 18590,
-   "val": 3.0048877306398936e-05,
-   "teacher": 2.5961360734072514e-05,
-   "floor": 1.6201232710955082e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 1.8059369111256274e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.011192729549748e-08
-  },
-  {
-   "step": 18720,
-   "val": 2.9946679205750115e-05,
-   "teacher": 2.60820088442415e-05,
-   "floor": 1.573167907054085e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 1.871251953389219e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 9.95912596835069e-09
-  },
-  {
-   "step": 18850,
-   "val": 2.989001222886145e-05,
-   "teacher": 2.6171845092903823e-05,
-   "floor": 1.4416521310067765e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 1.7844953958956467e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 7.246752531386846e-09
-  },
-  {
-   "step": 18980,
-   "val": 2.979075907205697e-05,
-   "teacher": 2.5631987227825448e-05,
-   "floor": 1.472378556854892e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 1.9149290153563925e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 6.439815791736692e-09
-  },
-  {
-   "step": 19110,
-   "val": 2.9592039936687797e-05,
-   "teacher": 2.638535079313442e-05,
-   "floor": 1.4175986962072784e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 1.8186309347356655e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.086296030905487e-08
-  },
-  {
-   "step": 19240,
-   "val": 2.9586874006781727e-05,
-   "teacher": 2.6066200007335283e-05,
-   "floor": 1.5205726811018394e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 1.96510345773504e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.3213303340364746e-08
-  },
-  {
-   "step": 19370,
-   "val": 2.9573966457974166e-05,
-   "teacher": 2.6087125661433674e-05,
-   "floor": 1.457650853353698e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 1.8326783646216427e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 1.0334905375941617e-08
-  },
-  {
-   "step": 19500,
-   "val": 2.967572618217673e-05,
-   "teacher": 2.544731614761986e-05,
-   "floor": 1.5307078626847215e-07,
-   "mach_convexity": 0.0,
-   "mass_monotone": 0.0,
-   "energy_monotone": 1.8950293778630112e-08,
-   "range_boundary": 0.0,
-   "drag_rise": 7.631843601529908e-09
-  }
- ],
- "seed_val_losses": {
-  "0": 2.967572618217673e-05
- }
+  "mach_curvature_margin": 4e-05
 }

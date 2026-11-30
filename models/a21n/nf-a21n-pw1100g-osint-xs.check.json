@@ -1,271 +1,108 @@
 {
- "weights_sha256": "5569af6e492f0904ada56441a5abca36867f972e69be68660d6e5c50e6073c09",
- "checks": [
-  {
-   "check": "declared_region",
-   "value": true,
-   "warn": null,
-   "fail": null,
-   "status": "pass",
-   "note": ""
-  },
-  {
-   "check": "finite",
-   "value": true,
-   "warn": null,
-   "fail": null,
-   "status": "pass",
-   "note": ""
-  },
-  {
-   "check": "coverage",
-   "value": true,
-   "warn": null,
-   "fail": null,
-   "status": "pass",
-   "note": ""
-  },
-  {
-   "check": "region_type",
-   "value": 0.0,
-   "warn": null,
-   "fail": 0.05,
-   "status": "pass",
-   "note": "the operation box"
-  },
-  {
-   "check": "drag_table",
-   "value": true,
-   "warn": null,
-   "fail": null,
-   "status": "pass",
-   "note": "table of aerox 0.5 reproduced with the installed aerox 0.7.1"
-  },
-  {
-   "check": "constraints",
-   "value": 0.060702413643590115,
-   "warn": 1.0,
-   "fail": 15.85,
-   "status": "pass",
-   "note": "P1 0.00, P2 0.00, P3 0.06, P6 0.00, P7 0.00"
-  },
-  {
-   "check": "teacher_mean",
-   "value": 0.20133047127997292,
-   "warn": 0.5,
-   "fail": 1.0,
-   "status": "pass",
-   "note": "200000 powered states over the type envelope; teacher of aerox 0.5 rebuilt with the installed aerox 0.7.1"
-  },
-  {
-   "check": "teacher_p99",
-   "value": 0.7994705928935264,
-   "warn": 2.0,
-   "fail": 5.0,
-   "status": "pass",
-   "note": "200000 powered states over the type envelope; teacher of aerox 0.5 rebuilt with the installed aerox 0.7.1"
-  },
-  {
-   "check": "fuel_level",
-   "value": 0.04095787398359363,
-   "warn": 0.4046,
-   "fail": 1.102,
-   "status": "pass",
-   "note": "median fuel flow model / teacher 1.0004 at 108 cruise grid states inside the operation box, ISA +14 K",
-   "states": 108,
-   "dT_isa_k": 14.0
-  },
-  {
-   "check": "mach_mean",
-   "value": 0.008012943646894609,
-   "warn": 0.08061,
-   "fail": 0.1395,
-   "status": "pass",
-   "note": "mean change +0.0080, 108 states",
-   "dT_isa_k": 14.0
-  },
-  {
-   "check": "mach_max",
-   "value": 0.2243324070996977,
-   "warn": 0.2558,
-   "fail": 0.7488,
-   "status": "pass",
-   "note": "largest change +0.2243, 108 states",
-   "dT_isa_k": 14.0
-  },
-  {
-   "check": "best_mach",
-   "value": 0.009000000000000008,
-   "warn": 0.01125,
-   "fail": 0.01625,
-   "status": "pass",
-   "note": "18 of 18 points evaluated; left out: 0 with the optimum of the teacher outside the operation box, 0 on a search bound; 0 of the model at the MMO",
-   "points": 18,
-   "evaluated": 18,
-   "excluded": {
-    "no_state_inside": 48,
-    "reference_outside": 0,
-    "reference_at_search_bound": 0
-   },
-   "dT_isa_k": 14.0
-  },
-  {
-   "check": "teacher_mean_data",
-   "value": 0.07538924032330103,
-   "warn": null,
-   "fail": null,
-   "status": "info",
-   "note": "50000 states inside the data coverage"
-  },
-  {
-   "check": "teacher_p99_data",
-   "value": 0.23951044055541093,
-   "warn": null,
-   "fail": null,
-   "status": "info",
-   "note": "50000 states inside the data coverage"
-  },
-  {
-   "check": "fuel_level_data",
-   "value": 0.028944360327232133,
-   "warn": null,
-   "fail": null,
-   "status": "info",
-   "note": "median fuel flow model / teacher 1.0003 at 170 cruise grid states inside the data coverage, ISA +0 K",
-   "states": 170,
-   "dT_isa_k": 0.0
-  },
-  {
-   "check": "mach_mean_data",
-   "value": 0.01972771812418662,
-   "warn": null,
-   "fail": null,
-   "status": "info",
-   "note": "mean change +0.0197, 170 states",
-   "dT_isa_k": 0.0
-  },
-  {
-   "check": "mach_max_data",
-   "value": 0.13825210106852004,
-   "warn": null,
-   "fail": null,
-   "status": "info",
-   "note": "largest change +0.1383, 170 states",
-   "dT_isa_k": 0.0
-  },
-  {
-   "check": "best_mach_data",
-   "value": 0.01100000000000001,
-   "warn": null,
-   "fail": null,
-   "status": "info",
-   "note": "23 of 23 points evaluated; left out: 0 with the optimum of the teacher outside the data coverage, 0 on a search bound; 0 of the model at the MMO",
-   "points": 23,
-   "evaluated": 23,
-   "excluded": {
-    "no_state_inside": 43,
-    "reference_outside": 0,
-    "reference_at_search_bound": 0
-   },
-   "dT_isa_k": 0.0
-  },
-  {
-   "check": "teacher_mean_model",
-   "value": 0.20052322452711963,
-   "warn": null,
-   "fail": null,
-   "status": "info",
-   "note": "50000 states inside the model coverage"
-  },
-  {
-   "check": "teacher_p99_model",
-   "value": 0.8026429035359506,
-   "warn": null,
-   "fail": null,
-   "status": "info",
-   "note": "50000 states inside the model coverage"
-  },
-  {
-   "check": "fuel_level_model",
-   "value": 0.003455640837413121,
-   "warn": null,
-   "fail": null,
-   "status": "info",
-   "note": "median fuel flow model / teacher 1.0000 at 726 cruise grid states inside the model coverage, ISA +5 K",
-   "states": 726,
-   "dT_isa_k": 5.0
-  },
-  {
-   "check": "mach_mean_model",
-   "value": 0.02488971214123183,
-   "warn": null,
-   "fail": null,
-   "status": "info",
-   "note": "mean change +0.0249, 726 states",
-   "dT_isa_k": 5.0
-  },
-  {
-   "check": "mach_max_model",
-   "value": 0.47788381776800204,
-   "warn": null,
-   "fail": null,
-   "status": "info",
-   "note": "largest change +0.4779, 726 states",
-   "dT_isa_k": 5.0
-  },
-  {
-   "check": "best_mach_model",
-   "value": 0.013000000000000012,
-   "warn": null,
-   "fail": null,
-   "status": "info",
-   "note": "66 of 66 points evaluated; left out: 0 with the optimum of the teacher outside the model coverage, 0 on a search bound; 0 of the model at the MMO",
-   "points": 66,
-   "evaluated": 66,
-   "excluded": {
-    "no_state_inside": 0,
-    "reference_outside": 0,
-    "reference_at_search_bound": 0
-   },
-   "dT_isa_k": 5.0
-  }
- ],
- "skipped": [
-  {
-   "check": "compatible",
-   "reason": "needs a base model"
-  },
-  {
-   "check": "base",
-   "reason": "needs a base model"
-  },
-  {
-   "check": "protection",
-   "reason": "needs a base model"
-  },
-  {
-   "check": "constraint_delta",
-   "reason": "needs a base model"
-  },
-  {
-   "check": "change_outside_mean",
-   "reason": "needs a base model"
-  },
-  {
-   "check": "change_outside_max",
-   "reason": "needs a base model"
-  },
-  {
-   "check": "outside_states",
-   "reason": "needs a base model"
-  },
-  {
-   "check": "smoothness",
-   "reason": "needs a base model"
-  }
- ],
- "complete": true,
- "finite_outputs": true,
- "ok": true,
- "warnings": 0
+  "weights_sha256": "b8b5d690b21d1f57862a0e57d296633259f63a115a6584dde52734b5239048eb",
+  "checks": [
+    {
+      "check": "declared_region",
+      "value": true,
+      "warn": null,
+      "fail": null,
+      "status": "pass",
+      "note": ""
+    },
+    {
+      "check": "finite",
+      "value": true,
+      "warn": null,
+      "fail": null,
+      "status": "pass",
+      "note": ""
+    },
+    {
+      "check": "coverage",
+      "value": true,
+      "warn": null,
+      "fail": null,
+      "status": "pass",
+      "note": ""
+    },
+    {
+      "check": "region_type",
+      "value": 0.0,
+      "warn": null,
+      "fail": 0.05,
+      "status": "pass",
+      "note": "the data coverage"
+    },
+    {
+      "check": "constraints",
+      "value": 5.176085176085176,
+      "warn": 1.0,
+      "fail": 15.85,
+      "status": "warn",
+      "note": "P1 5.18, P2 2.58, P3 1.03, P6 0.00; no P7 settings"
+    }
+  ],
+  "skipped": [
+    {
+      "check": "teacher_mean",
+      "reason": "needs the teacher settings in the model file"
+    },
+    {
+      "check": "teacher_p99",
+      "reason": "needs the teacher settings in the model file"
+    },
+    {
+      "check": "fuel_level",
+      "reason": "needs the teacher settings in the model file"
+    },
+    {
+      "check": "mach_mean",
+      "reason": "needs the teacher settings in the model file"
+    },
+    {
+      "check": "mach_max",
+      "reason": "needs the teacher settings in the model file"
+    },
+    {
+      "check": "best_mach",
+      "reason": "needs the teacher settings in the model file"
+    },
+    {
+      "check": "compatible",
+      "reason": "needs a base model"
+    },
+    {
+      "check": "base",
+      "reason": "needs a base model"
+    },
+    {
+      "check": "protection",
+      "reason": "needs a base model"
+    },
+    {
+      "check": "constraint_delta",
+      "reason": "needs a base model"
+    },
+    {
+      "check": "change_outside_mean",
+      "reason": "needs a base model"
+    },
+    {
+      "check": "change_outside_max",
+      "reason": "needs a base model"
+    },
+    {
+      "check": "outside_states",
+      "reason": "needs a base model"
+    },
+    {
+      "check": "smoothness",
+      "reason": "needs a base model"
+    }
+  ],
+  "complete": true,
+  "finite_outputs": true,
+  "ok": true,
+  "warnings": 1,
+  "onnx_max_rel_diff": 9.536747711536009e-07
 }

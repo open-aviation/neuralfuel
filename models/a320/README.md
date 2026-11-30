@@ -2,8 +2,8 @@
 
 This folder holds the shared neuralfuel models of the A320:
 
-- two `recorder` models with CFM56-5B engines, trained on flight-recorder data: `nf-a320-cfm56_5b` and `nf-a320-cfm56_5b-xs`. `load("a320")` takes the standard size. The sections from "Files" to "Limits" describe these models.
-- four `osint` models, made without flight-recorder data: `nf-a320-cfm56_5b-osint` and `nf-a320-v2500-osint`, each in two sizes. `load("a320", tier="osint", engine="cfm56_5b")` or `load("a320", tier="osint", engine="v2500")` takes them without a warning; `load("a320", engine="v2500")` takes the V2500 model with the `OsintTierWarning`, because the folder has no V2500 recorder model. The section "OSINT-tier models" describes them; the OSINT tier is explained in [`../README.md`](../README.md).
+- two `recorder` models with CFM56-5B engines, trained on flight-recorder data: `nf-a320-cfm56_5b` and `nf-a320-cfm56_5b-xs`. `load("a320")` takes the standard size: it is the main model of the A320. The sections from "Files" to "Limits" describe these models.
+- six `osint` models, made without flight-recorder data: `nf-a320-osint` for all engines, `nf-a320-cfm56_5b-osint` and `nf-a320-v2500-osint`, each in two sizes. `load("a320", tier="osint")` takes the model for all engines, and `load("a320", tier="osint", engine="cfm56_5b")` or `load("a320", tier="osint", engine="v2500")` the model of one engine family, without a warning; `load("a320", engine="v2500")` takes the V2500 model with the `OsintTierWarning`, because the folder has no V2500 recorder model. The section "OSINT-tier models" describes them; the OSINT tier is explained in [`../README.md`](../README.md).
 
 For the recorder models, all numbers below come from the run record (`.run.json`) and the validation report (`.validation.json`) of each model, unless stated otherwise. How to use the models: [`docs/use.md`](../../docs/use.md) and [`examples/`](../../examples/README.md). The inputs, the method and the tests are explained in [`docs/model.md`](../../docs/model.md) and [`docs/validation.md`](../../docs/validation.md).
 
@@ -239,261 +239,81 @@ OpenAP is a reference, not the truth. A BADA 4 comparison needs a licensed local
 
 ## OSINT-tier models
 
-The OSINT-tier models of the A320 have the shape of the fuel flow from physics and the level from fuel totals in public ACARS messages; no flight-recorder data was used. They are valid in climb and cruise, not in descent. With the recorder model in this folder, `load("a320")` and `load("a320", engine="cfm56_5b")` take the recorder model: give `tier="osint"` and the engine family. `load("a320", engine="v2500")` takes the V2500 OSINT-tier model with the `OsintTierWarning`. The numbers below come from the files of each model (`.pt`, `.run.json`, `.check.json`), except the evidence and the parts of the accuracy statement, which come from the fit of the level.
+These networks learn from the measured fuel burn between consecutive ACARS reports. They support clean climb and cruise within the published envelope. Descent is experimental. The package reports descent states below −300 ft/min as `outside`. [Training method](../../docs/training.md#direct-acars-interval-training)
 
-### CFM56-5B, OSINT tier
+### All engines
 
-#### Files
+`load("a320", tier="osint")` loads the standard fit. Add `size="xs"` for the smaller network.
 
-| file | content | load |
-|---|---|---|
-| `nf-a320-cfm56_5b-osint.pt` | standard size, PyTorch weights with the standardization, the temperature rule, the aircraft settings, the coverage, the tier `osint`, the accuracy statement and the settings of the grey box | `neuralfuel.model.load("a320", tier="osint", engine="cfm56_5b")` |
-| `nf-a320-cfm56_5b-osint.onnx` | the same network as ONNX; the settings and the accuracy statement are in the metadata | onnxruntime or `neuralfuel.inference.casadi_function("models/a320/nf-a320-cfm56_5b-osint.onnx")` |
-| `nf-a320-cfm56_5b-osint.run.json` | run record of the distillation: settings, grey box, coverage, box of the assumed operation, weights hash | JSON |
-| `nf-a320-cfm56_5b-osint.check.json` | result of the checks of a model of a new type (`check-model` without `--base`), written by `release-osint` | JSON |
-| `nf-a320-cfm56_5b-osint-xs.*` | the same four files for the `xs` size | `neuralfuel.model.load("a320", tier="osint", engine="cfm56_5b", size="xs")` |
+The splits contain distinct aircraft. The aircraft counts below are per phase. An aircraft may appear in several phases of the same split. Load-sheet share measures how often a reported zero-fuel weight was available in training. The remaining intervals use an estimated zero-fuel weight.
 
-```python
-from neuralfuel.inference import fuel_flow
-from neuralfuel.model import load
+| Phase | Train intervals (aircraft) | Validation intervals (aircraft) | Test intervals (aircraft) | Load-sheet share |
+|---|---:|---:|---:|---:|
+| Climb | 20,627 (111) | 4,362 (25) | 4,190 (19) | 1.2% |
+| Cruise | 57,927 (135) | 12,283 (27) | 12,659 (27) | 0.3% |
+| Descent | 11,977 (113) | 2,636 (28) | 2,531 (24) | 0.0% |
 
-model = load("a320", tier="osint", engine="cfm56_5b")
-fuel_flow(model, mach=0.783, alt_ft=35000, mass_kg=65000, sat_k=224.8)  # kg/h, ISA +6 K
-```
+Held-out mean absolute percentage error (MAPE) and signed mean percentage error (bias) compare predicted and measured interval burn. Positive bias means excess predicted burn.
 
-The state of the example is the median flown cruise state of the evidence (Mach, pressure altitude and mass) at the ISA deviation in the middle of the range of the assumed operation; it is inside the data coverage.
+| Size | Climb MAPE / bias | Cruise MAPE / bias | Experimental descent MAPE / bias | Weights and records |
+|---|---:|---:|---:|---|
+| Standard | 13.9% / +4.9% | 11.6% / +3.8% | 29.0% / +12.6% | [PyTorch](nf-a320-osint.pt), [ONNX](nf-a320-osint.onnx), [run](nf-a320-osint.run.json), [checks](nf-a320-osint.check.json) |
+| XS | 14.0% / +5.0% | 11.6% / +4.0% | 28.9% / +11.7% | [PyTorch](nf-a320-osint-xs.pt), [ONNX](nf-a320-osint-xs.onnx), [run](nf-a320-osint-xs.run.json), [checks](nf-a320-osint-xs.check.json) |
 
-The SHA-256 of the weights (`neuralfuel.model.state_hash`) is in `weights_sha256` of the run record:
+### CFM56-5B
 
-| model | weights SHA-256 |
-|---|---|
-| `nf-a320-cfm56_5b-osint` | `8ba35ef276cd9d9727f02cf14b1ed99ef1d2e40cc04bd8704a1dcf80685598a0` |
-| `nf-a320-cfm56_5b-osint-xs` | `a5003033b625c8a45e6147b10f8d9cf9cf5d68f870d75ae4e802aaf10fc440a2` |
+`load("a320", tier="osint", engine="cfm56_5b")` loads the standard fit. Add `size="xs"` for the smaller network.
 
-#### Model
+The splits contain distinct aircraft. The aircraft counts below are per phase. An aircraft may appear in several phases of the same split. Load-sheet share measures how often a reported zero-fuel weight was available in training. The remaining intervals use an estimated zero-fuel weight.
 
-| | `nf-a320-cfm56_5b-osint` | `nf-a320-cfm56_5b-osint-xs` |
-|---|---|---|
-| aircraft type | A320 | A320 |
-| engine family | CFM56-5B | CFM56-5B |
-| network | 3 hidden layers of 64 softplus units | 3 hidden layers of 32 softplus units |
-| weights | 8,769 | 2,337 |
-| temperature rule | fixed, exponent 0.5 | fixed, exponent 0.5 |
-| training | distilled from the grey box, 19,500 update steps, seed 0, validation loss 1.17e-05 | distilled from the grey box, 19,500 update steps, seed 0, validation loss 3.44e-05 |
+| Phase | Train intervals (aircraft) | Validation intervals (aircraft) | Test intervals (aircraft) | Load-sheet share |
+|---|---:|---:|---:|---:|
+| Climb | 9,257 (78) | 2,193 (15) | 1,919 (14) | 2.4% |
+| Cruise | 36,238 (79) | 8,213 (16) | 7,522 (17) | 0.4% |
+| Descent | 5,459 (83) | 1,231 (19) | 1,098 (15) | 0.0% |
 
-The grey box (see "Grey box" in [`docs/model.md`](../../docs/model.md)) uses the drag model of aerox 0.5 (the drag of this type is the same in aerox 0.7.1) and the engine constants of the CFM56-5B4 from the ICAO engine databank table of aerox (2 engines). Its fitted level is +20.7 % on these constants (`teacher.level` 0.1881 in the model file).
+Held-out mean absolute percentage error (MAPE) and signed mean percentage error (bias) compare predicted and measured interval burn. Positive bias means excess predicted burn.
 
-Aircraft settings: MMO 0.82, VMO 350 kt, mass 42,600 to 78,000 kg, altitude 10,000 to 39,800 ft, wing area 122.0 m². These are the aerox values of the type. The training used the physical constraints P1 to P3, P6 and P7; the drag-rise term P7 uses the drag model of aerox 0.5.
+| Size | Climb MAPE / bias | Cruise MAPE / bias | Experimental descent MAPE / bias | Weights and records |
+|---|---:|---:|---:|---|
+| Standard | 14.6% / +6.2% | 12.0% / +4.0% | 33.5% / +12.2% | [PyTorch](nf-a320-cfm56_5b-osint.pt), [ONNX](nf-a320-cfm56_5b-osint.onnx), [run](nf-a320-cfm56_5b-osint.run.json), [checks](nf-a320-cfm56_5b-osint.check.json) |
+| XS | 14.9% / +7.0% | 12.0% / +3.8% | 34.0% / +13.6% | [PyTorch](nf-a320-cfm56_5b-osint-xs.pt), [ONNX](nf-a320-cfm56_5b-osint-xs.onnx), [run](nf-a320-cfm56_5b-osint-xs.run.json), [checks](nf-a320-cfm56_5b-osint-xs.check.json) |
 
-#### Evidence
+### V2500
 
-The level comes from the fuel totals of flights with assumed mass: 15,173 flights of 112 aircraft. The level from the 59 flights with known mass differs by +0.7 points.
+`load("a320", tier="osint", engine="v2500")` loads the standard fit. Add `size="xs"` for the smaller network.
 
-#### Accuracy statement
+The splits contain distinct aircraft. The aircraft counts below are per phase. An aircraft may appear in several phases of the same split. Load-sheet share measures how often a reported zero-fuel weight was available in training. The remaining intervals use an estimated zero-fuel weight.
 
-The same for both sizes. The systematic uncertainty is the uncertainty of the fuel-flow level: a bias of the same percentage at every state, which does not average out over many flights. The cruise fuel error is the error of the cruise fuel flow at one state. The meaning of the values is explained in [`../README.md`](../README.md).
+| Phase | Train intervals (aircraft) | Validation intervals (aircraft) | Test intervals (aircraft) | Load-sheet share |
+|---|---:|---:|---:|---:|
+| Climb | 10,052 (26) | 2,275 (5) | 2,097 (4) | 0.0% |
+| Cruise | 17,640 (45) | 3,924 (9) | 3,601 (9) | 0.0% |
+| Descent | 6,026 (26) | 1,347 (5) | 1,191 (4) | 0.0% |
 
-| key | value |
-|---|---|
-| `cruise_fuel_error_pct` | 4.0 |
-| `systematic_uncertainty_pct` | 2.9 |
-| `valid_phases` | climb, cruise |
+Held-out mean absolute percentage error (MAPE) and signed mean percentage error (bias) compare predicted and measured interval burn. Positive bias means excess predicted burn.
 
-The parts of the systematic uncertainty (%, combined as the root of the sum of squares):
+| Size | Climb MAPE / bias | Cruise MAPE / bias | Experimental descent MAPE / bias | Weights and records |
+|---|---:|---:|---:|---|
+| Standard | 16.4% / +5.3% | 16.0% / +7.6% | 19.0% / +2.0% | [PyTorch](nf-a320-v2500-osint.pt), [ONNX](nf-a320-v2500-osint.onnx), [run](nf-a320-v2500-osint.run.json), [checks](nf-a320-v2500-osint.check.json) |
+| XS | 16.4% / +5.2% | 16.0% / +7.1% | 19.1% / +1.7% | [PyTorch](nf-a320-v2500-osint-xs.pt), [ONNX](nf-a320-v2500-osint-xs.onnx), [run](nf-a320-v2500-osint-xs.run.json), [checks](nf-a320-v2500-osint-xs.check.json) |
 
-| part | % |
-|---|---|
-| statistical error of the fit | 0.3 |
-| mass of the flights | 0.8 |
-| temperature | 0.1 |
-| fuel totals | 1.2 |
-| engine mix | 0.0 |
-| fleet (operator groups) | 2.5 |
-| half the difference of the two kinds of evidence | 0.0 |
-| total | 2.9 |
+### Independent A320 CFM56-5B recorder comparison
 
-The cruise fuel error is 4.0 %: the base value of 3.0 % for a level from flights with assumed mass, plus 1 point because the residuals of the fit change with Mach.
+All models below were evaluated on the same clean-flight recorder test blocks at or above 10,000 ft. Climb has 12,669 blocks, cruise 44,689 and descent 7,170. The table gives pointwise MAPE over all selected blocks, including those outside the ACARS coverage. The ACARS models used no recorder labels for fitting.
 
-#### Checks
+| Model | Climb | Cruise | Descent |
+|---|---:|---:|---:|
+| Direct ACARS, standard | 8.10% | 2.94% | 38.35% |
+| Direct ACARS, XS | 10.16% | 2.97% | 37.59% |
+| Direct standard control without the tied energy inputs or descent floor | 7.99% | 2.95% | 38.73% |
+| Previous distilled standard | 2.00% | 2.15% | 42.83% |
+| Recorder standard | 1.23% | 1.76% | 7.03% |
 
-Result of `uv run neuralfuel check-model models/a320/<file>.pt` (the checks of a model of a new type, see "Quality check of a model of a new type" in [`docs/federated.md`](../../docs/federated.md)). The deviation from the grey box is 100 |ln F - ln F_grey box| at 200,000 powered states over the type envelope. The report-only rows give it in the data coverage and in the whole model coverage (50,000 states each); they have no limits.
+The regularized standard fit overpredicted descent flow by 36.42% on average. The gain over the control was 0.37 percentage points of MAPE. A paired bootstrap resampling the 110 descent flights 10,000 times gave a 95% interval of 0.23–0.52 points for these fitted networks. The recorder model supports descent. Both ACARS and legacy distilled descent predictions are outside their supported phases.
 
-| check | `nf-a320-cfm56_5b-osint` | `nf-a320-cfm56_5b-osint-xs` |
-|---|---|---|
-| deviation from the grey box, mean (%) | 0.12 | 0.21 |
-| deviation from the grey box, 99 % quantile (%) | 0.57 | 0.87 |
-| deviation from the grey box in the data coverage, mean (%, report only) | 0.10 | 0.10 |
-| deviation from the grey box in the data coverage, 99 % quantile (%, report only) | 0.36 | 0.41 |
-| deviation from the grey box in the model coverage, mean (%, report only) | 0.12 | 0.21 |
-| deviation from the grey box in the model coverage, 99 % quantile (%, report only) | 0.56 | 0.88 |
-| largest violation rate of P1 to P3, P6, P7 (%) | 0.00 | 0.07 |
-| change of the cruise fuel level against the grey box (%) | 0.02 | 0.01 |
-| mean change of the Mach sensitivity against the grey box | 0.024 | 0.022 |
-| `check-model` | passed | passed |
+### Interpreting coverage
 
-#### Data coverage and model coverage
+The run record reports the central 98% of training interval midpoints for each input and phase. Temperature can be reconstructed from ISA when a report lacks it. Cruise inputs use zero vertical speed and acceleration. Climb and descent use endpoint differences, which can hide changes in thrust or level segments between reports. The run record also gives the held-out error when the two energy inputs are set to zero.
 
-The coverage is the same for both sizes (entry `coverage` of the model file and `neuralfuel_coverage` of the ONNX metadata). The accuracy statement holds in the data coverage. In the model coverage only, the model is physically consistent, but not tested by data: use it with care. See "Coverage" in [`../README.md`](../README.md).
-
-Data coverage, data source fuel totals. The evidence is cruise only: it has no climb and no descent states. The ranges are the 1 % to 99 % quantiles of the run means of about 32,000 runs, rounded outward. The evidence has a temperature in 96 % of the runs; the ISA range comes from these runs.
-
-| variable | level flight (cruise) |
-|---|---|
-| Mach | 0.750 to 0.800 |
-| pressure altitude (ft) | 31,000 to 39,000 |
-| mass (kg) | 60,000 to 73,000 |
-| W/delta (t) | 228 to 336 |
-| ISA deviation (K) | -3 to +14 |
-
-Cruise maxima (99 % quantiles of the runs): W/delta 336 t, lift coefficient 0.63.
-
-Model coverage, the region of the physical constraints, bounded by the aircraft limits. Climb is here, not in the data coverage.
-
-| variable | range |
-|---|---|
-| Mach | 0.45 to 0.82 (MMO) |
-| CAS (kt) | 180 to 350 (VMO) |
-| pressure altitude (ft) | 10,000 to 39,800 |
-| mass (kg) | 42,600 to 78,000 |
-| ISA deviation (K) | -15 to +25 |
-| energy rate eps | -0.005 to 0.08 |
-| sin_gamma, acc_in (each) | -0.08 to 0.08 |
-| geometric vertical speed (ft/min) | -300 and more (no descent) |
-
-The distillation also used states of an assumed operation of the settings file (`distil_operation` of the run record). They are a training input, not a coverage; the limits of the checks were set on them.
-
-#### Limits
-
-- This folder also holds the recorder model of the A320 with CFM56-5B engines. At the cruise states of the comparison, the fuel flow of the OSINT-tier model is 0.997 times that of the recorder model (with the level from flights with known mass it would be 1.003). This is the only OSINT-tier model with a comparison against flight-recorder data.
-- State by state, at 41 cruise states inside the data coverage of both models (level flight, ISA +6 K), the fuel flow of the OSINT-tier model differs from that of the recorder model by -0.35 % on average and from +0.4 % to -2.1 %. The OSINT-tier model is lower at the lower altitudes: the mean difference over the masses is -1.4 % at 33,000 ft, -0.3 % at 35,000 ft and +0.4 % at 38,000 ft. All states are inside the systematic uncertainty of ±2.9 % ([`examples/10_osint_tier.py`](../../examples/10_osint_tier.py)).
-- Not valid in descent. The grey box has the ICAO idle fuel flow as its floor, which is too low in flight.
-- The shape of the fuel flow (the change with Mach, altitude, mass and energy rate) comes from the grey box: the aerox drag model and one engine law. No flight-recorder data was used. The fuel totals fix only the level.
-- Clean configuration only. The accuracy statement holds in the data coverage, which is cruise only. Climb and the other states in the model coverage only are physically consistent, but not tested by data; outside the model coverage the models are not valid. Check states with `predict(model, x, coverage=True)`.
-
-### V2500, OSINT tier
-
-#### Files
-
-| file | content | load |
-|---|---|---|
-| `nf-a320-v2500-osint.pt` | standard size, PyTorch weights with the standardization, the temperature rule, the aircraft settings, the coverage, the tier `osint`, the accuracy statement and the settings of the grey box | `neuralfuel.model.load("a320", tier="osint", engine="v2500")` |
-| `nf-a320-v2500-osint.onnx` | the same network as ONNX; the settings and the accuracy statement are in the metadata | onnxruntime or `neuralfuel.inference.casadi_function("models/a320/nf-a320-v2500-osint.onnx")` |
-| `nf-a320-v2500-osint.run.json` | run record of the distillation: settings, grey box, coverage, box of the assumed operation, weights hash | JSON |
-| `nf-a320-v2500-osint.check.json` | result of the checks of a model of a new type (`check-model` without `--base`), written by `release-osint` | JSON |
-| `nf-a320-v2500-osint-xs.*` | the same four files for the `xs` size | `neuralfuel.model.load("a320", tier="osint", engine="v2500", size="xs")` |
-
-```python
-from neuralfuel.inference import fuel_flow
-from neuralfuel.model import load
-
-model = load("a320", tier="osint", engine="v2500")
-fuel_flow(model, mach=0.783, alt_ft=35000, mass_kg=65000, sat_k=224.8)  # kg/h, ISA +6 K
-```
-
-The state of the example is the median flown cruise state of the evidence (Mach, pressure altitude and mass) at the ISA deviation in the middle of the range of the assumed operation; it is inside the data coverage.
-
-The SHA-256 of the weights (`neuralfuel.model.state_hash`) is in `weights_sha256` of the run record:
-
-| model | weights SHA-256 |
-|---|---|
-| `nf-a320-v2500-osint` | `0e61068cc62f2b34dacb03efc13af24764306ccf451dfd7b8cc7c8240f73b402` |
-| `nf-a320-v2500-osint-xs` | `c8026f9642ffd11a0526c9c707f10d2bc5c7ae60aa0c276175abc48b8ba52618` |
-
-#### Model
-
-| | `nf-a320-v2500-osint` | `nf-a320-v2500-osint-xs` |
-|---|---|---|
-| aircraft type | A320 | A320 |
-| engine family | V2500 | V2500 |
-| network | 3 hidden layers of 64 softplus units | 3 hidden layers of 32 softplus units |
-| weights | 8,769 | 2,337 |
-| temperature rule | fixed, exponent 0.5 | fixed, exponent 0.5 |
-| training | distilled from the grey box, 19,500 update steps, seed 0, validation loss 1.08e-05 | distilled from the grey box, 19,500 update steps, seed 0, validation loss 2.51e-05 |
-
-The grey box (see "Grey box" in [`docs/model.md`](../../docs/model.md)) uses the drag model of aerox 0.5 (the drag of this type is the same in aerox 0.7.1) and the engine constants of the V2527-A5 from the ICAO engine databank table of aerox (2 engines). Its fitted level is +18.4 % on these constants (`teacher.level` 0.1687 in the model file).
-
-Aircraft settings: MMO 0.82, VMO 350 kt, mass 42,600 to 78,000 kg, altitude 10,000 to 39,800 ft, wing area 122.0 m². These are the aerox values of the type. The training used the physical constraints P1 to P3, P6 and P7; the drag-rise term P7 uses the drag model of aerox 0.5.
-
-#### Evidence
-
-The level comes from the fuel totals of flights with assumed mass: 7,868 flights of 63 aircraft. No flights with known mass are in the evidence.
-
-#### Accuracy statement
-
-The same for both sizes. The systematic uncertainty is the uncertainty of the fuel-flow level: a bias of the same percentage at every state, which does not average out over many flights. The cruise fuel error is the error of the cruise fuel flow at one state. The meaning of the values is explained in [`../README.md`](../README.md).
-
-| key | value |
-|---|---|
-| `cruise_fuel_error_pct` | 3.5 |
-| `systematic_uncertainty_pct` | 3.8 |
-| `valid_phases` | climb, cruise |
-
-The parts of the systematic uncertainty (%, combined as the root of the sum of squares):
-
-| part | % |
-|---|---|
-| statistical error of the fit | 0.4 |
-| mass of the flights | 1.4 |
-| temperature | 1.7 |
-| fuel totals | 1.2 |
-| engine mix | 0.0 |
-| fleet (operator groups) | 2.8 |
-| half the difference of the two kinds of evidence | 0.0 |
-| total | 3.8 |
-
-The cruise fuel error is 3.5 %: the base value of 3.0 % for a level from flights with assumed mass, plus 0.5 points because most messages have no temperature.
-
-#### Checks
-
-Result of `uv run neuralfuel check-model models/a320/<file>.pt` (the checks of a model of a new type, see "Quality check of a model of a new type" in [`docs/federated.md`](../../docs/federated.md)). The deviation from the grey box is 100 |ln F - ln F_grey box| at 200,000 powered states over the type envelope. The report-only rows give it in the data coverage and in the whole model coverage (50,000 states each); they have no limits.
-
-| check | `nf-a320-v2500-osint` | `nf-a320-v2500-osint-xs` |
-|---|---|---|
-| deviation from the grey box, mean (%) | 0.14 | 0.22 |
-| deviation from the grey box, 99 % quantile (%) | 0.65 | 0.96 |
-| deviation from the grey box in the data coverage, mean (%, report only) | 0.11 | 0.13 |
-| deviation from the grey box in the data coverage, 99 % quantile (%, report only) | 0.36 | 0.35 |
-| deviation from the grey box in the model coverage, mean (%, report only) | 0.14 | 0.23 |
-| deviation from the grey box in the model coverage, 99 % quantile (%, report only) | 0.65 | 0.95 |
-| largest violation rate of P1 to P3, P6, P7 (%) | 0.00 | 0.02 |
-| change of the cruise fuel level against the grey box (%) | 0.03 | 0.03 |
-| mean change of the Mach sensitivity against the grey box | 0.008 | 0.009 |
-| `check-model` | passed | passed |
-
-#### Data coverage and model coverage
-
-The coverage is the same for both sizes (entry `coverage` of the model file and `neuralfuel_coverage` of the ONNX metadata). The accuracy statement holds in the data coverage. In the model coverage only, the model is physically consistent, but not tested by data: use it with care. See "Coverage" in [`../README.md`](../README.md).
-
-Data coverage, data source fuel totals. The evidence is cruise only: it has no climb and no descent states. The ranges are the 1 % to 99 % quantiles of the run means of about 14,000 runs, rounded outward. The evidence has no temperature (share of runs with a temperature 0.03): the data coverage has no limit of the ISA deviation.
-
-| variable | level flight (cruise) |
-|---|---|
-| Mach | 0.695 to 0.805 |
-| pressure altitude (ft) | 29,500 to 39,500 |
-| mass (kg) | 59,000 to 70,000 |
-| W/delta (t) | 208 to 335 |
-| ISA deviation (K) | no limit (no temperature in the evidence) |
-
-Cruise maxima (99 % quantiles of the runs): W/delta 335 t, lift coefficient 0.66.
-
-Model coverage, the region of the physical constraints, bounded by the aircraft limits. Climb is here, not in the data coverage.
-
-| variable | range |
-|---|---|
-| Mach | 0.45 to 0.82 (MMO) |
-| CAS (kt) | 180 to 350 (VMO) |
-| pressure altitude (ft) | 10,000 to 39,800 |
-| mass (kg) | 42,600 to 78,000 |
-| ISA deviation (K) | -15 to +25 |
-| energy rate eps | -0.005 to 0.08 |
-| sin_gamma, acc_in (each) | -0.08 to 0.08 |
-| geometric vertical speed (ft/min) | -300 and more (no descent) |
-
-The distillation also used states of an assumed operation of the settings file (`distil_operation` of the run record). They are a training input, not a coverage; the limits of the checks were set on them.
-
-#### Limits
-
-- At the cruise states of the comparison, the fuel flow of this model is 0.979 times that of the A320 CFM56-5B recorder model of this folder. The engines differ, so this ratio is not an error of the model.
-- Not valid in descent. The grey box has the ICAO idle fuel flow as its floor, which is too low in flight.
-- The shape of the fuel flow (the change with Mach, altitude, mass and energy rate) comes from the grey box: the aerox drag model and one engine law. No flight-recorder data was used. The fuel totals fix only the level.
-- Clean configuration only. The accuracy statement holds in the data coverage, which is cruise only. Climb and the other states in the model coverage only are physically consistent, but not tested by data; outside the model coverage the models are not valid. Check states with `predict(model, x, coverage=True)`.
+The check record includes the observed shape-constraint violations and the ONNX comparison. The model metadata leaves pointwise cruise error and systematic uncertainty unquantified. [Coverage and inference](../../docs/use.md#coverage)

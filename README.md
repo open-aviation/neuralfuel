@@ -34,39 +34,16 @@ The shared models come with the package. In the repository they are in the folde
 The models come in two tiers:
 
 - `recorder`: trained on flight-recorder data. The A320 with CFM56-5B engines has such models.
-- `osint`: made without flight-recorder data. OSINT stands for open-source intelligence: the level of these models comes from fuel totals in public ACARS messages. The shape of the fuel flow comes from physics (the aerox drag model and one engine law). These models are valid in climb and cruise, not in descent.
+- `osint` (open-source intelligence) networks learn fuel flow directly from the fuel consumed between public ACARS reports. All 16 types support clean climb and cruise within their documented coverage. Descent estimates are experimental.
 
 ### Supported models
 
-| type | engine | tier | valid phases | cruise fuel error % | systematic uncertainty % | model card |
-|---|---|---|---|---|---|---|
-| A319 | CFM56-5B | osint | climb, cruise | 4.0 | 3.7 | [`models/a319/`](models/a319/README.md) |
-| A320 | CFM56-5B | recorder | climb, cruise, descent | 1.8 | - | [`models/a320/`](models/a320/README.md) |
-| A320 | CFM56-5B | osint | climb, cruise | 4.0 | 2.9 | [`models/a320/`](models/a320/README.md) |
-| A320 | V2500 | osint | climb, cruise | 3.5 | 3.8 | [`models/a320/`](models/a320/README.md) |
-| A20N | LEAP-1A | osint | climb, cruise | 2.5 | 2.6 | [`models/a20n/`](models/a20n/README.md) |
-| A20N | PW1100G | osint | climb, cruise | 5.5 | 4.4 | [`models/a20n/`](models/a20n/README.md) |
-| A321 | all | osint | climb, cruise | 5.5 | 5.3 | [`models/a321/`](models/a321/README.md) |
-| A21N | PW1100G | osint | climb, cruise | 3.5 | 4.0 | [`models/a21n/`](models/a21n/README.md) |
-| A332 | all | osint | climb, cruise | 5.5 | 4.1 | [`models/a332/`](models/a332/README.md) |
-| A333 | all | osint | climb, cruise | 3.0 | 3.7 | [`models/a333/`](models/a333/README.md) |
-| A359 | Trent XWB | osint | climb, cruise | 2.5 | 2.3 | [`models/a359/`](models/a359/README.md) |
-| B737 | CFM56-7B | osint | climb, cruise | 3.5 | 5.3 | [`models/b737/`](models/b737/README.md) |
-| B738 | CFM56-7B | osint | climb, cruise | 3.0 | 3.9 | [`models/b738/`](models/b738/README.md) |
-| B739 | CFM56-7B | osint | climb, cruise | 4.5 | 4.2 | [`models/b739/`](models/b739/README.md) |
-| B744 | all | osint | climb, cruise | 4.5 | 7.7 | [`models/b744/`](models/b744/README.md) |
-| B772 | all | osint | climb, cruise | 3.0 | 4.3 | [`models/b772/`](models/b772/README.md) |
-| B77W | GE90-115B | osint | climb, cruise | 3.0 | 3.9 | [`models/b77w/`](models/b77w/README.md) |
-| B789 | all | osint | climb, cruise | 3.5 | 4.4 | [`models/b789/`](models/b789/README.md) |
-| B78X | all | osint | climb, cruise | 3.5 | 3.9 | [`models/b78x/`](models/b78x/README.md) |
+| Family | Aircraft with direct ACARS models |
+|---|---|
+| Airbus | [A319](models/a319/README.md), [A320](models/a320/README.md), [A321](models/a321/README.md), [A20N](models/a20n/README.md), [A21N](models/a21n/README.md), [A332](models/a332/README.md), [A333](models/a333/README.md), [A359](models/a359/README.md) |
+| Boeing | [B737](models/b737/README.md), [B738](models/b738/README.md), [B739](models/b739/README.md), [B744](models/b744/README.md), [B772](models/b772/README.md), [B77W](models/b77w/README.md), [B789](models/b789/README.md), [B78X](models/b78x/README.md) |
 
-- Engine "all": the model is for all engines of the type.
-- Cruise fuel error: the error of the cruise fuel flow at one state. It is measured on test flights for the recorder model and estimated for an OSINT-tier model.
-- Systematic uncertainty: the estimated bias of an OSINT-tier model, the same percentage at every state. It does not average out over many flights.
-- Each model has a **data coverage** (the region supported by measurements, where the accuracy numbers hold) and a **model coverage** (the region up to the aircraft limits where the physical constraints hold, not tested by data). For the OSINT-tier models the data coverage is cruise only.
-- Each model has a standard size and a small size (`xs`).
-
-The accuracy numbers of the OSINT-tier models are partly assumptions. [`models/README.md`](models/README.md) explains the numbers, the coverage and the limits of the models. Read the model card before you use an OSINT-tier model: the B744 model must be used with care.
+Each fit comes in standard and XS sizes. The model cards report climb, cruise and experimental descent errors against measured interval burn on held-out aircraft. The A320 CFM56-5B also has recorder models that support descent. For data with matched surveillance, the direct trainer can learn from fuel consumed along an observed flight path. [Engine variants and evidence](models/README.md) · [Trajectory-based training](docs/training.md#training-with-a-measured-trajectory)
 
 Accuracy of the standard A320 recorder model on the test flights, which were not used in the training:
 
@@ -74,7 +51,7 @@ Accuracy of the standard A320 recorder model on the test flights, which were not
 
 ## Use a neuralfuel model
 
-`load` takes an ICAO type code and finds the model among the shared models of the package. `load("a320")` gives the A320 recorder model. The engine families, the sizes, the tiers and the use of your own models folder are explained in [docs/use.md](docs/use.md).
+`load` takes an ICAO type code and finds the model among the shared models of the package. `load("a320")` gives the A320 recorder model, the main model of the A320. The engine families, the sizes, the tiers and the use of your own models folder are explained in [docs/use.md](docs/use.md).
 
 ```python
 from neuralfuel.model import load
@@ -101,12 +78,13 @@ model = load("b738", tier="osint")  # the same model, no warning
 fuel_flow(model, mach=0.79, alt_ft=38500, mass_kg=61000, sat_k=221.7)  # kg/h
 model.accuracy  # cruise_fuel_error_pct, systematic_uncertainty_pct, valid_phases
 
-neo = load("a20n", engine="leap_1a")  # a type with two engine families
+neo = load("a20n")  # A20N, the model for all engines (LEAP-1A and PW1100G)
+leap = load("a20n", engine="leap_1a")  # the model for one engine family
 ```
 
-The A320 with CFM56-5B engines has both a recorder model and an OSINT-tier model, so here the two can be compared. At 41 cruise states inside the data coverage of both models, the fuel flow of the OSINT-tier model is 0.35 % lower on average, and from 2.1 % lower to 0.4 % higher state by state. This is inside its systematic uncertainty of 2.9 %. The other OSINT-tier models have no such test ([`examples/10_osint_tier.py`](examples/10_osint_tier.py)):
+On A320 CFM56-5B recorder test flights at or above 10,000 ft, the standard ACARS model averaged 8.10% absolute error in climb, 2.94% in cruise and 38.35% in descent. The default recorder model averaged 1.23%, 1.76% and 7.03% on the same blocks. Other types have interval-burn tests only. [A320 model card](models/a320/README.md)
 
-![Left: fuel flow against Mach at 35,000 ft and 65 t for the A320 recorder model and the A320 OSINT-tier model, solid inside the data coverage and thin dashed inside the model coverage only, with the band of the systematic uncertainty of the OSINT-tier model. Right: the difference of the OSINT-tier model from the recorder model against Mach, one line for each altitude from 33,000 to 38,000 ft, all inside the band of plus and minus 2.9 %.](docs/img/osint_tier.png)
+![A320 fuel flow versus Mach at 35,000 ft and 65 tonnes, and the percentage difference between the ACARS and recorder models across their common cruise coverage.](docs/img/osint_tier.png)
 
 ## Contributing to the federated model training
 

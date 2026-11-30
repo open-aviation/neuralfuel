@@ -13,16 +13,16 @@ import pytest
 import torch
 
 from neuralfuel.aggregate import average, merge_record_path, save_merged
-from neuralfuel.greybox import DEVIATION_SEED
 from neuralfuel.inference import export_onnx, onnx_metadata
 from neuralfuel.losses import model_loss_config
 from neuralfuel.model import load, state_hash
 from neuralfuel.privacy import find_identifiers
-from neuralfuel.quality import INFO_STATES
 from neuralfuel.support import (
-    _in_data_coverage,
+    coverage_of,
     coverage_problems,
+    input_states,
     model_region,
+    phase_of,
     random_inputs,
     random_model_inputs,
 )
@@ -69,11 +69,7 @@ def test_shared_model(path):
 
 @pytest.mark.parametrize("path", MODELS, ids=lambda p: p.stem)
 def test_shared_model_coverage(path):
-    """Each shipped model file has a valid coverage: a recorder model the data
-    coverage of its training data, an OSINT-tier model that of the fuel totals of its
-    level (cruise only: no climb and no descent), and the model coverage of its
-    aircraft and constraint settings. The run record holds the same coverage, the
-    declared region and, for the OSINT tier, the box of the assumed operation."""
+    """Check the provenance, coverage and recorded split counts of every fit."""
     model = load(path)
     cov = model.coverage
     assert coverage_problems(cov) == []
@@ -89,20 +85,25 @@ def test_shared_model_coverage(path):
         assert cov["data"]["phases"]["climb"]["blocks"] > 0
         assert "distil_operation" not in rec
         return
-    assert cov["data_source"] == "fuel totals"
-    data = cov["data"]
-    assert data["runs"] >= 1 and 0 <= data["share_with_temperature"] <= 1
-    for p in ("climb", "descent"):
-        assert data["phases"][p]["blocks"] == 0
-        assert data["phases"][p]["mach"] is None
-    lv = data["phases"]["level"]
-    assert lv["blocks"] == data["runs"] and lv["sin_gamma"] is None
-    assert (lv["dT_isa_k"] is not None) == (data["share_with_temperature"] >= 0.2)
-    # the published bounds are rounded outward
-    for k, step in (("mach", 0.005), ("alt_ft", 500.0), ("mass_kg", 1000.0)):
-        for v in lv[k]:
-            assert abs(v / step - round(v / step)) < 1e-6, (k, v)
-    assert rec["distil_operation"]["phases"]["climb"]["blocks"] > 0
+    assert cov["data_source"] == "ACARS intervals"
+    assert model.teacher is None and rec["method"] == "direct ACARS interval burn"
+    assert rec["accuracy"] == model.accuracy
+    assert rec["regularized_descent"]
+    for p, group in (("climb", "climb"), ("level", "cruise"), ("descent", "descent")):
+        assert (
+            cov["data"]["phases"][p]["blocks"]
+            == rec["counts"]["train"][group]["intervals"]
+        )
+        assert all(
+            rec["counts"][fold][group]["aircraft"] > 0
+            for fold in ("train", "val", "test")
+        )
+        assert np.isfinite(rec["heldout"][group]["interval_mape_pct"])
+    x = random_inputs(cov["data"], 100, phase="descent", fill=cov["model"])
+    assert set(coverage_of(cov, x)) == {"outside"}
+    x = random_inputs(cov["data"], 500, fill=cov["model"])
+    phases = phase_of(input_states(x)["vs_fpm"])
+    assert "level" in phases
 
 
 CHECKS = sorted(
@@ -113,18 +114,11 @@ CHECKS = sorted(
 
 @pytest.mark.parametrize("path", CHECKS, ids=lambda p: p.stem)
 def test_shared_check_record_states(path):
-    """The stored check record of a model of a new type belongs to the model, and the
-    number of states of its report-only rows over the data coverage is that of the
-    current rule of the code 'data' (neuralfuel.support.coverage_of)."""
-    model = load(path)
+    """The exported direct fit passes its physics and numerical checks."""
     chk = json.loads(path.with_suffix(".check.json").read_text())
-    assert chk["weights_sha256"] == state_hash(model)
-    cov = model.coverage
-    x = random_inputs(cov["data"], INFO_STATES, DEVIATION_SEED, "all", cov["model"])
-    n = int(_in_data_coverage(cov, x).sum())
-    rows = {r["check"]: r for r in chk["checks"]}
-    for k in ("teacher_mean_data", "teacher_p99_data"):
-        assert rows[k]["note"] == f"{n} states inside the data coverage", k
+    assert chk["weights_sha256"] == state_hash(load(path))
+    assert chk["ok"] and chk["onnx_max_rel_diff"] < 1e-4
+    assert "teacher_mean" in {r["check"] for r in chk["skipped"]}
 
 
 def test_merged_release_layout(tmp_path):

@@ -136,7 +136,7 @@ def coverage_of(cov, mach, alt_ft, mass_kg, sat_k, vs_fpm=0.0, acc_in=0.0):
     if cr["max_cl"] is not None and data.get("wing_area_m2"):
         cl = 2 * mass_kg * G0 / (GAMMA * P0 * delta * mach**2 * data["wing_area_m2"])
         ok &= ~cruise | (cl <= cr["max_cl"])
-    if cov["data_source"] == "fuel totals":
+    if cov["data_source"] in ("fuel totals", "ACARS intervals"):
         ok &= in_model  # the fuel totals do not limit sin_gamma and acc_in
     # training data: the data coverage takes precedence
     return np.where(ok, "data", out)

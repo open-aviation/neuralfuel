@@ -8,7 +8,8 @@ without the package:
   data         the data coverage: the region supported by measurements, a box per
                phase (see below), or None. The accuracy statement of a model holds
                here.
-  data_source  'training data' (the training split of a recorder model) or 'fuel
+  data_source  'ACARS intervals' (midpoints of directly fitted flight intervals),
+               'training data' (the training split of a recorder model) or 'fuel
                totals' (the cruise fuel totals that the level of an OSINT-tier model
                was fitted to)
   model        the model coverage: the region where the physical constraints of the
@@ -17,8 +18,8 @@ without the package:
                ranges of the aircraft settings, the ISA deviation of the constraint
                settings and the energy rate eps = sin_gamma + acc_in in the eps range
                of the constraint settings (for the OSINT tier only its part from
-               eps_powered up: the idle floor of the grey box is not a tested
-               descent). sin_gamma and acc_in each lie in the eps range of the
+               eps_powered up because descent is outside the supported phases).
+               sin_gamma and acc_in each lie in the eps range of the
                constraint settings, extended to 0, so that every network input is
                bounded. min_vs_fpm is the lowest geometric vertical speed (ft/min):
                for the OSINT tier minus level_fpm of the phase rule, so that no state
@@ -30,11 +31,10 @@ without the package:
 `coverage_of` gives for each state 'data', 'model' or 'outside'. For a recorder model
 (data source 'training data') the data coverage takes precedence: a state inside the
 data coverage is 'data' also where the constraints do not apply (for example below
-10,000 ft). For a model of fuel totals (data source 'fuel totals') a state is 'data'
-only if it is also inside the model coverage: the cruise fuel totals do not limit
-sin_gamma and acc_in in level flight. A state with a non-finite input is
-'outside'. `in_model_coverage` tells whether a state is inside the model
-coverage, whatever its code: use it for the bounds of a search or an optimizer.
+10,000 ft). For either ACARS data source a state is 'data'
+only if it is also inside the model coverage: the model envelope restricts descent.
+A state with a non-finite input is 'outside'. Use `in_model_coverage` for the
+bounds of a search or an optimizer, regardless of the data coverage.
 
 Data coverage (a box per phase, `data_coverage` from blocks and windows):
   phases   for 'all', 'climb', 'level' and 'descent': the number of blocks and the
@@ -82,7 +82,7 @@ from .prep import FEATURES
 from .privacy import NUM, Nums, allowed, enum
 
 COVERAGE_FORMAT = "neuralfuel-coverage-1"
-DATA_SOURCES = ("training data", "fuel totals")
+DATA_SOURCES = ("training data", "fuel totals", "ACARS intervals")
 DATA_VARS = ("mach", "alt_ft", "mass_kg", "wd_t", "dT_isa_k", "sin_gamma", "acc_in")
 MODEL_VARS = (
     "mach",
@@ -443,13 +443,13 @@ def _in_model(region: dict, x, s=None) -> np.ndarray:
 
 def _in_data_coverage(coverage: dict, x, s=None, in_model=None) -> np.ndarray:
     """True for the model inputs x that have the code 'data' of coverage_of: inside
-    the data coverage and, for the data source 'fuel totals', also inside the model
+    the data coverage and, for interval or fuel-total data, also inside the model
     coverage (`in_model`, computed if None). All False without a data coverage."""
     s = input_states(x) if s is None else s
     if coverage.get("data") is None:
         return np.zeros(len(s["finite"]), bool)
     ok = _in_data(coverage["data"], x, s)
-    if coverage.get("data_source") == "fuel totals":
+    if coverage.get("data_source") in ("fuel totals", "ACARS intervals"):
         ok &= _in_model(coverage["model"], x, s) if in_model is None else in_model
     return ok
 
@@ -458,7 +458,7 @@ def coverage_of(coverage: dict, x) -> np.ndarray:
     """For each model input of x (an (n, 6) array in the order of FEATURES, or a
     DataFrame with these columns): 'data' inside the data coverage, else 'model'
     inside the model coverage, else 'outside'. For the data source 'training data'
-    the data coverage takes precedence. For the data source 'fuel totals' a state is
+    the data coverage takes precedence. For interval or fuel-total data a state is
     'data' only if it is also inside the model coverage. A state with a non-finite
     input is 'outside'."""
     if coverage is None:
@@ -541,8 +541,9 @@ def _to_inputs(mach, alt, mass, dt, sg, acc):
 
 def random_inputs(box: dict, n: int, seed: int = 0, phase: str = "all", fill=None):
     """n model inputs (n, 6), uniform in the ranges of `phase` and inside the data
-    coverage `box` (rejection sampling); for a phase other than 'all' only states of
-    that phase (phase rule of the box). A variable without a range takes the range
+    coverage `box` (rejection sampling, stratified by phase block count when a
+    phase has a constant dimension within a variable combined range). A named
+    phase uses only states of that phase. A variable without a range takes the range
     of the model coverage `fill` (sin_gamma and acc_in: 0, steady flight);
     ValueError without `fill`, for a phase without blocks and when the rejection
     sampling finds too few states (ranges that do not fit together)."""
@@ -551,6 +552,26 @@ def random_inputs(box: dict, n: int, seed: int = 0, phase: str = "all", fill=Non
         raise ValueError(f"the data coverage has no blocks of the phase '{phase}'")
     rng = np.random.default_rng(seed)
     keys = ("mach", "alt_ft", "mass_kg", "dT_isa_k", "sin_gamma", "acc_in")
+    # Level ACARS intervals have exactly zero vertical speed and acceleration.
+    # A draw from the combined continuous range cannot reach that phase.
+    phases = box["phases"]
+    populated = [p for p in ("climb", "level", "descent") if phases[p]["blocks"]]
+    if phase == "all" and any(
+        phases[p].get(k) is not None
+        and phases[p][k][0] == phases[p][k][1]
+        and b.get(k) is not None
+        and b[k][0] < b[k][1]
+        for p in populated
+        for k in keys
+    ):
+        weights = np.array([phases[p]["blocks"] for p in populated], dtype=float)
+        sizes = rng.multinomial(n, weights / weights.sum())
+        samples = [
+            random_inputs(box, count, int(rng.integers(2**31)), p, fill)
+            for p, count in zip(populated, sizes, strict=True)
+            if count
+        ]
+        return rng.permutation(np.concatenate(samples)) if samples else np.empty((0, 6))
     rngs = []
     for k in keys:
         if b.get(k) is not None:

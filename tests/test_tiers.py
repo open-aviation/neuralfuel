@@ -225,6 +225,37 @@ def test_missing_and_ambiguous_choices(base, tmp_path):
         load("a320", engine="v2500", size="xs", models=models)
 
 
+def test_all_engines_model_is_main_model(base, tmp_path, monkeypatch):
+    """With several engine families in the chosen tier, load without engine takes
+    the model for all engines; the recorder tier keeps its precedence."""
+    import neuralfuel.model as nfm
+
+    monkeypatch.setattr(nfm, "_WARNED", set())
+    d = tmp_path / "models" / "a320"
+    models = tmp_path / "models"
+    kw = dict(tier="osint", accuracy=OSINT)
+    write(base, d, "nf-a320-cfm56_5b-osint-xs", **kw)
+    write(base, d, "nf-a320-v2500-osint-xs", engine="v2500", **kw)
+    with pytest.raises(ValueError, match="several engine families"):
+        load("a320", size="xs", models=models)
+    write(base, d, "nf-a320-osint-xs", engine="", **kw)
+    with pytest.warns(OsintTierWarning, match=r"A320 \(nf-a320-osint-xs.pt\)"):
+        m = load("a320", size="xs", models=models)
+    assert (m.tier, m.aircraft.engine or "") == ("osint", "")
+    assert nfm.find("a320", size="xs", models=models)["engine"] == ""
+    m = load("a320", tier="osint", engine="v2500", size="xs", models=models)
+    assert m.aircraft.engine == "v2500"
+    m = load("a320", tier="osint", engine="", size="xs", models=models)
+    assert (m.aircraft.engine or "") == ""
+    write(base, d, "nf-a320-cfm56_5b-xs")  # a recorder model of one family
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        m = load("a320", size="xs", models=models)
+    assert (m.tier, m.aircraft.engine) == ("recorder", "cfm56_5b")
+    m = load("a320", tier="osint", size="xs", models=models)
+    assert (m.tier, m.aircraft.engine or "") == ("osint", "")
+
+
 def test_list_models_and_cli(base, tmp_path, capsys):
     d = tmp_path / "models" / "a320"
     write(base, d, "nf-a320-cfm56_5b-xs")
@@ -391,27 +422,27 @@ def test_release_osint_tier(capsys, syn_prepared, tmp_path):
         assert load("a320", size="xs", models=tmp_path).tier == "osint"
 
 
-# the OSINT-tier models of models/: (type, engine) -> (cruise fuel error %,
-# systematic uncertainty %, sizes)
 SHIPPED_OSINT = {
-    ("a20n", "leap_1a"): (2.5, 2.6, ("standard", "xs")),
-    ("a20n", "pw1100g"): (5.5, 4.4, ("standard", "xs")),
-    ("a21n", "pw1100g"): (3.5, 4.0, ("standard", "xs")),
-    ("a319", "cfm56_5b"): (4.0, 3.7, ("standard", "xs")),
-    ("a320", "cfm56_5b"): (4.0, 2.9, ("standard", "xs")),
-    ("a320", "v2500"): (3.5, 3.8, ("standard", "xs")),
-    ("a321", ""): (5.5, 5.3, ("standard", "xs")),
-    ("a332", ""): (5.5, 4.1, ("standard", "xs")),
-    ("a333", ""): (3.0, 3.7, ("standard", "xs")),
-    ("a359", "trent_xwb"): (2.5, 2.3, ("standard", "xs")),
-    ("b737", "cfm56_7b"): (3.5, 5.3, ("standard", "xs")),
-    ("b738", "cfm56_7b"): (3.0, 3.9, ("standard", "xs")),
-    ("b739", "cfm56_7b"): (4.5, 4.2, ("standard", "xs")),
-    ("b744", ""): (4.5, 7.7, ("standard", "xs")),
-    ("b772", ""): (3.0, 4.3, ("standard", "xs")),
-    ("b77w", "ge90_115b"): (3.0, 3.9, ("standard", "xs")),
-    ("b789", ""): (3.5, 4.4, ("standard", "xs")),
-    ("b78x", ""): (3.5, 3.9, ("standard", "xs")),
+    ("a20n", ""),
+    ("a20n", "leap_1a"),
+    ("a20n", "pw1100g"),
+    ("a21n", "pw1100g"),
+    ("a319", "cfm56_5b"),
+    ("a320", ""),
+    ("a320", "cfm56_5b"),
+    ("a320", "v2500"),
+    ("a321", ""),
+    ("a332", ""),
+    ("a333", ""),
+    ("a359", "trent_xwb"),
+    ("b737", "cfm56_7b"),
+    ("b738", "cfm56_7b"),
+    ("b739", "cfm56_7b"),
+    ("b744", ""),
+    ("b772", ""),
+    ("b77w", "ge90_115b"),
+    ("b789", ""),
+    ("b78x", ""),
 }
 
 
@@ -432,12 +463,11 @@ def test_shipped_models():
             got.setdefault((i["type"], i["engine"]), []).append(i)
     assert set(got) == set(SHIPPED_OSINT)
     for key, files in got.items():
-        cruise, level, sizes = SHIPPED_OSINT[key]
-        assert tuple(i["size"] for i in files) == sizes, key
+        assert tuple(i["size"] for i in files) == ("standard", "xs"), key
         for i in files:
             assert i["accuracy"] == {
-                "cruise_fuel_error_pct": cruise,
-                "systematic_uncertainty_pct": level,
+                "cruise_fuel_error_pct": None,
+                "systematic_uncertainty_pct": None,
                 "valid_phases": ["climb", "cruise"],
             }, key
             m = load(i["path"])
@@ -457,18 +487,26 @@ def test_shipped_lookup(monkeypatch):
         assert load("a320", models=models).tier == "recorder"
         m = load("a320", tier="osint", engine="v2500", models=models)
         assert (m.tier, m.aircraft.engine) == ("osint", "v2500")
-    with pytest.raises(ValueError, match="several engine families"):
-        load("a320", tier="osint", models=models)
+        m = load("a320", tier="osint", models=models)  # the model for all engines
+        assert (m.tier, m.aircraft.engine or "") == ("osint", "")
+        m = load("a320", tier="osint", engine="cfm56_5b", models=models)
+        assert (m.tier, m.aircraft.engine) == ("osint", "cfm56_5b")
     assert load("b789", tier="osint", models=models).size == "standard"
     # an engine family without a recorder model: its OSINT-tier model, with the warning
     with pytest.warns(OsintTierWarning, match="A320 v2500"):
         m = load("a320", engine="v2500", models=models)
     assert (m.tier, m.aircraft.engine) == ("osint", "v2500")
-    with pytest.raises(ValueError, match="A20N has osint standard models of several"):
-        load("a20n", models=models)
+    with pytest.warns(OsintTierWarning, match=r"A20N \(nf-a20n-osint.pt\)"):
+        m = load("a20n", models=models)  # the main model: for all engines
+    assert (m.tier, m.aircraft.engine or "") == ("osint", "")
     with pytest.warns(OsintTierWarning):
-        assert load("a20n", engine="leap_1a", models=models).tier == "osint"
+        m = load("a20n", engine="leap_1a", models=models)
+    assert (m.tier, m.aircraft.engine) == ("osint", "leap_1a")
     with pytest.warns(
-        OsintTierWarning, match="B744.*systematic uncertainty 7.7 %.*not valid: descent"
+        OsintTierWarning,
+        match=(
+            "B744.*cruise fuel error unmeasured.*"
+            "systematic uncertainty not given.*not valid: descent"
+        ),
     ):
         assert load("b744", models=models).tier == "osint"

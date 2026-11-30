@@ -98,7 +98,7 @@ Run every command from the repository root with `uv run`. Add `--json` when you 
 
    A model from scratch has no base model. `check-model` without `--base` runs the checks of a model of a new type on it (`uv run neuralfuel check-model work/run/model.pt --json`); the output lists the checks that need a base model as skipped.
 
-   **Path C, OSINT-tier model without flight data.** This path is for a maintainer, not for a user with flight data. A grey box with a level fitted to sparse fuel totals from open data is distilled into the network with `uv run neuralfuel release-osint SETTINGS.toml --out work/osint --json`. The settings file is described in `docs/training.md`, section "OSINT-tier model from a grey box: release-osint". Never write its output to `models/` unless the maintainer asks for it.
+   **Path C, OSINT-tier models.** For the directly trained shared fleet, use the curated ACARS interval trainer and export checks in `docs/training.md`, section “Direct ACARS interval training”. The following legacy route reproduces a distilled model. This path is for a maintainer, not for a user with flight data. A grey box with a level fitted to sparse fuel totals from open data is distilled into the network with `uv run neuralfuel release-osint SETTINGS.toml --out work/osint --json`. The settings file is described in `docs/training.md`, section "OSINT-tier model from a grey box: release-osint". Never write its output to `models/` unless the maintainer asks for it.
 
 8. Validate on the test split.
 

@@ -30,11 +30,12 @@ Each model also has a tier and an accuracy statement (`tier`, `accuracy`):
 
   recorder  trained on flight-recorder data (the default; a file without `tier` is a
             recorder model)
-  osint     made from open data (fuel totals and a physics shape); it needs an
+  osint     trained from open data; it needs an
             accuracy statement
 
 The accuracy statement is None or a dict with the keys of ACCURACY: the estimated
-cruise fuel error in per cent (the error of the cruise fuel flow at one state), the
+cruise fuel error in per cent (the error of the cruise fuel flow at one state, or None),
+the
 systematic uncertainty in per cent (the uncertainty of the fuel-flow level, one factor
 for all states; or None) and the phases in which the model is valid (a list from
 PHASES). The statement holds inside the data coverage.
@@ -212,7 +213,7 @@ class FuelFlowNet(nn.Module):
 def accuracy_problems(tier, accuracy) -> list:
     """What is wrong with a tier and an accuracy statement (empty if nothing): the
     tier one of TIERS; the statement None (not for 'osint') or a dict with exactly the
-    keys of ACCURACY, a finite cruise fuel error of 0 or more, a systematic
+    keys of ACCURACY, a nullable nonnegative cruise fuel error, a systematic
     uncertainty that is None or a finite number of 0 or more, and a non-empty list of
     distinct PHASES."""
 
@@ -231,8 +232,10 @@ def accuracy_problems(tier, accuracy) -> list:
     if not isinstance(accuracy, dict) or set(accuracy) != set(ACCURACY):
         return [f"the accuracy statement must be a dict with the keys {list(ACCURACY)}"]
     out = []
-    if not pct(accuracy["cruise_fuel_error_pct"]):
-        out.append("cruise_fuel_error_pct must be a finite number of 0 or more")
+    if accuracy["cruise_fuel_error_pct"] is not None and not pct(
+        accuracy["cruise_fuel_error_pct"]
+    ):
+        out.append("cruise_fuel_error_pct must be None or a finite number of 0 or more")
     su = accuracy["systematic_uncertainty_pct"]
     if su is not None and not pct(su):
         out.append(
@@ -422,13 +425,15 @@ _WARNED = set()  # files of an OsintTierWarning
 def osint_tier_warning(info) -> str:
     """The text of the OsintTierWarning of the model file `info` (read_info)."""
     acc = info["accuracy"]
+    cruise = acc["cruise_fuel_error_pct"]
+    cruise_text = f"{cruise:g} %" if cruise is not None else "unmeasured"
     su = acc["systematic_uncertainty_pct"]
     invalid = [p for p in PHASES if p not in acc["valid_phases"]]
     return (
         f"only an OSINT-tier model is available for {info['type'].upper()}"
         + (f" {info['engine']}" if info["engine"] else "")
         + f" ({Path(info['path']).name}): estimated cruise fuel error "
-        f"{acc['cruise_fuel_error_pct']:g} %, systematic uncertainty "
+        f"{cruise_text}, systematic uncertainty "
         + (f"{su:g} %" if su is not None else "not given")
         + f", valid phases: {', '.join(acc['valid_phases'])}"
         + (f"; not valid: {', '.join(invalid)}" if invalid else "")
@@ -489,7 +494,9 @@ def find(name, tier=None, engine=None, size=None, models=None) -> dict:
     found = sized
     if engine is None:  # the engine families of the chosen tier and size
         engines = sorted({i["engine"] for i in found})
-        if len(engines) > 1:
+        if len(engines) > 1 and "" in engines:  # the model for all engines
+            found = [i for i in found if i["engine"] == ""]
+        elif len(engines) > 1:
             raise ValueError(
                 f"{t.upper()} has {tier} {size} models of several engine families ("
                 + ", ".join(e or "(all engines)" for e in engines)
@@ -522,9 +529,12 @@ def load(
     by their metadata:
       tier    None: the recorder model, else the OSINT-tier model with an
               OsintTierWarning once per file; 'recorder' or 'osint': only this tier
-      engine  None: the only engine family of the chosen tier (ValueError if there
-              are several); a code such as 'cfm56_5b', or '' for the model of all
-              engines of the type
+      engine  None: the only engine family of the chosen tier; with several, the
+              model for all engines of the type (no engine family), and
+              ValueError if the tier has no such model; a code such as
+              'cfm56_5b', or '' for the model for all engines of the type
+    The model that load(<type>) gives with the default arguments is the main model
+    of the type.
       size    None or 'standard', or 'xs'
     A tier, engine or size that the type does not have raises ValueError with the
     list of the available models; there is no fallback.

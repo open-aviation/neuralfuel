@@ -101,7 +101,12 @@ def test_onnx_example_coverage_agrees_with_the_package():
 
     from neuralfuel import atmos
     from neuralfuel.inference import onnx_metadata
-    from neuralfuel.support import coverage_of, input_states, random_model_inputs
+    from neuralfuel.support import (
+        coverage_of,
+        input_states,
+        random_inputs,
+        random_model_inputs,
+    )
 
     spec = importlib.util.spec_from_file_location(
         "example04", ROOT / "examples/04_onnx_without_torch.py"
@@ -120,6 +125,8 @@ def test_onnx_example_coverage_agrees_with_the_package():
         wide["min_vs_fpm"] = None  # also descents of an OSINT-tier model
         x = np.concatenate(
             [
+                # Continuous draws alone cannot reach the exact steady-cruise inputs.
+                random_inputs(cov["data"], 300, seed=3, phase="level", fill=reg),
                 random_model_inputs(wide, 3000, seed=4),
                 random_model_inputs(wide, 3000, seed=5, still_air=False),
             ]

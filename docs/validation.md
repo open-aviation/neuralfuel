@@ -86,3 +86,34 @@ The support of the constraint grid and the roughness scale use the training bloc
 6. Read `coverage` to see which part of the flight envelope the numbers describe.
 
 The numbers of a model trained on synthetic data say nothing about real aircraft.
+
+## Interval-trained phase models
+
+For a model trained on reported fuel quantities, evaluate the fuel consumed over the observed interval. Sum predicted flow in physical units with elapsed-time weights and compare the result with the measured change in fuel quantity. On matched trajectories, also evaluate the same model using only the first and last reported states. A level-off, speed change or step climb inside an interval can alter the integral.
+
+Three measurements describe different uses of a phase model:
+
+- **Interval burn error** compares predicted and reported fuel use between two reports. Give both interval-weighted and aircraft-weighted errors and the number of distinct held-out aircraft.
+- **Instantaneous flow error** compares predicted and directly metered flow at the same state. Two models with similar interval errors can make different predictions along the path.
+- **Observed phase fuel per flight** sums measured and predicted fuel over the observed blocks of each flight phase. Report coverage, gaps and altitude restrictions alongside the error.
+
+Record the source of mass as well as the source of airspeed. An interval evaluated with estimated zero-fuel weight provides limited evidence about sensitivity to true aircraft weight. Shared tail numbers, overlapping flights and pooled engine configurations also limit how independently results can be compared. The shared OSINT catalogue retains its climb and cruise support. Descent remains experimental. The A320 CFM56-5B recorder model supports all three phases within its documented coverage.
+
+### Evidence from trajectory-based research fits
+
+The matched surveillance study retained 67,009 measured intervals on 352 aircraft. Across the 20 packaged aircraft and engine configurations, eight had at least three test aircraft with tracked descents. Five met that count for tracked climbs. Only two held-out tracked descents had load-sheet-based zero-fuel weight, both on B738 CFM56-7B.
+
+The table illustrates why the choice of validation source matters. The A320 rows use the same 110 held-out recorder flights. The B738 rows use the same 143 held-out descent intervals on four aircraft. Values are mean absolute percentage errors. The refined networks are research candidates.
+
+| Evaluation | Existing direct network | Trajectory-refined direct network | Cruise-calibrated correction factor |
+|---|---:|---:|---:|
+| A320 CFM56-5B, ten-second climb flow | 8.10% | 7.92% | 1.98% |
+| A320 CFM56-5B, ten-second cruise flow | 2.94% | 3.21% | 2.13% |
+| A320 CFM56-5B, ten-second descent flow | 38.35% | 22.34% | 42.96% |
+| A320 CFM56-5B, observed descent fuel per flight | 25.00% | 9.65% | 40.57% |
+| B738 CFM56-7B, tracked descent burn | 16.80% | 14.14% | 36.95% |
+
+The B738 candidate used a validation-selected partial weight update. The independent metered-cruise check covered 573 observations on 22 aircraft. That candidate scored 27.59%, compared with 27.82% for its starting network. Only one B738 test climb had a predominantly climbing trajectory. The wider endpoint-based climb check covered 1,201 intervals on five aircraft.
+
+
+A B738 research fit also trained the zero-energy cruise surface on onboard flow and the climb/descent response on the aircraft type's own burns. One model achieved 2.06% error on 119 metered cruise readings from five aircraft held out of fitting and selection, and 10.62% on the 143 tracked test descents. The ACARS-calibrated correction factor scored 5.99% and 36.95% on these respective samples. Calibrating the factor on the same onboard training measurements improved its cruise result to 2.37%. The network’s endpoint-based climb error was 8.23%. This experiment illustrates why keeping a separate metered validation source matters when training from fuel totals.

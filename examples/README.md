@@ -13,7 +13,7 @@ Run each script from the repository root. The first comment line of each script 
 | [`07_federated_round.py`](07_federated_round.py) | one federated round: base model, two users with different coverage, protection, quality check, merge, error table | none | about 80 s |
 | [`08_local_offsets.py`](08_local_offsets.py) | private per-aircraft phase offsets: fit, apply, bias before and after | none | about 7 s |
 | [`09_compare_openap.py`](09_compare_openap.py) | the A320 recorder model against OpenAP on a small grid | `reference` | about 3 s |
-| [`10_osint_tier.py`](10_osint_tier.py) | four OSINT-tier models loaded with `tier="osint"`: cruise fuel flow, Mach ranges inside the data coverage and the model coverage, accuracy statement; the A320 OSINT-tier model against the A320 recorder model where both have data coverage; `--plot` writes one figure | none; `examples` for `--plot` | about 3 s |
+| [`10_osint_tier.py`](10_osint_tier.py) | four OSINT-tier models loaded with `tier="osint"`: cruise fuel flow, Mach ranges inside the data coverage and the model coverage; the A320 OSINT-tier model against the A320 recorder model where both have data coverage; `--plot` writes one figure | none; `examples` for `--plot` | about 3 s |
 
 Run times on 16 CPU cores with the default options. A script with a dependency group runs with `uv run --group NAME examples/SCRIPT.py`, for example:
 

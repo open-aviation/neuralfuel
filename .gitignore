@@ -34,8 +34,6 @@ examples/output/
 !/models/**/*.onnx
 !/contributions/**/*.pt
 !/contributions/**/*.onnx
-!/experiments/acropole/models/**/*.pt
-!/experiments/acropole/models/**/*.onnx
 
 # ---- Python ----
 __pycache__/

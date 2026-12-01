@@ -5,4 +5,4 @@ __version__ = "0.1"
 
 
 class OsintTierWarning(UserWarning):
-    """neuralfuel.model.load found only an OSINT-tier model for the requested type."""
+    """neuralfuel.model.load selected the OSINT-tier model for the requested type."""

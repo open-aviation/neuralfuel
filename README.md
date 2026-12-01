@@ -27,17 +27,18 @@ a320 = load("a320")
 flow_kgh = fuel_flow(a320, mach=0.78, alt_ft=37000, mass_kg=62000, sat_k=225.0)
 ```
 
-To select a model trained on public ACARS reports, use `tier="osint"`. For aircraft with only an ACARS model, omitting the tier loads that model and emits an `OsintTierWarning` with its accuracy and phase coverage. [Model selection and inputs](docs/use.md)
+To select a model trained on public ACARS reports, use `tier="osint"`. For aircraft with an ACARS model and no recorder model, omitting the tier loads that model and emits an `OsintTierWarning` with its accuracy and phase coverage. [Model selection and inputs](docs/use.md)
 
 ```python
+distilled = load("a320", tier="acropole")
 b738 = load("b738", tier="osint")
-a20n = load("a20n", tier="osint")                         # All engines
+a20n = load("a20n", tier="osint")  # All engines
 a20n_leap = load("a20n", tier="osint", engine="leap_1a")  # LEAP-1A only
 ```
 
 ## Models
 
-The NeuralFuel catalogue covers **21 aircraft types**. The Python package includes recorder and direct ACARS models for 16 types. The source checkout also includes Acropole-distilled models for eight types, adding five aircraft types to the catalogue.
+The Python package includes **29 models for 21 aircraft types**. Choose a model by aircraft type and training source.
 
 - **Recorder** (`recorder`). One A320 CFM56-5B model learns from fuel flow measured on board the aircraft. It supports clean climb, cruise and descent.
 - **Direct ACARS** (`osint`). Twenty models learn from fuel burned between successive ACARS reports. Each model trains on climb and cruise together. A second stage fits descent while keeping the climb and cruise fit fixed. Climb and cruise are supported within the documented coverage. Descent is experimental. [Training method](docs/training.md#direct-acars-interval-training)
@@ -54,26 +55,26 @@ In the **Direct ACARS fits** column, “All engines” means one model trained a
 | ICAO | Aircraft | Recorder fit | Direct ACARS fits | Acropole distilled |
 |---|---|---|---|---|
 | [A319](models/a319/README.md) | Airbus A319 | — | CFM56-5B | — |
-| [A320](models/a320/README.md) | Airbus A320 | CFM56-5B | All engines, CFM56-5B, V2500 | [CFM56-5B4/P](experiments/acropole/models/a320) |
+| [A320](models/a320/README.md) | Airbus A320 | CFM56-5B | All engines, CFM56-5B, V2500 | [CFM56-5B4/P](models/a320/README.md#acropole-distilled) |
 | [A321](models/a321/README.md) | Airbus A321 | — | All engines | — |
 | [A20N](models/a20n/README.md) | Airbus A320neo | — | All engines, LEAP-1A, PW1100G | — |
 | [A21N](models/a21n/README.md) | Airbus A321neo | — | PW1100G | — |
-| [A332](models/a332/README.md) | Airbus A330-200 | — | All engines | [Trent 772](experiments/acropole/models/a332) |
+| [A332](models/a332/README.md) | Airbus A330-200 | — | All engines | [Trent 772](models/a332/README.md#acropole-distilled) |
 | [A333](models/a333/README.md) | Airbus A330-300 | — | All engines | — |
 | [A359](models/a359/README.md) | Airbus A350-900 | — | Trent XWB | — |
-| AT76 | ATR 72-600 | — | — | [PW127M-HS568F](experiments/acropole/models/at76) |
+| [AT76](models/at76/README.md) | ATR 72-600 | — | — | [PW127M-HS568F](models/at76/README.md) |
 | [B737](models/b737/README.md) | Boeing 737-700 | — | CFM56-7B | — |
-| [B738](models/b738/README.md) | Boeing 737-800 | — | CFM56-7B | [CFM56-7B26E](experiments/acropole/models/b738) |
+| [B738](models/b738/README.md) | Boeing 737-800 | — | CFM56-7B | [CFM56-7B26E](models/b738/README.md#acropole-distilled) |
 | [B739](models/b739/README.md) | Boeing 737-900 | — | CFM56-7B | — |
 | [B744](models/b744/README.md) | Boeing 747-400 | — | All engines | — |
 | [B772](models/b772/README.md) | Boeing 777-200 / 200ER | — | All engines | — |
 | [B77W](models/b77w/README.md) | Boeing 777-300ER | — | GE90-115B | — |
 | [B789](models/b789/README.md) | Boeing 787-9 | — | All engines | — |
 | [B78X](models/b78x/README.md) | Boeing 787-10 | — | All engines | — |
-| CRJ7 | Bombardier CRJ700 | — | — | [CF34-8C5B1](experiments/acropole/models/crj7) |
-| CRJX | Bombardier CRJ1000 | — | — | [CF34-8C5A1](experiments/acropole/models/crjx) |
-| E170 | Embraer E170 | — | — | [CF34-8E5](experiments/acropole/models/e170) |
-| E190 | Embraer E190 | — | — | [CF34-10E5](experiments/acropole/models/e190) |
+| [CRJ7](models/crj7/README.md) | Bombardier CRJ700 | — | — | [CF34-8C5B1](models/crj7/README.md) |
+| [CRJX](models/crjx/README.md) | Bombardier CRJ1000 | — | — | [CF34-8C5A1](models/crjx/README.md) |
+| [E170](models/e170/README.md) | Embraer E170 | — | — | [CF34-8E5](models/e170/README.md) |
+| [E190](models/e190/README.md) | Embraer E190 | — | — | [CF34-10E5](models/e190/README.md) |
 
 ## Accuracy and coverage
 
@@ -81,7 +82,7 @@ On 110 A320 CFM56-5B test flights, the recorder model’s mean absolute percenta
 
 ![Predicted versus measured fuel flow on A320 recorder test blocks, alongside the distribution of fuel errors per flight.](docs/img/accuracy.png)
 
-Use `predict(model, x, coverage=True)` to check a prediction. It labels each input as `data` (within training-data coverage), `model` (within the model envelope only), or `outside`. [Coverage definitions](docs/use.md#coverage)
+For recorder and ACARS models, use `predict(model, x, coverage=True)` to check a prediction. It labels each input as `data` (within training-data coverage), `model` (within the model envelope only), or `outside`. [Coverage definitions](docs/use.md#coverage)
 
 ## Physical constraints
 
@@ -93,7 +94,7 @@ The ACARS model adds fuel for a climb or acceleration. In a constant-speed desce
 
 ## Comparing the A320 models
 
-All three fits can be evaluated against the same A320 CFM56-5B recorder measurements. The table gives mean absolute percentage error on clean-flight 10-second blocks at or above 10,000 ft. Acropole’s original training flights are undisclosed, so overlap with this test set is unknown. [Measured comparison and sample counts](experiments/acropole/a320_validation.md)
+All three fits can be evaluated against the same A320 CFM56-5B recorder measurements. The table gives mean absolute percentage error on clean-flight 10-second blocks at or above 10,000 ft. Acropole’s original training flights are undisclosed, so overlap with this test set is unknown. [Measured comparison and sample counts](models/a320/acropole-validation.md)
 
 | Model | Climb | Cruise | Descent |
 |---|---:|---:|---:|

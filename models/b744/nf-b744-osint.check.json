@@ -44,30 +44,6 @@
   ],
   "skipped": [
     {
-      "check": "teacher_mean",
-      "reason": "needs the teacher settings in the model file"
-    },
-    {
-      "check": "teacher_p99",
-      "reason": "needs the teacher settings in the model file"
-    },
-    {
-      "check": "fuel_level",
-      "reason": "needs the teacher settings in the model file"
-    },
-    {
-      "check": "mach_mean",
-      "reason": "needs the teacher settings in the model file"
-    },
-    {
-      "check": "mach_max",
-      "reason": "needs the teacher settings in the model file"
-    },
-    {
-      "check": "best_mach",
-      "reason": "needs the teacher settings in the model file"
-    },
-    {
       "check": "compatible",
       "reason": "needs a base model"
     },
@@ -97,6 +73,22 @@
     },
     {
       "check": "smoothness",
+      "reason": "needs a base model"
+    },
+    {
+      "check": "fuel_level",
+      "reason": "needs a base model"
+    },
+    {
+      "check": "mach_mean",
+      "reason": "needs a base model"
+    },
+    {
+      "check": "mach_max",
+      "reason": "needs a base model"
+    },
+    {
+      "check": "best_mach",
       "reason": "needs a base model"
     }
   ],

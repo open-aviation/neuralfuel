@@ -44,9 +44,9 @@ The choice by type:
 
 | argument | `None` | a value |
 |---|---|---|
-| `tier` | the `recorder` model; if the type (with `engine` given: that engine family) has none, the `osint` model with an `OsintTierWarning` | `"recorder"` or `"osint"`, no warning |
+| `tier` | the `recorder` model; if the type (with `engine` given: that engine family) has none, the `osint` model with an `OsintTierWarning` | `"recorder"`, `"osint"` or `"acropole"`, no warning |
 | `engine` | the only engine family of the chosen tier and size; with several, the model for all engines of the type (the file has no engine family); `ValueError` if the tier and size have no such model | an engine family such as `"cfm56_5b"`, or `""` for the model for all engines of the type |
-| `size` | `"standard"` | All packaged models use `"standard"`. |
+| `size` | the shared architecture for the selected tier | `"standard"` for recorder and ACARS, `"custom"` for the packaged Acropole architecture |
 
 `load` chooses in this order: the engine family (if given), the tier, the size, then the engine family among the models of that tier and size.
 
@@ -57,7 +57,7 @@ A tier, engine family or size that the type does not have raises `ValueError` wi
 `neuralfuel.OsintTierWarning` is a `UserWarning`. `load` gives it once per model file (if a warnings filter turns it into an error, each such `load` raises it), with the estimated cruise fuel error, the systematic uncertainty (the uncertainty of the fuel-flow level) and the valid phases from the file (see "Tiers" in [model.md](model.md)):
 
 ```text
-only an OSINT-tier model is available for TYPE ENGINE (FILE): estimated cruise fuel error unmeasured, systematic uncertainty not given, valid phases: climb, cruise; not valid: descent. Give tier='osint' to load it without this warning.
+using the OSINT-tier model for TYPE ENGINE (FILE): estimated cruise fuel error unmeasured, systematic uncertainty not given, valid phases: climb, cruise; not valid: descent. Give tier='osint' to load it without this warning.
 ```
 
 `model.tier` and `model.accuracy` hold the tier and the accuracy statement of a loaded model. `neuralfuel.model.list_models(models=None, type_=None)` lists the type, engine family, tier, size, accuracy statement, data source of the data coverage and path of every model in the folder; `uv run neuralfuel models` prints the same list.
@@ -70,9 +70,9 @@ v2500 = load("a320", tier="osint", engine="v2500")  # an OSINT-tier model, no wa
 [(m["engine"], m["tier"], m["size"]) for m in list_models(type_="a320")]
 ```
 
-The package includes 20 ACARS models for 16 aircraft types. Use `tier="osint"` to select an ACARS model.
+Select an experimental distilled model with `load("A320", tier="acropole")`. This tier is always selected explicitly, including for types such as E190 that have only an Acropole model. The package also includes 20 ACARS models for 16 aircraft types. Use `tier="osint"` to select an ACARS model.
 
-For the A320, `load("a320")` selects the standard CFM56-5B recorder model. With `tier="osint"`, the A320 and A20N each default to a fit across all engines. Pass an engine family when you know it. For the other aircraft types there is one shared ACARS model per type. [Aircraft and engine catalogue](../models/README.md)
+For the A320, `load("a320")` selects the standard CFM56-5B recorder model. With `tier="osint"`, the A320 and A20N each default to a fit across all engines. Pass an engine family when you know it. Each of the other ACARS-covered types has one ACARS model. [Aircraft and engine catalogue](../models/README.md)
 
 The example prints cruise fuel flow and coverage for four ACARS models. For the A320 CFM56-5B it compares cruise predictions within both models’ data coverage, then varies the energy rate from descent through climb at constant speed. In the difference panels, positive values mean the ACARS model predicts more fuel flow than the recorder model. Dotted lines mark extrapolation. The model card reports errors against measured flow. [Runnable example](../examples/10_osint_tier.py) · [Comparison figure](img/osint_tier.png) · [A320 validation](../models/a320/README.md#independent-a320-cfm56-5b-recorder-comparison)
 
@@ -173,6 +173,8 @@ uv run --group casadi pytest tests/test_casadi.py
 [`examples/05_casadi_optimize.py`](../examples/05_casadi_optimize.py) runs this check on 1,000 random states inside the model coverage (`--states`) and then finds the Mach and altitude of maximum specific air range at a given mass with IPOPT. The bounds come from the model coverage in the ONNX metadata: the Mach and CAS ranges, and the altitude range from 25,000 ft up. It first checks the fixed inputs (mass, ISA deviation, zero energy rate) against the model coverage; a mass outside it gives no optimum. For each optimum it prints whether it is inside the data coverage. With `--model run/model.pt --onnx run/model.onnx` it uses another model.
 
 ## Coverage
+
+Recorder and ACARS models provide coverage labels. Acropole model cards and JSON reports describe their synthetic sampling envelopes. Those checkpoints have no measured coverage metadata, so use the default `coverage=False` for their predictions.
 
 Each model file stores its coverage (`model.coverage`, `neuralfuel.support`): two regions of flight states.
 

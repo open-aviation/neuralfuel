@@ -1,8 +1,12 @@
 # Shared models
 
-All 16 aircraft types have fuel-flow networks trained directly on fuel burned between public ACARS reports. The catalogue contains 20 ACARS models, one per aircraft and engine configuration. The A320 CFM56-5B also has a model trained on flight-recorder data. `load("a320")` selects the recorder model. `load("a320", tier="osint")` selects the ACARS model for all engines. An explicit engine family selects that variant. [Load a model](../docs/use.md)
+The package covers 21 aircraft types. Sixteen have fuel-flow networks trained directly on fuel burned between public ACARS reports. The catalogue contains 20 ACARS models, one per aircraft and engine configuration. The A320 CFM56-5B also has a model trained on flight-recorder data. `load("a320")` selects the recorder model. `load("a320", tier="osint")` selects the ACARS model for all engines. An explicit engine family selects that variant. [Load a model](../docs/use.md)
 
 ![A. Five flight inputs feed the recorder MLP. Temperature supplies a separate correction. Five sketches show the recorder training penalties. B. The ACARS neural network corrects the drag-based fuel estimate used in climb, cruise and descent.](../docs/img/model.png)
+
+## Acropole distilled models
+
+Eight aircraft types have a model distilled from DGAC Acropole. Select one with `load("A320", tier="acropole")`. Each aircraft folder contains the `-acropole.pt` checkpoint, ONNX export and JSON report beside its model card. These models are experimental. [Aircraft, reference engines and validation](../docs/acropole.md#results)
 
 ## Direct ACARS models
 
@@ -45,4 +49,4 @@ The cruise-calibrated correction factor in the A320 comparison is the AeroX grey
 
 ## Files
 
-Every ACARS fit ships PyTorch weights, an ONNX export, a `.run.json` with held-out errors and split counts, and a `.check.json` with shape and export checks. Recorder fits ship their `.validation.json` with the run record. A merged release uses `.merge.json`. ACARS filenames end in `-osint`. Recorder filenames use the aircraft and engine family. [Training](../docs/training.md)
+Every ACARS fit ships PyTorch weights, an ONNX export, a `.run.json` with held-out errors and split counts, and a `.check.json` with shape and export checks. The ACARS fits train from scratch. Their check reports mark comparisons such as `fuel_level` and `best_mach` as skipped because those checks require a base model for comparison. Recorder fits ship their `.validation.json` with the run record. A merged release uses `.merge.json`. ACARS filenames end in `-osint`. Recorder filenames use the aircraft and engine family. [Training](../docs/training.md)

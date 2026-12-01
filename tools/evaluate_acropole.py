@@ -22,7 +22,7 @@ from neuralfuel.model import load
 from neuralfuel.prep import FEATURES
 
 PHASES = ("climb", "cruise", "descent")
-EXPERIMENT = Path(__file__).resolve().parent
+MODELS = Path(__file__).resolve().parents[1] / "models"
 BLOCK_SECONDS = 10
 
 
@@ -344,7 +344,7 @@ def main():
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--blocks", type=Path, help="Local prepared recorder blocks")
     parser.add_argument(
-        "--student", type=Path, default=EXPERIMENT / "models/a320/nf-a320-acropole.pt"
+        "--student", type=Path, default=MODELS / "a320/nf-a320-acropole.pt"
     )
     parser.add_argument("--out", type=Path, required=True)
     source.add_argument(

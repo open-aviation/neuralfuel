@@ -8,29 +8,29 @@ The three-layer model agreed more closely with Acropole on validation states for
 
 | Aircraft | All phases | Climb | Near-level | Descent |
 |---|---:|---:|---:|---:|
-| A320 | 5.81% | 6.06% | 4.29% | 8.43% |
-| A332 | 6.13% | 6.09% | 5.71% | 7.45% |
-| AT76 | 3.36% | 3.11% | 2.84% | 4.37% |
-| B738 | 5.54% | 5.66% | 4.06% | 8.51% |
-| CRJ7 | 4.79% | 5.01% | 3.76% | 6.31% |
-| CRJX | 4.24% | 4.65% | 3.02% | 5.65% |
-| E170 | 5.03% | 5.12% | 4.24% | 6.43% |
-| E190 | 4.44% | 4.58% | 3.64% | 5.69% |
+| [A320](../models/a320/README.md#acropole-distilled) | 5.81% | 6.06% | 4.29% | 8.43% |
+| [A332](../models/a332/README.md#acropole-distilled) | 6.13% | 6.09% | 5.71% | 7.45% |
+| [AT76](../models/at76/README.md) | 3.36% | 3.11% | 2.84% | 4.37% |
+| [B738](../models/b738/README.md#acropole-distilled) | 5.54% | 5.66% | 4.06% | 8.51% |
+| [CRJ7](../models/crj7/README.md) | 4.79% | 5.01% | 3.76% | 6.31% |
+| [CRJX](../models/crjx/README.md) | 4.24% | 4.65% | 3.02% | 5.65% |
+| [E170](../models/e170/README.md) | 5.03% | 5.12% | 4.24% | 6.43% |
+| [E190](../models/e190/README.md) | 4.44% | 4.58% | 3.64% | 5.69% |
 | **Median** | **4.91%** | **5.07%** | **3.91%** | **6.37%** |
 
-Against **measured fuel flow on 110 A320 CFM56-5B flights**, the student’s mean absolute percentage error was **2.59% in climb, 3.72% in cruise and 14.59% in descent**. The existing NeuralFuel recorder model achieved 1.23%, 1.76% and 7.03%. On Acropole’s public A320 example, the student’s descent error reached 17.40%, while Acropole with observed trajectory inputs achieved 7.19%. The other seven students have only been evaluated against Acropole predictions. [Measured comparisons and sample counts](../experiments/acropole/a320_validation.md)
+Against **measured fuel flow on 110 A320 CFM56-5B flights**, the student’s mean absolute percentage error was **2.59% in climb, 3.72% in cruise and 14.59% in descent**. The existing NeuralFuel recorder model achieved 1.23%, 1.76% and 7.03%. On Acropole’s public A320 example, the student’s descent error reached 17.40%, while Acropole with observed trajectory inputs achieved 7.19%. The other seven students have only been evaluated against Acropole predictions. [Measured comparisons and sample counts](../models/a320/acropole-validation.md)
 
 All eight students passed the curvature, mass, energy and MMO checks. The drag-rise check passed at all 28,725 random high-Mach level-flight test states and all 268,687 feasible points on a second grid spanning the boundaries for the six applicable types. ONNX and PyTorch fuel-flow outputs agreed to within 0.0002% relative difference on the export checks.
 
 ## Load a student
 
-From a NeuralFuel source checkout, select the experimental catalogue explicitly. Each aircraft directory contains PyTorch weights, an ONNX graph and a JSON report. Both formats accept the [six NeuralFuel inputs](model.md#inputs-and-output) and return log total fuel flow in kg/h. Student inference requires only NeuralFuel or ONNX Runtime. [Experimental weights and reports](../experiments/acropole/models)
+Use `tier="acropole"` to select a distilled model from the installed package. Each aircraft directory contains PyTorch weights, an ONNX graph and a JSON report. Both formats accept the [six NeuralFuel inputs](model.md#inputs-and-output) and return log total fuel flow in kg/h. Student inference requires only NeuralFuel or ONNX Runtime. [Experimental weights and reports](../models/README.md)
 
 ```python
 from neuralfuel.model import load
 from neuralfuel.inference import fuel_flow
 
-student = load("A320", tier="acropole", models="experiments/acropole/models")
+student = load("A320", tier="acropole")
 cruise_kg_h = fuel_flow(student, mach=0.76, alt_ft=34000, mass_kg=62000, sat_k=230)
 ```
 
@@ -58,7 +58,7 @@ From the repository root, use the pinned teacher as a training-only dependency. 
 git clone https://github.com/DGAC/Acropole.git /tmp/Acropole
 git -C /tmp/Acropole checkout b317584a63ded4a26325e951323c9ba36348a7f9
 uv run --with /tmp/Acropole python tools/distill_acropole.py --out work/acropole/models
-uv run --with /tmp/Acropole python experiments/acropole/evaluate.py \
+uv run --with /tmp/Acropole python tools/evaluate_acropole.py \
     --student work/acropole/models/a320/nf-a320-acropole.pt \
     --public-example /tmp/Acropole/examples/example_flight.csv \
     --out work/acropole/public-a320.json

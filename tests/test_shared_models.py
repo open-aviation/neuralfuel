@@ -15,8 +15,9 @@ import torch
 from neuralfuel.aggregate import average, merge_record_path, save_merged
 from neuralfuel.inference import export_onnx, onnx_metadata
 from neuralfuel.losses import model_loss_config
-from neuralfuel.model import load, state_hash
+from neuralfuel.model import load, read_meta, state_hash
 from neuralfuel.privacy import find_identifiers
+from neuralfuel.quality import NEEDS_BASE
 from neuralfuel.support import (
     coverage_of,
     coverage_problems,
@@ -27,7 +28,9 @@ from neuralfuel.support import (
     random_model_inputs,
 )
 
-MODELS = sorted((Path(__file__).parent.parent / "models").glob("*/*.pt"))
+CATALOGUE = Path(__file__).parent.parent / "models"
+MODELS = sorted(p for p in CATALOGUE.glob("*/*.pt") if not p.stem.endswith("-acropole"))
+ACROPOLE_TYPES = ("a320", "a332", "at76", "b738", "crj7", "crjx", "e170", "e190")
 
 
 def record(path):
@@ -50,12 +53,35 @@ def check_shared(path):
             random_model_inputs(cov["model"], 250, seed=0),
         ]
     ).astype(np.float32)
+    check_onnx(path, model, x)
+
+
+def check_onnx(path, model, x):
     with torch.no_grad():
         y = model(torch.from_numpy(x)).numpy()
     sess = ort.InferenceSession(str(path.with_suffix(".onnx")))
     (y_onnx,) = sess.run(None, {sess.get_inputs()[0].name: x})
     assert np.abs(y_onnx.reshape(-1) - y).max() < 1e-4  # ln fuel flow
-    assert onnx_metadata(path.with_suffix(".onnx"))["coverage"] == cov
+    metadata = onnx_metadata(path.with_suffix(".onnx"))
+    assert metadata["coverage"] == model.coverage
+    assert metadata["tier"] == model.tier
+
+
+@pytest.mark.parametrize("type_", ACROPOLE_TYPES)
+def test_shared_acropole_model(type_):
+    path = CATALOGUE / type_ / f"nf-{type_}-acropole.pt"
+    model = load(type_, tier="acropole")
+    assert model.aircraft.type == type_ and model.tier == "acropole"
+    report = json.loads(path.with_suffix(".json").read_text())
+    assert report["sampling_envelope"] == model.aircraft.as_dict()
+    assert report["teacher_trained_on_type"]
+    meta = read_meta(path)
+    for field in ("source", "revision", "reference_engine", "onnx_sha256"):
+        assert report[field] == meta[field]
+    # Compare both exports at the training mean and across the energy inputs.
+    x = np.tile([*model.x_mean.tolist(), -0.22], (11, 1)).astype(np.float32)
+    x[:, 3] = np.linspace(-0.06, 0.06, len(x))
+    check_onnx(path, model, x)
 
 
 def test_shared_models_exist():
@@ -106,10 +132,7 @@ def test_shared_model_coverage(path):
     assert "level" in phases
 
 
-CHECKS = sorted(
-    p.with_suffix("").with_suffix(".pt")
-    for p in MODELS[0].parents[1].glob("*/*.check.json")
-)
+CHECKS = [p for p in MODELS if p.stem.endswith("-osint")]
 
 
 @pytest.mark.parametrize("path", CHECKS, ids=lambda p: p.stem)
@@ -118,7 +141,10 @@ def test_shared_check_record_states(path):
     chk = json.loads(path.with_suffix(".check.json").read_text())
     assert chk["weights_sha256"] == state_hash(load(path))
     assert chk["ok"] and chk["onnx_max_rel_diff"] < 1e-4
-    assert "teacher_mean" in {r["check"] for r in chk["skipped"]}
+    assert chk["complete"]
+    assert {row["check"]: row["reason"] for row in chk["skipped"]} == {
+        check: "needs a base model" for check in NEEDS_BASE
+    }
 
 
 def test_merged_release_layout(tmp_path):

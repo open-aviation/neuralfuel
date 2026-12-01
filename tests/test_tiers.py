@@ -59,7 +59,7 @@ def write(base, folder, name, engine="cfm56_5b", tier="recorder", accuracy=None)
 
 
 def test_shared_files_are_recorder():
-    paths = sorted(p for p in SHARED.glob("*.pt") if "-osint" not in p.stem)
+    paths = sorted(p for p in SHARED.glob("*.pt") if read_info(p)["tier"] == "recorder")
     assert [p.name for p in paths] == ["nf-a320-cfm56_5b.pt"]
     for p in paths:
         assert torch.load(p, weights_only=True)["tier"] == "recorder"
@@ -154,7 +154,7 @@ def test_only_osint_tier_warns_once(base, tmp_path):
         m = load("a320", size="standard", models=models)
     assert m.tier == "osint" and len(w) == 1
     text = str(w[0].message)
-    assert "only an OSINT-tier model" in text
+    assert "using the OSINT-tier model" in text
     assert "cruise fuel error 3 %" in text
     assert "systematic uncertainty 1.5 %" in text
     assert "valid phases: climb, cruise; not valid: descent" in text
@@ -475,7 +475,9 @@ def test_shipped_models():
     from neuralfuel.inference import fuel_flow
 
     infos = list_models(ROOT / "models")
-    rec = [(i["type"], i["engine"], i["size"]) for i in infos if i["tier"] != "osint"]
+    rec = [
+        (i["type"], i["engine"], i["size"]) for i in infos if i["tier"] == "recorder"
+    ]
     assert rec == [("a320", "cfm56_5b", "standard")]
     got = {}
     for i in infos:

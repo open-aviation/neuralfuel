@@ -49,8 +49,8 @@ statement.
 the models folder (`models_dir`): the folder `models/<type>/` holds the model files
 of the type. The tier, the engine family and the size come from the metadata of each
 file, not from its name; `list_models` lists them. With `tier=None`, `load` takes the
-recorder model and, if the type has only an OSINT-tier model, takes that one and gives
-an OsintTierWarning once per file.
+recorder model first, then an available OSINT fit with an OsintTierWarning once per
+file. Acropole models require explicit selection.
 
 `load` reads only files of WEIGHTS_FORMAT. It refuses a file larger than
 MAX_FILE_BYTES, an architecture outside MAX_LAYERS and MAX_HIDDEN and a coverage that
@@ -502,7 +502,7 @@ def osint_tier_warning(info) -> str:
     su = acc["systematic_uncertainty_pct"]
     invalid = [p for p in PHASES if p not in acc["valid_phases"]]
     return (
-        f"only an OSINT-tier model is available for {info['type'].upper()}"
+        f"using the OSINT-tier model for {info['type'].upper()}"
         + (f" {info['engine']}" if info["engine"] else "")
         + f" ({Path(info['path']).name}): estimated cruise fuel error "
         f"{cruise_text}, systematic uncertainty "

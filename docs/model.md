@@ -4,10 +4,11 @@ NeuralFuel predicts **total fuel flow across all engines, in kg/h**, for an airc
 
 ## Tiers
 
-| Shared model | Training measurements | Supported phases |
+| Shared model | Training data | Flight phases |
 |---|---|---|
 | `recorder` · A320 with CFM56-5B engines | Fuel flow measured on board, averaged over 10-second blocks and steady cruise windows | Climb, cruise and descent within the documented coverage |
 | `osint` · 20 configurations across 16 aircraft types | Fuel consumed between public ACARS reports | Climb and cruise within the documented coverage. Descent estimates are experimental. |
+| `acropole` · eight aircraft types | Acropole predictions on synthetic states | Experimental estimates for climb, near-level flight and descent |
 
 For the A320, the following selectors give three different fits. An explicit engine family matters when comparing the ACARS and recorder models on the same aircraft. [Model catalogue](../models/README.md)
 
@@ -19,7 +20,7 @@ acars = load("a320", tier="osint", engine="cfm56_5b")  # CFM56-5B ACARS fit
 pooled = load("a320", tier="osint")  # ACARS fit across engines
 ```
 
-The research catalogue also contains experimental models for the eight aircraft types represented in DGAC Acropole’s QAR training data. They use the same six inputs and require an explicit checkpoint or catalogue selection. [Acropole experiment](acropole.md)
+To select the packaged Acropole fit, use `load("a320", tier="acropole")`. It accepts the same six flight-state inputs. [Acropole experiment](acropole.md)
 
 ## Inputs and output
 

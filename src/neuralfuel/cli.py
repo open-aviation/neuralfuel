@@ -400,9 +400,9 @@ def cmd_prep(args):
     return EXIT_OK, {"out": str(out_dir), **summary}, "\n".join(text)
 
 
-def train_config(args, seed=None, size=None):
+def train_config(args, seed=None):
     """TrainConfig from the common training arguments."""
-    from .aircraft import SIZES, aircraft
+    from .aircraft import aircraft
     from .train import TrainConfig, check_config
 
     for name in ("steps", "patience_steps", "epochs", "patience", "threads"):
@@ -412,7 +412,6 @@ def train_config(args, seed=None, size=None):
         device=args.device,
         threads=args.threads,
     )
-    cfg.hidden, cfg.layers = SIZES[size or args.size]
     cfg.aircraft = aircraft(args.aircraft or "a320", args.engine or "")
     if args.steps is not None:
         cfg.max_steps = args.steps
@@ -526,10 +525,10 @@ def release_tier(args):
 
 
 def cmd_release(args):
-    """Train both sizes (best seed by validation loss), validate and export."""
+    """Train the standard model (best seed by validation loss), validate and export."""
     import math
 
-    from .aircraft import SIZES, model_name
+    from .aircraft import model_name
     from .inference import export_onnx, onnx_agrees
     from .model import save
     from .privacy import dumps
@@ -543,34 +542,28 @@ def cmd_release(args):
         raise InputError(
             f"--seeds: comma-separated integers, got '{args.seeds}'"
         ) from e
-    sizes = args.sizes.split(",")
-    for size in sizes:
-        if size not in SIZES:
-            raise InputError(f"unknown size '{size}'; known: {', '.join(SIZES)}")
     positive("--jobs", args.jobs)
     for kv in args.set or []:
         if kv.split("=", 1)[0] in ("hidden", "layers"):
             raise InputError(
-                "release takes the network size from --sizes; --set hidden and --set "
-                "layers are not allowed"
+                "release uses the standard architecture. Use train for custom networks."
             )
     tier, cruise_pct, systematic_pct, phases = release_tier(args)
-    tasks = [(size, seed) for size in sizes for seed in seeds]
-    cfgs = [train_config(args, seed=seed, size=size) for size, seed in tasks]
+    cfgs = [train_config(args, seed=seed) for seed in seeds]
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
     log = train_log(args)
     try:
         if args.jobs == 1:
             done = []
-            for (size, seed), cfg in zip(tasks, cfgs, strict=True):
-                log(f"size {size}, seed {seed}")
+            for cfg in cfgs:
+                log(f"seed {cfg.seed}")
                 done.append(train(blocks, windows, cfg, log=log, prep_config=prep_cfg))
         else:  # independent trainings: one process for each, args.jobs at a time
             import multiprocessing as mp
             from concurrent.futures import ProcessPoolExecutor
 
-            log(f"{len(tasks)} trainings in {min(args.jobs, len(tasks))} processes")
+            log(f"{len(seeds)} trainings in {min(args.jobs, len(seeds))} processes")
             ctx = mp.get_context("spawn")
             with ProcessPoolExecutor(args.jobs, mp_context=ctx) as ex:
                 futs = [
@@ -579,68 +572,62 @@ def cmd_release(args):
                 done = [f.result() for f in futs]
     except ValueError as e:
         raise InputError(str(e)) from e
-    res, text, notes = {}, [], []
-    for size in sizes:
-        runs = [r for (sz, _), r in zip(tasks, done, strict=True) if sz == size]
-        model, rec = min(runs, key=lambda r: r[1]["val_loss"])
-        rec["seed_val_losses"] = {
-            str(r[1]["config"]["seed"]): r[1]["val_loss"] for r in runs
+    notes = []
+    text = []
+    model, rec = min(done, key=lambda r: r[1]["val_loss"])
+    rec["seed_val_losses"] = {
+        str(r[1]["config"]["seed"]): r[1]["val_loss"] for r in done
+    }
+    model.tier = tier
+    rep = validate(model, blocks, windows, splits=["test"], prep_config=prep_cfg)
+    cruise = cruise_pct
+    if cruise is None:  # the recorder tier: the cruise MAPE of the test split
+        cruise = rep["accuracy"]["cruise"]["MAPE_pct"]
+    model.accuracy = None
+    if cruise is not None and math.isfinite(cruise):
+        model.accuracy = {
+            "cruise_fuel_error_pct": float(cruise),
+            "systematic_uncertainty_pct": systematic_pct,
+            "valid_phases": phases,
         }
-        if model.size != size:  # the file name and the size label follow the network
-            raise InputError(
-                f"the trained network ({model.layers} x {model.hidden}) is not the "
-                f"size '{size}'"
-            )
-        model.tier = tier
-        rep = validate(model, blocks, windows, splits=["test"], prep_config=prep_cfg)
-        cruise = cruise_pct
-        if cruise is None:  # the recorder tier: the cruise MAPE of the test split
-            cruise = rep["accuracy"]["cruise"]["MAPE_pct"]
-        model.accuracy = None
-        if cruise is not None and math.isfinite(cruise):
-            model.accuracy = {
-                "cruise_fuel_error_pct": float(cruise),
-                "systematic_uncertainty_pct": systematic_pct,
-                "valid_phases": phases,
-            }
-        rec["tier"], rec["accuracy"] = model.tier, model.accuracy
-        ac = model.aircraft
-        name = model_name(ac.type, ac.engine, model.size, model.tier)
-        files = {
-            "weights": out_dir / f"{name}.pt",
-            "run_record": out_dir / f"{name}.run.json",
-            "report": out_dir / f"{name}.validation.json",
-            "onnx": out_dir / f"{name}.onnx",
-        }
-        save(model, files["weights"], meta={"weights_sha256": rec["weights_sha256"]})
-        files["run_record"].write_text(dumps(rec))
-        files["report"].write_text(dumps(rep))
-        info = export_onnx(model, files["onnx"])
-        res[size] = {
-            "name": name,
-            "seed": rec["config"]["seed"],
-            "val_loss": rec["val_loss"],
-            "seed_val_losses": rec["seed_val_losses"],
-            "n_params": rec["n_params"],
-            "test_MAPE_all_pct": rep["accuracy"]["all"]["MAPE_pct"],
-            "test_MAPE_cruise_pct": rep["accuracy"]["cruise"]["MAPE_pct"],
-            "tier": model.tier,
-            "accuracy": model.accuracy,
-            "onnx_max_rel_diff_ff": info["max_rel_diff_ff"],
-            "files": {k: str(v) for k, v in files.items()},
-        }
-        if rec.get("drag_rise_note"):
-            notes.append(f"{name}: drag-rise term P7 off: {rec['drag_rise_note']}")
-        text.append(
-            f"{name}: seed {res[size]['seed']}, val loss {rec['val_loss']:.6f}, test "
-            f"MAPE {res[size]['test_MAPE_all_pct']:.2f} %, ONNX max rel. diff "
-            f"{info['max_rel_diff_ff']:.1e}"
-        )
+    rec["tier"], rec["accuracy"] = model.tier, model.accuracy
+    ac = model.aircraft
+    name = model_name(ac.type, ac.engine, model.size, model.tier)
+    files = {
+        "weights": out_dir / f"{name}.pt",
+        "run_record": out_dir / f"{name}.run.json",
+        "report": out_dir / f"{name}.validation.json",
+        "onnx": out_dir / f"{name}.onnx",
+    }
+    save(model, files["weights"], meta={"weights_sha256": rec["weights_sha256"]})
+    files["run_record"].write_text(dumps(rec))
+    files["report"].write_text(dumps(rep))
+    info = export_onnx(model, files["onnx"])
+    result = {
+        "name": name,
+        "seed": rec["config"]["seed"],
+        "val_loss": rec["val_loss"],
+        "seed_val_losses": rec["seed_val_losses"],
+        "n_params": rec["n_params"],
+        "test_MAPE_all_pct": rep["accuracy"]["all"]["MAPE_pct"],
+        "test_MAPE_cruise_pct": rep["accuracy"]["cruise"]["MAPE_pct"],
+        "tier": model.tier,
+        "accuracy": model.accuracy,
+        "onnx_max_rel_diff_ff": info["max_rel_diff_ff"],
+        "files": {k: str(v) for k, v in files.items()},
+    }
+    if rec.get("drag_rise_note"):
+        notes.append(f"{name}: drag-rise term P7 off: {rec['drag_rise_note']}")
+    text.append(
+        f"{name}: seed {result['seed']}, val loss {rec['val_loss']:.6f}, test "
+        f"MAPE {result['test_MAPE_all_pct']:.2f} %, ONNX max rel. diff "
+        f"{info['max_rel_diff_ff']:.1e}"
+    )
     text += [f"note: {n}" for n in notes]
-    ok = all(onnx_agrees(r["onnx_max_rel_diff_ff"]) for r in res.values())
+    ok = onnx_agrees(result["onnx_max_rel_diff_ff"])
     return (
         (EXIT_OK if ok else EXIT_FAIL),
-        {"models": res, "notes": notes},
+        {"models": {model.size: result}, "notes": notes},
         "\n".join(text),
     )
 
@@ -1305,12 +1292,6 @@ def parser():
     train_args(s)
     s.add_argument("--out", required=True, help="run folder for model.pt and run.json")
     s.add_argument("--seed", type=int, default=0)
-    s.add_argument(
-        "--size",
-        default="standard",
-        choices=["standard", "xs"],
-        help="standard: 3 hidden layers of 64; xs: 3 hidden layers of 32",
-    )
     s.add_argument("--init", help="weights to continue from (model.pt)")
     s.add_argument(
         "--no-protect",
@@ -1320,7 +1301,7 @@ def parser():
     s = add(
         "release",
         cmd_release,
-        "train both sizes (best seed by validation loss), validate and export ONNX",
+        "train the standard model, select the best seed, validate and export ONNX",
     )
     train_args(s)
     s.add_argument("--out", required=True, help="folder for the nf-*.pt/.onnx files")
@@ -1331,9 +1312,6 @@ def parser():
         default=1,
         help="trainings that run at the same time, one process each (default 1); "
         "the number of CPU cores in use is about jobs x threads",
-    )
-    s.add_argument(
-        "--sizes", default="standard,xs", help="comma-separated sizes (standard,xs)"
     )
     s.add_argument(
         "--tier",
@@ -1422,7 +1400,6 @@ def parser():
     s.add_argument("--aircraft", default="a320", help=argparse.SUPPRESS)
     s.add_argument("--engine", help=argparse.SUPPRESS)
     s.add_argument("--seed", type=int, default=0, help="combine: student seed")
-    s.add_argument("--size", default="standard", help=argparse.SUPPRESS)
     s.add_argument("--steps", type=int, help="combine: update steps (default 19500)")
     s.add_argument("--patience-steps", type=int, help=argparse.SUPPRESS)
     s.add_argument("--epochs", type=int, help=argparse.SUPPRESS)

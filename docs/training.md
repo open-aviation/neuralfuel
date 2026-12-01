@@ -19,7 +19,7 @@ For a new aircraft type, or the first model of a type, give the aircraft type an
 uv run neuralfuel train work/prep --out work/run --seed 0 --aircraft a320 --engine cfm56_5b
 ```
 
-`--size xs` trains the small size (3 hidden layers of 32). The default aircraft settings come from the aerox library. For a type that aerox does not have, or a value that aerox does not have, give the aircraft settings with `--set`; a value given with `--set` also overrides the aerox value (see "Aircraft-type settings" in [model.md](model.md)). `aircraft.wing_area_m2` is optional; without it the data coverage has no lift coefficient.
+Training defaults to three hidden layers of 64 units. Use `train --set hidden=… --set layers=…` for a custom architecture. The default aircraft settings come from the aerox library. For a type that aerox does not have, or a value that aerox does not have, give the aircraft settings with `--set`; a value given with `--set` also overrides the aerox value (see "Aircraft-type settings" in [model.md](model.md)). `aircraft.wing_area_m2` is optional; without it the data coverage has no lift coefficient.
 
 A model from scratch has no base model. `check-model` without `--base` runs the checks of a model of a new type on it (see "Quality check of a model of a new type" in [federated.md](federated.md)).
 
@@ -56,7 +56,6 @@ A short step count (for example `--steps 2000`) is allowed only to test the work
 | option | default | meaning |
 |---|---|---|
 | `--seed` | 0 | random seed (`release`: `--seeds`) |
-| `--size` | `standard` | `standard` or `xs` (`release`: `--sizes`) |
 | `--aircraft`, `--engine` | `a320`, none | aircraft type and engine family; ignored with `--init` |
 | `--steps` | 19500 | budget in update steps |
 | `--patience-steps` | 3900 | early stopping |
@@ -109,20 +108,20 @@ uv run neuralfuel export --model work/run/model.pt --out work/run/model.onnx
 
 The validation report is described in [validation.md](validation.md). `export` writes the ONNX file and compares it with PyTorch on 1,000 random inputs; it exits with code 1 if the largest relative difference of the fuel flow is 1e-4 or more, or not finite.
 
-## Both sizes: release
+## Release
 
-To train and validate both sizes in one call and write the files under their release names:
+To select and validate a recorder model and write the files under their release names:
 
 ```sh
 uv run neuralfuel release work/prep --out work/models --aircraft a320 --engine cfm56_5b --seeds 0,1,2
 ```
 
-For each size (`--sizes`, default `standard,xs`) it trains one model per seed, keeps the one with the lowest validation loss, validates it on the test split and exports it to ONNX. The size comes only from `--sizes`: `--set hidden=...` and `--set layers=...` are refused, and the file name and the size label come from the trained network. It writes `nf-a320-cfm56_5b.pt`, `.onnx`, `.run.json` and `.validation.json`, and the same four files for `nf-a320-cfm56_5b-xs`. The run record also holds the validation loss of each seed (`seed_val_losses`). Do not write to `models/`: that folder holds the shared models.
+The release command trains a 3 × 64 recorder MLP for each seed, keeps the fit with the lowest validation loss, evaluates it on the test split and exports it to ONNX. The example writes four files named `nf-a320-cfm56_5b` with extensions `.pt`, `.onnx`, `.run.json` and `.validation.json`. The run record lists each seed’s validation loss in `seed_val_losses`. Use a working directory for these outputs.
 
 `release` also sets the tier and the accuracy statement of each model (see "Tiers" in [model.md](model.md)). By default the tier is `recorder`, the cruise fuel error is the cruise MAPE of the test split, the systematic uncertainty is not given and the model is valid in climb, cruise and descent. For a model made from open data, give the tier and its numbers:
 
 ```sh
-uv run neuralfuel release work/prep --out work/models --aircraft a320 --engine cfm56_5b --tier osint --sizes standard --cruise-fuel-error-pct 3 --systematic-uncertainty-pct 2
+uv run neuralfuel release work/prep --out work/models --aircraft a320 --engine cfm56_5b --tier osint --cruise-fuel-error-pct 3 --systematic-uncertainty-pct 2
 ```
 
 This example exports a conventional MLP named `nf-a320-cfm56_5b-osint` with climb and cruise as its valid phases. The shared ACARS models use the interval-training method below.
@@ -131,17 +130,17 @@ This example exports a conventional MLP named `nf-a320-cfm56_5b-osint` with clim
 
 One training is one process. On a CPU it gains from up to about 8 threads (`--threads`, default 4). Measured for 1,000 update steps on the A320 dataset: 64 s with 1 thread, 26 s with 4, 21 s with 8, 22 s with 16, and 10 s on a GPU.
 
-The trainings of `release` are independent. `--jobs N` runs N of them at the same time, one process each. The number of CPU cores in use is about `--jobs` x `--threads`. The models are the same as with `--jobs 1`. Measured for 4 trainings of 1,000 steps: 96 s with `--jobs 1` and 50 s with `--jobs 4` on a CPU (4 threads each), and 27 s with `--jobs 4` on a GPU. These times include validation and export.
+Each seed trains in its own process. `--jobs` sets how many seeds can train at once. With three seeds and four threads per process, `--jobs 3` uses up to 12 CPU cores. Serial and parallel runs select the same model.
 
 ```sh
-uv run neuralfuel release work/prep --out work/models --aircraft a320 --engine cfm56_5b --seeds 0,1,2 --jobs 6
+uv run neuralfuel release work/prep --out work/models --aircraft a320 --engine cfm56_5b --seeds 0,1,2 --jobs 3
 ```
 
 ## Direct ACARS interval training
 
 The shared OSINT fits use measured ACARS interval burn. After initializing the steady-flight surface on cruise observations, climb and cruise losses can update both that surface and the fuel cost of gaining energy. A bounded neural correction adjusts the drag-based estimate. Where available, the training recipe uses engine databank priors. The powered fit integrates eight representative states along matched trajectories or uses three-point Simpson integration over endpoints. Full-batch L-BFGS fits a panel of up to 3,072 sampled intervals per phase. Each of the 20 configurations retains seed 41, which passed the physical checks for every configuration.
 
-A second stage freezes the powered fit. Twelve configurations fit a negative-energy response on predominantly descending trajectories from at least three training aircraft and 30 intervals. The other eight use a regularized symmetric loss on descent intervals, including endpoints when trajectories are unavailable. Each run record identifies the descent fit. Each configuration ships one checkpoint and one ONNX export. [Model architecture](model.md#network-and-sizes)
+A second stage freezes the powered fit. Twelve configurations fit a negative-energy response on predominantly descending trajectories from at least three training aircraft and 30 intervals. The other eight use a regularized symmetric loss on descent intervals, including endpoints when trajectories are unavailable. Each run record identifies the descent fit. Each configuration ships one checkpoint and one ONNX export. [Model architecture](model.md#network-architectures)
 
 ### Conventional MLP comparison
 

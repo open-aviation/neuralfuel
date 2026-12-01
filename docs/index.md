@@ -16,8 +16,9 @@ The training is federated. A user continues the training of a public shared mode
 |---|---|
 | [quickstart.md](quickstart.md) | install, the synthetic quick start, run times |
 | [model.md](model.md) | model selection, shared inputs, recorder and direct ACARS architectures, phase coverage and accuracy, physical constraints, file formats and the AeroX baseline |
+| [acropole.md](acropole.md) | experimental students of the Acropole QAR-trained model, physical constraints and measured A320 results |
 | [data.md](data.md) | suitable data, the schema, adapters, the checks, privacy rules |
-| [training.md](training.md) | prepare, train from scratch and continued, settings, run record, both sizes, `release`, direct ACARS interval training |
+| [training.md](training.md) | prepare, train from scratch and continued, settings, run record, `release`, direct ACARS interval training |
 | [validation.md](validation.md) | every test of the validation report and how to read it |
 | [federated.md](federated.md) | user and maintainer workflow, protection against forgetting, aggregation, quality check, checks of a model of a new type, flight data for a type with an OSINT-tier model, comparison with reference models, private local correction |
 | [use.md](use.md) | Python, ONNX, CasADi, inputs from ADS-B or Mode S data, the coverage (data coverage and model coverage) |

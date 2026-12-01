@@ -105,7 +105,7 @@ class TrainConfig:
     lr: float = 2e-3
     batch: int = 4096
     weight_decay: float = 1e-6
-    hidden: int = 64  # 64: size 'standard', 32: size 'xs' (neuralfuel.aircraft)
+    hidden: int = 64
     layers: int = 3
     temperature: str = "fixed"  # fixed, learn or free (see neuralfuel.model)
     theta_exp: float = 0.5  # exponent c of theta (fixed, or start value of learn)
@@ -271,6 +271,8 @@ def train(
             "for this type is trained from scratch (without --init; path B in "
             "AGENTS.md)"
         )
+    if init is not None and init.tier == "acropole":
+        raise ValueError("train a recorder model from scratch for this type")
     init_data = copy.deepcopy(init_cov.get("data"))
     if init is None:
         ac = cfg.aircraft.check()

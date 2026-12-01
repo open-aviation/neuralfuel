@@ -27,7 +27,7 @@ from neuralfuel.quality import (
 from neuralfuel.support import _in_data, model_region
 from neuralfuel.train import TrainConfig, train
 
-SHARED_XS = Path(__file__).parent.parent / "models/a320/nf-a320-cfm56_5b-xs.pt"
+SHARED_RECORDER = Path(__file__).parent.parent / "models/a320/nf-a320-cfm56_5b.pt"
 B789 = Path(__file__).parent.parent / "models/b789/nf-b789-osint.pt"
 
 
@@ -38,7 +38,7 @@ def test_margins_zero_keep_the_penalties():
 
     gen = torch.Generator().manual_seed(0)
     p = sample_collocation(512, gen, "cpu", envelope(aircraft("a320"), lc))
-    net = load(SHARED_XS)
+    net = load(SHARED_RECORDER)
     a = shape_penalties(net, p, lc)
     b = shape_penalties(net, p, lc, 0.0, 0.0)
     assert all(torch.equal(a[k], b[k]) for k in a)
@@ -58,15 +58,16 @@ def test_middle_of_a_narrow_isa_range():
 
 
 def test_check_new_without_teacher(capsys):
-    """The shared A320 XS passes standalone checks and skips base comparisons."""
-    res = check_new(load(SHARED_XS))
+    """The shared A320 recorder passes standalone checks and skips base comparisons."""
+    res = check_new(load(SHARED_RECORDER))
     rows = {r["check"]: r for r in res["checks"]}
     assert res["ok"] and rows["drag_table"]["status"] == "pass"
-    assert rows["constraints"]["value"] < 5
+    assert rows["constraints"]["status"] == "warn"
+    assert rows["constraints"]["value"] == pytest.approx(12.68, abs=0.01)
     skipped = {r["check"]: r["reason"] for r in res["skipped"]}
     assert set(skipped) == {"declared_region", *NEEDS_BASE}
     assert skipped["fuel_level"] == "needs a base model"
-    code, out = run_cli(capsys, "check-model", str(SHARED_XS))
+    code, out = run_cli(capsys, "check-model", str(SHARED_RECORDER))
     assert code == 0 and out["skipped"]
 
 
@@ -140,7 +141,14 @@ def test_check_new_refuses_a_continued_model(capsys, syn_prepared, tmp_path):
     prep = write_prep(tmp_path / "prep", blocks, windows)
     code, _ = run_cli(
         capsys,
-        *("train", str(prep), "--init", str(SHARED_XS), "--out", str(tmp_path / "c")),
+        *(
+            "train",
+            str(prep),
+            "--init",
+            str(SHARED_RECORDER),
+            "--out",
+            str(tmp_path / "c"),
+        ),
         *("--steps", "2", "--device", "cpu", "--threads", "2"),
         *("--set", "loss.n_colloc=256"),
     )
@@ -182,7 +190,7 @@ class NanNet(FuelFlowNet):
 
 
 def test_check_new_fails_non_finite_outputs():
-    m = load(SHARED_XS)
+    m = load(SHARED_RECORDER)
     z = copy.deepcopy(m)
     with torch.no_grad():
         z.x_std[1] = 0.0
@@ -205,7 +213,7 @@ def test_check_new_needs_the_declared_region_and_no_base(capsys, tmp_path):
     """A model file whose meta entry names a base model is refused (exit code 2,
     use --base), also without a run record; a run record without the declared
     region fails declared_region."""
-    m = load(SHARED_XS)
+    m = load(SHARED_RECORDER)
     h = state_hash(m)
     meta = {"weights_sha256": h, "init_weights_sha256": "ab" * 32}
     with pytest.raises(ValueError, match="--base"):
@@ -235,7 +243,7 @@ def test_archived_distilled_weights(tmp_path):
         thrust_exp=0.0,
         drag_scale=1.0,
     )
-    net = load(SHARED_XS)
+    net = load(SHARED_RECORDER)
     net.tier = "osint"
     net.accuracy = dict(
         cruise_fuel_error_pct=None,

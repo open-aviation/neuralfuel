@@ -2,10 +2,10 @@
 
 This folder holds the shared neuralfuel models of the A320:
 
-- Two CFM56-5B recorder models are available. `load("a320")` selects the standard model, and `load("a320", size="xs")` selects the smaller one. The sections from “Files” to “Limits” describe the recorder models.
+- `load("a320")` selects the CFM56-5B recorder model. The sections from “Files” to “Limits” describe this fit.
 - Three ACARS models (`osint`) cover all engines together, CFM56-5B and V2500. Use `load("a320", tier="osint")` for the pooled model, or add `engine="cfm56_5b"` or `engine="v2500"` for a specific family. [ACARS model files and results](#osint-tier-models)
 
-For the recorder models, all numbers below come from the run record (`.run.json`) and the validation report (`.validation.json`) of each model, unless stated otherwise. How to use the models: [`docs/use.md`](../../docs/use.md) and [`examples/`](../../examples/README.md). The inputs, the method and the tests are explained in [`docs/model.md`](../../docs/model.md) and [`docs/validation.md`](../../docs/validation.md).
+For the recorder model, all numbers below come from the run record (`.run.json`) and the validation report (`.validation.json`), unless stated otherwise. How to use the models: [`docs/use.md`](../../docs/use.md) and [`examples/`](../../examples/README.md). The inputs, the method and the tests are explained in [`docs/model.md`](../../docs/model.md) and [`docs/validation.md`](../../docs/validation.md).
 
 ## Files
 
@@ -15,13 +15,12 @@ For the recorder models, all numbers below come from the run record (`.run.json`
 | `nf-a320-cfm56_5b.onnx` | the same network as ONNX; the aircraft settings and the coverage are in the metadata | `onnxruntime.InferenceSession("models/a320/nf-a320-cfm56_5b.onnx")`, or CasADi: `neuralfuel.inference.casadi_function("models/a320/nf-a320-cfm56_5b.onnx")` |
 | `nf-a320-cfm56_5b.run.json` | run record: training settings, data counts, coverage, weights hash | JSON |
 | `nf-a320-cfm56_5b.validation.json` | validation report on the test split | JSON |
-| `nf-a320-cfm56_5b-xs.*` | the same four files for the `xs` size | `neuralfuel.model.load("a320", size="xs")` |
 
 ```python
 from neuralfuel.model import load
 from neuralfuel.inference import fuel_flow
 
-model = load("a320")  # from the repository root; size="xs" for the small size
+model = load("a320")
 fuel_flow(model, mach=0.78, alt_ft=37000, mass_kg=62000, sat_k=225.0)  # kg/h
 ```
 
@@ -49,8 +48,8 @@ import casadi as ca
 from neuralfuel.inference import casadi_function
 
 f = casadi_function("models/a320/nf-a320-cfm56_5b.onnx")  # needs uv sync --group casadi
-xs = ca.MX.sym("x", 1, 6)
-fuel = ca.Function("fuel", [xs], [ca.exp(f(xs))])  # kg/h
+state = ca.MX.sym("x", 1, 6)
+fuel = ca.Function("fuel", [state], [ca.exp(f(state))])  # kg/h
 float(fuel(x))  # at the state x above
 ```
 
@@ -59,18 +58,17 @@ The SHA-256 of the weights (`neuralfuel.model.state_hash`) is in `weights_sha256
 | model | weights SHA-256 |
 |---|---|
 | `nf-a320-cfm56_5b` | `195512e0bd5ec50b2aa1dc92a65dfdc222981f24baa5037d91245665c5ad202e` |
-| `nf-a320-cfm56_5b-xs` | `c55a238ac31bae26c669bc58abb4e4159b4df5f1eee55accebe0f573b66ee0ce` |
 
 ## Model
 
-| | `nf-a320-cfm56_5b` | `nf-a320-cfm56_5b-xs` |
-|---|---|---|
-| aircraft type | A320 | A320 |
-| engine family | CFM56-5B | CFM56-5B |
-| network | 3 hidden layers of 64 softplus units | 3 hidden layers of 32 softplus units |
-| weights | 8,769 | 2,337 |
-| temperature rule | fixed, exponent 0.5 | fixed, exponent 0.5 |
-| training | from scratch, 19,500 update steps, seeds 0, 1, 2; the seed with the lowest validation loss is kept: seed 2 (validation loss 0.001844) | same: seed 0 (validation loss 0.001944) |
+| | `nf-a320-cfm56_5b` |
+|---|---|
+| aircraft type | A320 |
+| engine family | CFM56-5B |
+| network | 3 hidden layers of 64 softplus units |
+| weights | 8,769 |
+| temperature rule | fixed, exponent 0.5 |
+| training | from scratch, 19,500 update steps, seeds 0, 1, 2; the seed with the lowest validation loss is kept: seed 2 (validation loss 0.001844) |
 
 Inputs, in this order (array `x` of shape (n, 6)):
 
@@ -87,17 +85,17 @@ Output: `ln_fuel_flow`, ln of the total fuel flow of both engines in kg/h.
 
 Physical constraints of the training (see "Loss and physical constraints" in [`docs/model.md`](../../docs/model.md)), with the violation rates of the validation report (%). P1 to P3: on the regular constraint grid of the model coverage, all states and inside the training data support; P1 and P2 only at powered states (energy rate eps >= -0.005). P6 and P7: on their own grids (P6 at the MMO; P7 in level flight, a violation is d ln F / dM below d ln D / dM - 0.05):
 
-| constraint | weight | condition | standard: all / inside | xs: all / inside |
-|---|---|---|---|---|
-| P1 | 0.001 | fuel flow convex in Mach at powered states | 1.56 / 0.00 | 0.00 / 0.00 |
-| P2 | 0.001 | fuel flow increases with mass at powered states | 5.80 / 0.00 | 0.01 / 0.00 |
-| P3 | 0.001 | fuel flow increases with energy rate | 12.68 / 0.00 | 0.14 / 0.00 |
-| P6 | 0.001 | M d ln F / dM >= 1.1 at the MMO, 30,000 ft to the ceiling | 0.00 | 0.00 |
-| P7 | 0.01 | in level flight from Mach 0.70 to the MMO, d ln F / dM >= d ln D / dM of the aerox drag model (aerox 0.3, A320) at fixed W/delta, lift coefficient up to 1.1 x 0.678 | 1.35 | 1.80 |
+| constraint | weight | condition | violations: all / inside |
+|---|---|---|---|
+| P1 | 0.001 | fuel flow convex in Mach at powered states | 1.56 / 0.00 |
+| P2 | 0.001 | fuel flow increases with mass at powered states | 5.80 / 0.00 |
+| P3 | 0.001 | fuel flow increases with energy rate | 12.68 / 0.00 |
+| P6 | 0.001 | M d ln F / dM >= 1.1 at the MMO, 30,000 ft to the ceiling | 0.00 |
+| P7 | 0.01 | in level flight from Mach 0.70 to the MMO, d ln F / dM >= d ln D / dM of the aerox drag model (aerox 0.3, A320) at fixed W/delta, lift coefficient up to 1.1 x 0.678 | 1.35 |
 
 P2 is tested and trained only at powered states. The required thrust is T = D + W eps, so below a limit descent angle (for the A320 at eps of about -0.03 to -0.05) it decreases with mass until the engines reach idle, and the fuel flow measured in descent can decrease with mass.
 
-P7 follows from F = TSFC x D in steady level flight: TSFC does not decrease with Mach, so the Mach slope of fuel flow is at least that of drag. The P7 settings, the aerox version and the SHA-256 of the drag-slope table are in the `.pt` file (`constraints.drag_rise`), in the run record (`drag_rise`) and in the validation report (`constraint_settings.drag_rise`). The smallest margin d ln F / dM - d ln D / dM on the P7 grid is -0.35 (standard) and -0.55 (xs); the smallest M d ln F / dM at the MMO is 1.61 and 1.44.
+P7 follows from F = TSFC x D in steady level flight: TSFC does not decrease with Mach, so the Mach slope of fuel flow is at least that of drag. The P7 settings, the aerox version and the SHA-256 of the drag-slope table are in the `.pt` file (`constraints.drag_rise`), in the run record (`drag_rise`) and in the validation report (`constraint_settings.drag_rise`). The smallest margin d ln F / dM - d ln D / dM on the P7 grid is -0.35; the smallest M d ln F / dM at the MMO is 1.61.
 
 Aircraft settings: MMO 0.82, VMO 350 kt, mass 42,600 to 78,000 kg, altitude 10,000 to 39,800 ft, wing area 122.0 m². These are the aerox values for the A320 with CFM56-5B engines. They are in the `.pt` file (entry `aircraft`), in the ONNX metadata (`neuralfuel_aircraft`), in the run record (`aircraft`) and in the validation report (`model.aircraft`). The wing area is also in every copy of the data coverage (`wing_area_m2`).
 
@@ -113,7 +111,7 @@ The data stays with its owner. Only the model files and the aggregate records ar
 
 ## Data coverage and model coverage
 
-The coverage is the same for both models (entry `coverage` of the model file and `neuralfuel_coverage` of the ONNX metadata). The accuracy of the next section holds in the data coverage. In the model coverage only, the model is physically consistent, but not tested by data: use it with care. See "Coverage" in [`../README.md`](../README.md).
+Both the checkpoint (`coverage`) and the ONNX metadata (`neuralfuel_coverage`) record the coverage. The accuracy of the next section holds in the data coverage. In the model coverage only, the model is physically consistent, but not tested by data: use it with care. See "Coverage" in [`../README.md`](../README.md).
 
 Data coverage, data source training data. Each range is the 1 % to 99 % quantile of the training blocks of the phase. Phases: climb above +300 ft/min and descent below -300 ft/min geometric vertical speed, else level; cruise is level flight above 25,000 ft.
 
@@ -148,95 +146,94 @@ Model coverage, the region of the physical constraints, bounded by the aircraft 
 
 Fuel flow of the 10 s blocks, in per cent of the measured value:
 
-| phase | blocks | MAPE standard | rRMSE standard | bias standard | MAPE xs | rRMSE xs | bias xs |
-|---|---|---|---|---|---|---|---|
-| all | 69,933 | 2.42 | 4.39 | +0.26 | 2.52 | 4.50 | +0.06 |
-| climb | 14,678 | 1.26 | 2.02 | +0.17 | 1.60 | 2.40 | -0.24 |
-| level | 45,967 | 1.83 | 2.71 | +0.01 | 1.84 | 2.71 | -0.14 |
-| descent | 9,288 | 7.18 | 10.12 | +1.62 | 7.34 | 10.34 | +1.48 |
-| cruise | 44,689 | 1.76 | 2.44 | +0.00 | 1.77 | 2.46 | -0.16 |
+| phase | blocks | MAPE | rRMSE | bias |
+|---|---|---|---|---|
+| all | 69,933 | 2.42 | 4.39 | +0.26 |
+| climb | 14,678 | 1.26 | 2.02 | +0.17 |
+| level | 45,967 | 1.83 | 2.71 | +0.01 |
+| descent | 9,288 | 7.18 | 10.12 | +1.62 |
+| cruise | 44,689 | 1.76 | 2.44 | +0.00 |
 
-| test | standard | xs |
-|---|---|---|
-| trip fuel, 110 flights: median absolute error | 0.37 % | 0.40 % |
-| trip fuel: mean bias / median bias | +0.07 % / +0.07 % | -0.17 % / -0.21 % |
-| steady windows, 750: MAPE / rRMSE / bias | 0.77 % / 0.96 % / +0.10 % | 0.74 % / 0.93 % / -0.05 % |
+| test | Recorder |
+|---|---|
+| trip fuel, 110 flights: median absolute error | 0.37 % |
+| trip fuel: mean bias / median bias | +0.07 % / +0.07 % |
+| steady windows, 750: MAPE / rRMSE / bias | 0.77 % / 0.96 % / +0.10 % |
 
-With surveillance-quality inputs (Mach rounded to 0.004, pressure altitude to 25 ft, groundspeed to 1 kt), the MAPE of all test blocks is 2.53 % (standard) and 2.62 % (xs).
+With surveillance-quality inputs (Mach rounded to 0.004, pressure altitude to 25 ft, groundspeed to 1 kt), the MAPE of all test blocks is 2.53 %.
 
 ## Cruise Mach sensitivity
 
 s = d ln F / dM at zero energy rate, mean over the cells of W/delta by Mach with at least 30 steady windows (20 cells), from the validation report. W/delta is the mass divided by the ISA pressure ratio, in tonnes. The comparison with AeroX below uses another definition: the median of s over its grid of cruise states. The Mach of maximum specific air range is computed at the conditions of the best-supported cell of each W/delta.
 
-| W/delta (t) | s standard | s xs | best-range Mach standard | best-range Mach xs |
-|---|---|---|---|---|
-| 239.9 | 1.461 | 1.671 | 0.745 | 0.728 |
-| 270.9 | 1.353 | 1.499 | 0.767 | 0.757 |
-| 288.5 | 1.236 | 1.397 | 0.774 | 0.765 |
-| 303.2 | 1.242 | 1.379 | 0.778 | 0.769 |
-| mean of supported cells | 1.334 | 1.501 | | |
+| W/delta (t) | s | best-range Mach |
+|---|---|---|
+| 239.9 | 1.461 | 0.745 |
+| 270.9 | 1.353 | 0.767 |
+| 288.5 | 1.236 | 0.774 |
+| 303.2 | 1.242 | 0.778 |
+| mean of supported cells | 1.334 | |
 
-Speed-change pairs (steady windows of one flight, at most 200 ft apart, at least 0.015 Mach apart): on the test and validation splits, 93 pairs of 11 flights, the slope of the predicted against the measured change of ln F is 0.924 (standard) and 0.965 (xs), with a correlation of 0.971 and 0.991. The test split alone has 37 pairs of 6 flights (slope 0.840 and 0.875).
+Speed-change pairs (steady windows of one flight, at most 200 ft apart, at least 0.015 Mach apart): on the test and validation splits, 93 pairs of 11 flights, the slope of the predicted against the measured change of ln F is 0.924, with a correlation of 0.971. The test split alone has 37 pairs of 6 flights (slope 0.840).
 
 ## Comparison with AeroX
 
-Both recorder networks are evaluated against the AeroX 0.8 CFM56-5B calibration on the same grid at ISA +5 K, with constant speed at each state. A ratio above 1 means NeuralFuel predicts higher total fuel flow. The grid samples the model envelope. For accuracy against measured flow, see [recorder test errors](#accuracy-on-the-test-split).
+The recorder network is evaluated against the AeroX 0.8 CFM56-5B calibration on the same grid at ISA +5 K, with constant speed at each state. A ratio above 1 means NeuralFuel predicts higher total fuel flow. The grid samples the model envelope. For accuracy against measured flow, see [recorder test errors](#accuracy-on-the-test-split).
 
 ```sh
 uv run neuralfuel compare --model models/a320/nf-a320-cfm56_5b.pt
-uv run neuralfuel compare --model models/a320/nf-a320-cfm56_5b-xs.pt
 ```
 
-| Phase | Grid states | Within recorder data coverage | Median standard | 5th–95th percentile | Median XS | 5th–95th percentile |
-|---|---:|---:|---:|---:|---:|---:|
-| Cruise | 2,150 | 229 | 1.035 | 0.990–1.125 | 1.017 | 0.894–1.137 |
-| Climb | 1,090 | 0 | 1.004 | 0.816–1.152 | 1.011 | 0.877–1.139 |
-| Descent | 1,090 | 0 | 1.532 | 1.172–1.802 | 1.485 | 1.065–1.732 |
+| Phase | Grid states | Within recorder data coverage | Median ratio | 5th–95th percentile |
+|---|---:|---:|---:|---:|
+| Cruise | 2,150 | 229 | 1.035 | 0.990–1.125 |
+| Climb | 1,090 | 0 | 1.004 | 0.816–1.152 |
+| Descent | 1,090 | 0 | 1.532 | 1.172–1.802 |
 
-Median cruise Mach sensitivity (d ln F / dM) is 1.192 for the standard recorder model, 1.220 for XS and 1.075 for AeroX. The median of the pointwise NeuralFuel/AeroX sensitivity ratios is 1.085 for standard and 1.078 for XS.
+Median cruise Mach sensitivity (d ln F / dM) is 1.192 for the recorder model and 1.075 for AeroX. The median of the pointwise NeuralFuel/AeroX sensitivity ratios is 1.085.
 
 The table gives the Mach number with the highest specific air range at ISA +5 K. A dagger (†) marks a result outside the recorder data coverage. An asterisk (*) marks a search bound, where the grid cannot establish an interior optimum.
 
-| Altitude (ft) | Mass (kg) | Standard | XS | AeroX |
-|---:|---:|---:|---:|---:|
-| 27,000 | 42,600 | 0.600\*† | 0.600\*† | 0.600\*† |
-| 27,000 | 60,300 | 0.640 | 0.646 | 0.658 |
-| 27,000 | 78,000 | 0.712† | 0.696† | 0.752† |
-| 32,000 | 42,600 | 0.600\*† | 0.622† | 0.614† |
-| 32,000 | 60,300 | 0.726 | 0.710 | 0.740 |
-| 32,000 | 78,000 | 0.756† | 0.734† | 0.778† |
-| 38,000 | 42,600 | 0.722† | 0.714† | 0.710† |
-| 38,000 | 60,300 | 0.778 | 0.774 | 0.778 |
-| 38,000 | 78,000 | 0.782† | 0.766† | 0.784† |
+| Altitude (ft) | Mass (kg) | Recorder | AeroX |
+|---:|---:|---:|---:|
+| 27,000 | 42,600 | 0.600\*† | 0.600\*† |
+| 27,000 | 60,300 | 0.640 | 0.658 |
+| 27,000 | 78,000 | 0.712† | 0.752† |
+| 32,000 | 42,600 | 0.600\*† | 0.614† |
+| 32,000 | 60,300 | 0.726 | 0.740 |
+| 32,000 | 78,000 | 0.756† | 0.778† |
+| 38,000 | 42,600 | 0.722† | 0.710† |
+| 38,000 | 60,300 | 0.778 | 0.778 |
+| 38,000 | 78,000 | 0.782† | 0.784† |
 
-Best-range Mach of the models in level flight at ISA +10 K (search MMO - 0.22 to the MMO, step 0.001; with the fixed temperature rule the result is the same at ISA). These values are not in the validation reports; they come from the model files. `!`: the state is outside the data coverage (`neuralfuel.support.coverage_of` gives `model`); all states of this table are inside the model coverage. On a grid of cruise states from 29,000 to 39,800 ft and 42.6 to 78 t (1,971 states with a lift coefficient at Mach 0.78 not above 1.1 x 0.678), no best-range Mach is above 0.80 for either model.
+Best-range Mach of the recorder model in level flight at ISA +10 K (search MMO - 0.22 to the MMO, step 0.001; with the fixed temperature rule the result is the same at ISA). These values are not in the validation report; they come from the recorder checkpoint. `!`: the state is outside the data coverage (`neuralfuel.support.coverage_of` gives `model`); all states of this table are inside the model coverage. On a grid of cruise states from 29,000 to 39,800 ft and 42.6 to 78 t (1,971 states with a lift coefficient at Mach 0.78 not above 1.1 x 0.678), no best-range Mach is above 0.80.
 
-| mass (t) | altitude (ft) | standard | xs |
-|---|---|---|---|
-| 56 | 33,000 | 0.722 | 0.708 |
-| 56 | 35,000 | 0.747 | 0.734 |
-| 56 | 37,000 | 0.763 | 0.758 |
-| 56 | 39,000 | 0.775 | 0.779 |
-| 56 | 39,800 | 0.779! | 0.787! |
-| 62 | 33,000 | 0.743 | 0.726 |
-| 62 | 35,000 | 0.762 | 0.747 |
-| 62 | 37,000 | 0.774 | 0.766 |
-| 62 | 39,000 | 0.783! | 0.783! |
-| 62 | 39,800 | 0.786! | 0.789! |
-| 68 | 33,000 | 0.755 | 0.735 |
-| 68 | 35,000 | 0.769 | 0.751 |
-| 68 | 37,000 | 0.779! | 0.766! |
-| 68 | 39,000 | 0.786! | 0.779! |
-| 68 | 39,800 | 0.788! | 0.784! |
+| mass (t) | altitude (ft) | Recorder |
+|---|---|---|
+| 56 | 33,000 | 0.722 |
+| 56 | 35,000 | 0.747 |
+| 56 | 37,000 | 0.763 |
+| 56 | 39,000 | 0.775 |
+| 56 | 39,800 | 0.779! |
+| 62 | 33,000 | 0.743 |
+| 62 | 35,000 | 0.762 |
+| 62 | 37,000 | 0.774 |
+| 62 | 39,000 | 0.783! |
+| 62 | 39,800 | 0.786! |
+| 68 | 33,000 | 0.755 |
+| 68 | 35,000 | 0.769 |
+| 68 | 37,000 | 0.779! |
+| 68 | 39,000 | 0.786! |
+| 68 | 39,800 | 0.788! |
 
 ## Limits
 
-- Clean configuration only: flaps and slats retracted, speed brake retracted, landing gear up. The models do not cover take-off, approach and landing configurations.
+- Clean configuration only: flaps and slats retracted, speed brake retracted, landing gear up. The model does not cover take-off, approach and landing configurations.
 - Descent error is about 7 % (MAPE), much higher than in climb and level flight.
 - The temperature exponent 0.5 is provisional. It is fixed, not learned. The temperature test shows no change of the best-range Mach between ISA -20 K and +20 K by construction, and the data coverage covers only ISA deviations of about +3 K to +19 K.
-- The models come from one dataset with two aircraft. Other aircraft, engines and operations can differ.
+- The model comes from one dataset with two aircraft. Other aircraft, engines and operations can differ.
 - The high-Mach behaviour above the data Mach limit (0.786 in level flight) comes from the aerox drag model and the assumption that TSFC does not decrease with Mach (constraint P7), not from data. The same holds for the condition P6 at the MMO.
-- The accuracy above holds in the data coverage. In the model coverage only, the models are physically consistent, but not tested by data; outside the model coverage they are not valid. Check states with `predict(model, x, coverage=True)`.
+- The accuracy above holds in the data coverage. In the model coverage only, the model follows the physical constraints but lacks validation against data; predictions outside model coverage are extrapolations. Check states with `predict(model, x, coverage=True)`.
 
 ## OSINT-tier models
 

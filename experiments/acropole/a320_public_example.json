@@ -1,0 +1,129 @@
+{
+  "aircraft": "A320",
+  "source": "DGAC/Acropole examples/example_flight.csv",
+  "target": "total kg/h estimated as twice the published per-engine measured flow",
+  "sample_interval_s": 4,
+  "selection": "at or above 10000 ft; cruise is level flight above 25000 ft",
+  "temperature": "ISA assumed because SAT is absent",
+  "flight_overlap_with_acropole_training": "unknown",
+  "configuration": "flap, gear and speed-brake states unavailable",
+  "against_recorder": {
+    "climb": {
+      "samples": 274,
+      "flights": 1,
+      "aircraft": 1,
+      "models": {
+        "acropole_trajectory": {
+          "flow_mape_pct": 2.487144959871345,
+          "flow_mean_signed_error_pct": -2.345080691080284,
+          "flow_mae_kg_h": 116.9165320393325,
+          "observed_phase_burn_mape_per_flight_pct": 2.3727555767353414
+        },
+        "acropole_still_air": {
+          "flow_mape_pct": 2.7518597843132806,
+          "flow_mean_signed_error_pct": -2.629150715443484,
+          "flow_mae_kg_h": 125.47381954788632,
+          "observed_phase_burn_mape_per_flight_pct": 2.5815591055754927
+        },
+        "student": {
+          "flow_mape_pct": 3.138294275718645,
+          "flow_mean_signed_error_pct": -1.8161668395516255,
+          "flow_mae_kg_h": 155.81119101820116,
+          "observed_phase_burn_mape_per_flight_pct": 2.15341772653036
+        }
+      }
+    },
+    "cruise": {
+      "samples": 1107,
+      "flights": 1,
+      "aircraft": 1,
+      "models": {
+        "acropole_trajectory": {
+          "flow_mape_pct": 3.7528077559540844,
+          "flow_mean_signed_error_pct": -3.6982153722041535,
+          "flow_mae_kg_h": 104.63138730671432,
+          "observed_phase_burn_mape_per_flight_pct": 3.7124338376904653
+        },
+        "acropole_still_air": {
+          "flow_mape_pct": 7.807951234242924,
+          "flow_mean_signed_error_pct": -7.792319340722441,
+          "flow_mae_kg_h": 217.38715945890138,
+          "observed_phase_burn_mape_per_flight_pct": 7.803353318164796
+        },
+        "student": {
+          "flow_mape_pct": 2.038766567068734,
+          "flow_mean_signed_error_pct": 0.5213969369397636,
+          "flow_mae_kg_h": 56.53773835697085,
+          "observed_phase_burn_mape_per_flight_pct": 0.5128495153602364
+        }
+      }
+    },
+    "descent": {
+      "samples": 116,
+      "flights": 1,
+      "aircraft": 1,
+      "models": {
+        "acropole_trajectory": {
+          "flow_mape_pct": 7.187000279415322,
+          "flow_mean_signed_error_pct": -0.2807233960619452,
+          "flow_mae_kg_h": 43.21216500471028,
+          "observed_phase_burn_mape_per_flight_pct": 1.9957535068974908
+        },
+        "acropole_still_air": {
+          "flow_mape_pct": 8.164027370413702,
+          "flow_mean_signed_error_pct": -1.778566900878974,
+          "flow_mae_kg_h": 52.76863050305856,
+          "observed_phase_burn_mape_per_flight_pct": 4.9119994778279
+        },
+        "student": {
+          "flow_mape_pct": 17.396839279230274,
+          "flow_mean_signed_error_pct": 3.184590116242583,
+          "flow_mae_kg_h": 93.05803959310093,
+          "observed_phase_burn_mape_per_flight_pct": 2.5887323739957613
+        }
+      }
+    }
+  },
+  "against_projected_teacher": {
+    "climb": {
+      "samples": 274,
+      "flights": 1,
+      "aircraft": 1,
+      "models": {
+        "student": {
+          "flow_mape_pct": 3.071263313293457,
+          "flow_mean_signed_error_pct": 0.8507723808288574,
+          "flow_mae_kg_h": 141.11868286132812,
+          "observed_phase_burn_mape_per_flight_pct": 0.43948888778686523
+        }
+      }
+    },
+    "cruise": {
+      "samples": 1107,
+      "flights": 1,
+      "aircraft": 1,
+      "models": {
+        "student": {
+          "flow_mape_pct": 9.029463768005371,
+          "flow_mean_signed_error_pct": 9.004303932189941,
+          "flow_mae_kg_h": 231.8915252685547,
+          "observed_phase_burn_mape_per_flight_pct": 9.020066261291504
+        }
+      }
+    },
+    "descent": {
+      "samples": 116,
+      "flights": 1,
+      "aircraft": 1,
+      "models": {
+        "student": {
+          "flow_mape_pct": 13.477505683898926,
+          "flow_mean_signed_error_pct": 4.99953556060791,
+          "flow_mae_kg_h": 74.94586181640625,
+          "observed_phase_burn_mape_per_flight_pct": 2.4432778358459473
+        }
+      }
+    }
+  },
+  "student_checkpoint_sha256": "4c8591ceb28930d27048317bbb53d9ac0e9e0bfb2ccba48a647b0198f3790936"
+}

@@ -972,7 +972,7 @@ def validate(
             "aircraft_from_file": model.aircraft is not None,
             "tier": model.tier,
             "name": model_name(ac.type, ac.engine, model.size, model.tier)
-            if model.size != "custom"
+            if model.size != "custom" or model.tier == "acropole"
             else None,
         },
         "evaluated_splits": splits,
@@ -1071,7 +1071,7 @@ REPORT = {
         },
         "aircraft_from_file": NUM,
         "tier": enum(*TIERS),
-        "name": Text(r"nf(-[a-z0-9_]{1,16}){1,2}(-osint)?(-xs)?"),
+        "name": Text(r"nf(-[a-z0-9_]{1,16}){1,2}(-(osint|acropole))?"),
     },
     "evaluated_splits": [enum(*SPLITS)],
     "accuracy": dict.fromkeys((*_PHASES, "cruise"), _ACC),

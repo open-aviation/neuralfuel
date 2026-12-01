@@ -17,7 +17,7 @@ def _softplus(x):
 
 
 class JointFuelFlowNet(FuelFlowNet):
-    """One compact fit per ACARS configuration. Older files may carry an XS label."""
+    """One compact fit per ACARS configuration."""
 
     architecture = "joint-energy-v1"
     geometry = (

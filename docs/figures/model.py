@@ -223,9 +223,7 @@ def main():
     ax.text(52.5, mid + 3.3, "Recorder MLP", ha="center", va="center", **TEXT,
             fontweight="semibold")  # fmt: skip
     ax.text(52.5, mid, "3 softplus layers", ha="center", va="center", **TEXT)
-    ax.text(
-        52.5, mid - 3.1, "64 units each (XS: 32)", ha="center", va="center", **SMALL
-    )
+    ax.text(52.5, mid - 3.1, "64 units each", ha="center", va="center", **SMALL)
 
     px, r = 71.0, PLUS_RADIUS
     operator_circle(ax, px, mid, "+", r)

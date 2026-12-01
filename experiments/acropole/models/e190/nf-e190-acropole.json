@@ -1,0 +1,102 @@
+{
+  "source": "DGAC/Acropole",
+  "revision": "b317584a63ded4a26325e951323c9ba36348a7f9",
+  "onnx_sha256": "8f49a3ad589e75156260573023a220a3f93a604392e597b42a5b24effc4215ab",
+  "aircraft_table_sha256": "d7ca577001dcd16022d621e3c8200337746a17dec42a42b7a9e906e9b843354a",
+  "reference_engine": "CF34-10E5",
+  "teacher_trained_on_type": true,
+  "type": "e190",
+  "selected_student": "three_layers",
+  "steps": 10000,
+  "candidate_comparison": {
+    "one_layer": {
+      "validation_wape_pct": 7.057000637054443,
+      "validation_drag_check": {
+        "n": 1053,
+        "violation_fraction": 0.0,
+        "maximum_slope_shortfall": 0.0
+      }
+    },
+    "three_layers": {
+      "validation_wape_pct": 4.382104396820068,
+      "validation_drag_check": {
+        "n": 1053,
+        "violation_fraction": 0.0,
+        "maximum_slope_shortfall": 0.0
+      }
+    }
+  },
+  "seeds": {
+    "training": 152,
+    "validation": 285,
+    "test": 40937,
+    "weights": 715
+  },
+  "sampling_envelope": {
+    "type": "e190",
+    "engine": "",
+    "mmo": 0.82,
+    "vmo_kt": 320.0,
+    "mass_kg": [
+      27737.0,
+      47790.0
+    ],
+    "alt_ft": [
+      10000.0,
+      41000.0
+    ],
+    "wing_area_m2": 92.53
+  },
+  "assumed_cas_cap": false,
+  "mmo_constraint_alt_min_ft": 30000.0,
+  "teacher_nonpositive_or_nonfinite_fraction": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "teacher_agreement": {
+    "all": {
+      "n": 16384,
+      "wape_pct": 4.436707973480225,
+      "bias_pct": 0.04082918167114258,
+      "p90_abs_pct": 10.394267082214355
+    },
+    "cruise": {
+      "n": 5733,
+      "wape_pct": 3.6390316486358643,
+      "bias_pct": 0.5811333656311035,
+      "p90_abs_pct": 7.470974922180176
+    },
+    "climb": {
+      "n": 5305,
+      "wape_pct": 4.577778339385986,
+      "bias_pct": -0.34204721450805664,
+      "p90_abs_pct": 9.583907127380371
+    },
+    "descent": {
+      "n": 5346,
+      "wape_pct": 5.693363666534424,
+      "bias_pct": -0.0059664249420166016,
+      "p90_abs_pct": 13.51797866821289
+    }
+  },
+  "shape_minima": {
+    "linear_flow_mach_curvature_over_flow": 7.324588750634575e-06,
+    "log_mass_slope": 2.2712260033586062e-05,
+    "flight_path_slope": 0.9638341665267944,
+    "acceleration_slope": 0.0840565413236618,
+    "mmo_speed_elasticity": 1.7570041418075562,
+    "certified_mmo_elasticity_lower_bound": 1.7497613204002098
+  },
+  "drag_rise_audit": {
+    "n": 4209,
+    "violation_fraction": 0.0,
+    "maximum_slope_shortfall": 0.0
+  },
+  "onnx_max_rel_diff": 9.536747711536009e-07,
+  "drag_boundary_grid": {
+    "n": 40331,
+    "violation_fraction": 0.0,
+    "maximum_slope_shortfall": 0.0
+  }
+}

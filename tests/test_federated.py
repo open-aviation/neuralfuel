@@ -251,7 +251,7 @@ def test_average(base, data):
 
 
 def test_average_copies_buffers_of_the_base():
-    shared = load(SHARED / "nf-a320-cfm56_5b-xs.pt")
+    shared = load(SHARED / "nf-a320-cfm56_5b.pt")
     kids = [child(shared, b) for b in (0.001, 0.002, 0.003)]
     m, _ = average(shared, kids, [shared.coverage["data"]] * 3)
     assert differences(shared, m) == []

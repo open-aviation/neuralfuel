@@ -1,6 +1,6 @@
 """Model tiers (recorder, osint), the accuracy statement and the lookup of a model by
 its type designator in the models folder. The OSINT-tier models here are synthetic
-copies of the shared A320 xs model with other metadata."""
+copies of the shared A320 recorder model with other metadata."""
 
 import copy
 import json
@@ -38,7 +38,14 @@ OSINT = {
 
 @pytest.fixture(scope="module")
 def base():
-    return load(SHARED / "nf-a320-cfm56_5b-xs.pt")
+    return load(SHARED / "nf-a320-cfm56_5b.pt")
+
+
+@pytest.fixture(scope="module")
+def custom(base):
+    return neuralfuel.model.FuelFlowNet(
+        [0] * 5, [1] * 5, 0, 1, hidden=16, aircraft=base.aircraft
+    )
 
 
 def write(base, folder, name, engine="cfm56_5b", tier="recorder", accuracy=None):
@@ -53,7 +60,7 @@ def write(base, folder, name, engine="cfm56_5b", tier="recorder", accuracy=None)
 
 def test_shared_files_are_recorder():
     paths = sorted(p for p in SHARED.glob("*.pt") if "-osint" not in p.stem)
-    assert [p.name for p in paths] == ["nf-a320-cfm56_5b-xs.pt", "nf-a320-cfm56_5b.pt"]
+    assert [p.name for p in paths] == ["nf-a320-cfm56_5b.pt"]
     for p in paths:
         assert torch.load(p, weights_only=True)["tier"] == "recorder"
         m = load(p)
@@ -62,11 +69,11 @@ def test_shared_files_are_recorder():
 
 
 def test_load_by_path_checks_arguments():
-    p = SHARED / "nf-a320-cfm56_5b-xs.pt"
-    m = load(p, tier="recorder", engine="CFM56_5B", size="xs")
-    assert m.size == "xs"
-    assert load(str(p)).size == "xs"
-    for kw in ({"tier": "osint"}, {"engine": "v2500"}, {"size": "standard"}):
+    p = SHARED / "nf-a320-cfm56_5b.pt"
+    m = load(p, tier="recorder", engine="CFM56_5B", size="standard")
+    assert m.size == "standard"
+    assert load(str(p)).size == "standard"
+    for kw in ({"tier": "osint"}, {"engine": "v2500"}, {"size": "custom"}):
         with pytest.raises(ValueError, match=next(iter(kw))):
             load(p, **kw)
     with pytest.raises(FileNotFoundError, match="not found"):
@@ -76,9 +83,7 @@ def test_load_by_path_checks_arguments():
 def test_load_by_type(monkeypatch, tmp_path):
     m = load("A320", models=ROOT / "models")
     assert m.size == "standard" and m.aircraft.type == "a320"
-    xs = load("a320", size="xs", models=ROOT / "models")
-    assert xs.size == "xs"
-    assert state_hash(xs) == state_hash(load(SHARED / "nf-a320-cfm56_5b-xs.pt"))
+    assert state_hash(m) == state_hash(load(SHARED / "nf-a320-cfm56_5b.pt"))
     monkeypatch.delenv(MODELS_ENV, raising=False)
     monkeypatch.chdir(tmp_path)  # the default folder does not depend on the cwd
     assert load("a320").size == "standard"
@@ -115,22 +120,38 @@ def test_missing_models_folder(monkeypatch, tmp_path):
 
 def test_default_tier_prefers_recorder(base, tmp_path):
     d = tmp_path / "models" / "a320"
-    rec = write(base, d, "nf-a320-cfm56_5b-xs")
-    write(base, d, "nf-a320-cfm56_5b-osint-xs", tier="osint", accuracy=OSINT)
+    rec = write(base, d, "nf-a320-cfm56_5b")
+    write(base, d, "nf-a320-cfm56_5b-osint", tier="osint", accuracy=OSINT)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        m = load("a320", size="xs", models=tmp_path / "models")
+        m = load("a320", size="standard", models=tmp_path / "models")
     assert m.tier == "recorder" and read_info(rec)["tier"] == "recorder"
-    m = load("a320", tier="osint", size="xs", models=tmp_path / "models")
+    m = load("a320", tier="osint", size="standard", models=tmp_path / "models")
     assert m.tier == "osint" and m.accuracy == OSINT
+
+
+def test_acropole_student_requires_explicit_selection(tmp_path):
+    model = neuralfuel.model.FuelFlowNet(
+        [0] * 5, [1] * 5, 0.0, 1.0, hidden=96, layers=1
+    )
+    model.aircraft = load(SHARED / "nf-a320-cfm56_5b.pt").aircraft
+    model.tier = "acropole"
+    folder = tmp_path / "a320"
+    folder.mkdir()
+    path = folder / "nf-a320-acropole.pt"
+    save(model, path)
+    assert load(path).tier == "acropole"
+    assert load("A320", tier="acropole", models=tmp_path).size == "custom"
+    with pytest.raises(ValueError, match="give tier='acropole'"):
+        load("A320", models=tmp_path)
 
 
 def test_only_osint_tier_warns_once(base, tmp_path):
     d = tmp_path / "models" / "a320"
-    write(base, d, "nf-a320-cfm56_5b-osint-xs", tier="osint", accuracy=OSINT)
+    write(base, d, "nf-a320-cfm56_5b-osint", tier="osint", accuracy=OSINT)
     models = tmp_path / "models"
     with pytest.warns(OsintTierWarning) as w:
-        m = load("a320", size="xs", models=models)
+        m = load("a320", size="standard", models=models)
     assert m.tier == "osint" and len(w) == 1
     text = str(w[0].message)
     assert "only an OSINT-tier model" in text
@@ -139,15 +160,15 @@ def test_only_osint_tier_warns_once(base, tmp_path):
     assert "valid phases: climb, cruise; not valid: descent" in text
     with warnings.catch_warnings():
         warnings.simplefilter("error")  # once per model
-        load("a320", size="xs", models=models)
+        load("a320", size="standard", models=models)
     # an explicit OSINT tier, in a new folder, gives no warning
     d2 = tmp_path / "other" / "a320"
-    write(base, d2, "nf-a320-cfm56_5b-osint-xs", tier="osint", accuracy=OSINT)
+    write(base, d2, "nf-a320-cfm56_5b-osint", tier="osint", accuracy=OSINT)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        load("a320", tier="osint", size="xs", models=tmp_path / "other")
+        load("a320", tier="osint", size="standard", models=tmp_path / "other")
     with pytest.raises(ValueError, match="no A320 model of tier 'recorder'"):
-        load("a320", tier="recorder", size="xs", models=models)
+        load("a320", tier="recorder", size="standard", models=models)
 
 
 def test_warning_as_error_raises_at_each_load(base, tmp_path, monkeypatch):
@@ -157,30 +178,30 @@ def test_warning_as_error_raises_at_each_load(base, tmp_path, monkeypatch):
 
     monkeypatch.setattr(nfm, "_WARNED", set())
     d = tmp_path / "models" / "a320"
-    write(base, d, "nf-a320-cfm56_5b-osint-xs", tier="osint", accuracy=OSINT)
+    write(base, d, "nf-a320-cfm56_5b-osint", tier="osint", accuracy=OSINT)
     models = tmp_path / "models"
     with warnings.catch_warnings():
         warnings.simplefilter("error", OsintTierWarning)
         for _ in range(2):
             with pytest.raises(OsintTierWarning):
-                load("a320", size="xs", models=models)
+                load("a320", size="standard", models=models)
     with pytest.warns(OsintTierWarning):  # not yet warned
-        load("a320", size="xs", models=models)
+        load("a320", size="standard", models=models)
 
 
-def test_engine_families_counted_per_size(base, tmp_path):
+def test_engine_families_counted_per_size(custom, tmp_path):
     """The engine family is counted among the models of the chosen size: a standard
-    CFM56-5B and an xs V2500 recorder model are not ambiguous."""
+    CFM56-5B and a custom V2500 recorder model are not ambiguous."""
     d = tmp_path / "models" / "a320"
-    write(base, d, "xs", engine="v2500")
+    write(custom, d, "custom", engine="v2500")
     save(load(SHARED / "nf-a320-cfm56_5b.pt"), d / "std.pt")
     models = tmp_path / "models"
-    m = load("a320", size="xs", models=models)
-    assert (m.aircraft.engine, m.size) == ("v2500", "xs")
+    m = load("a320", size="custom", models=models)
+    assert (m.aircraft.engine, m.size) == ("v2500", "custom")
     m = load("a320", models=models)
     assert (m.aircraft.engine, m.size) == ("cfm56_5b", "standard")
-    with pytest.raises(ValueError, match="size 'xs'.*engine 'cfm56_5b'"):
-        load("a320", engine="cfm56_5b", size="xs", models=models)
+    with pytest.raises(ValueError, match="size 'custom'.*engine 'cfm56_5b'"):
+        load("a320", engine="cfm56_5b", size="custom", models=models)
 
 
 def test_warning_without_systematic_uncertainty():
@@ -203,26 +224,26 @@ def test_warning_without_systematic_uncertainty():
 
 def test_missing_and_ambiguous_choices(base, tmp_path):
     d = tmp_path / "models" / "a320"
-    write(base, d, "nf-a320-cfm56_5b-xs")
-    write(base, d, "nf-a320-v2500-xs", engine="v2500")
+    write(base, d, "nf-a320-cfm56_5b")
+    write(base, d, "nf-a320-v2500", engine="v2500")
     models = tmp_path / "models"
     with pytest.raises(ValueError, match="several engine families") as e:
-        load("a320", size="xs", models=models)
-    assert "cfm56_5b recorder xs" in str(e.value) and "v2500" in str(e.value)
-    assert load("a320", engine="v2500", size="xs", models=models).aircraft.engine == (
-        "v2500"
-    )
+        load("a320", size="standard", models=models)
+    assert "cfm56_5b recorder standard" in str(e.value) and "v2500" in str(e.value)
+    assert load(
+        "a320", engine="v2500", size="standard", models=models
+    ).aircraft.engine == ("v2500")
     with pytest.raises(ValueError, match="tier 'osint' with engine 'v2500'.*cfm56_5b"):
         load("a320", tier="osint", engine="v2500", models=models)
     with pytest.raises(ValueError, match="engine 'pw1100g'"):
         load("a320", engine="pw1100g", models=models)
-    with pytest.raises(ValueError, match="size 'standard'.*engine 'v2500'"):
-        load("a320", engine="v2500", models=models)
+    with pytest.raises(ValueError, match="size 'custom'.*engine 'v2500'"):
+        load("a320", engine="v2500", size="custom", models=models)
     with pytest.raises(ValueError, match="tier must be one of"):
         load("a320", tier="best", models=models)
     write(base, d, "copy", engine="v2500")  # the metadata counts, not the name
     with pytest.raises(ValueError, match="several model files"):
-        load("a320", engine="v2500", size="xs", models=models)
+        load("a320", engine="v2500", size="standard", models=models)
 
 
 def test_all_engines_model_is_main_model(base, tmp_path, monkeypatch):
@@ -234,36 +255,36 @@ def test_all_engines_model_is_main_model(base, tmp_path, monkeypatch):
     d = tmp_path / "models" / "a320"
     models = tmp_path / "models"
     kw = dict(tier="osint", accuracy=OSINT)
-    write(base, d, "nf-a320-cfm56_5b-osint-xs", **kw)
-    write(base, d, "nf-a320-v2500-osint-xs", engine="v2500", **kw)
+    write(base, d, "nf-a320-cfm56_5b-osint", **kw)
+    write(base, d, "nf-a320-v2500-osint", engine="v2500", **kw)
     with pytest.raises(ValueError, match="several engine families"):
-        load("a320", size="xs", models=models)
-    write(base, d, "nf-a320-osint-xs", engine="", **kw)
-    with pytest.warns(OsintTierWarning, match=r"A320 \(nf-a320-osint-xs.pt\)"):
-        m = load("a320", size="xs", models=models)
+        load("a320", size="standard", models=models)
+    write(base, d, "nf-a320-osint", engine="", **kw)
+    with pytest.warns(OsintTierWarning, match=r"A320 \(nf-a320-osint.pt\)"):
+        m = load("a320", size="standard", models=models)
     assert (m.tier, m.aircraft.engine or "") == ("osint", "")
-    assert nfm.find("a320", size="xs", models=models)["engine"] == ""
-    m = load("a320", tier="osint", engine="v2500", size="xs", models=models)
+    assert nfm.find("a320", size="standard", models=models)["engine"] == ""
+    m = load("a320", tier="osint", engine="v2500", size="standard", models=models)
     assert m.aircraft.engine == "v2500"
-    m = load("a320", tier="osint", engine="", size="xs", models=models)
+    m = load("a320", tier="osint", engine="", size="standard", models=models)
     assert (m.aircraft.engine or "") == ""
-    write(base, d, "nf-a320-cfm56_5b-xs")  # a recorder model of one family
+    write(base, d, "nf-a320-cfm56_5b")  # a recorder model of one family
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        m = load("a320", size="xs", models=models)
+        m = load("a320", size="standard", models=models)
     assert (m.tier, m.aircraft.engine) == ("recorder", "cfm56_5b")
-    m = load("a320", tier="osint", size="xs", models=models)
+    m = load("a320", tier="osint", size="standard", models=models)
     assert (m.tier, m.aircraft.engine or "") == ("osint", "")
 
 
 def test_list_models_and_cli(base, tmp_path, capsys):
     d = tmp_path / "models" / "a320"
-    write(base, d, "nf-a320-cfm56_5b-xs")
-    write(base, d, "nf-a320-cfm56_5b-osint-xs", tier="osint", accuracy=OSINT)
+    write(base, d, "nf-a320-cfm56_5b")
+    write(base, d, "nf-a320-cfm56_5b-osint", tier="osint", accuracy=OSINT)
     infos = list_models(tmp_path / "models")
     assert [(i["type"], i["engine"], i["tier"], i["size"]) for i in infos] == [
-        ("a320", "cfm56_5b", "recorder", "xs"),
-        ("a320", "cfm56_5b", "osint", "xs"),
+        ("a320", "cfm56_5b", "recorder", "standard"),
+        ("a320", "cfm56_5b", "osint", "standard"),
     ]
     assert infos[1]["accuracy"] == OSINT
     assert list_models(tmp_path / "models", "A321") == []
@@ -273,16 +294,15 @@ def test_list_models_and_cli(base, tmp_path, capsys):
     assert code == 2 and "no models folder" in out["error"]
 
 
-def test_cli_model_by_type(base, tmp_path, capsys, monkeypatch):
+def test_cli_model_by_type(base, custom, tmp_path, capsys, monkeypatch):
     d = tmp_path / "models" / "a320"
-    write(base, d, "nf-a320-cfm56_5b-osint-xs", tier="osint", accuracy=OSINT)
+    write(custom, d, "custom", tier="osint", accuracy=OSINT)
     monkeypatch.setenv(MODELS_ENV, str(tmp_path / "models"))
     code, out = run_cli(
         capsys, "export", "--model", "a320", "--out", str(tmp_path / "m.onnx")
     )
     assert code == 2 and "size 'standard'" in out["error"]
-    standard = load(SHARED / "nf-a320-cfm56_5b.pt")
-    write(standard, d, "nf-a320-cfm56_5b-osint", tier="osint", accuracy=OSINT)
+    write(base, d, "nf-a320-cfm56_5b-osint", tier="osint", accuracy=OSINT)
     with pytest.warns(OsintTierWarning):
         code, out = run_cli(
             capsys, "export", "--model", "a320", "--out", str(tmp_path / "m.onnx")
@@ -332,7 +352,7 @@ def test_strict_accuracy_types(base, tmp_path, tier, accuracy, match):
     m.tier, m.accuracy = tier, accuracy
     with pytest.raises(ValueError, match=match):
         save(m, tmp_path / "m.pt")
-    ck = torch.load(SHARED / "nf-a320-cfm56_5b-xs.pt", weights_only=True)
+    ck = torch.load(SHARED / "nf-a320-cfm56_5b.pt", weights_only=True)
     torch.save({**ck, "tier": tier, "accuracy": accuracy}, tmp_path / "bad.pt")
     with pytest.raises(ValueError, match=match):
         load(tmp_path / "bad.pt")
@@ -385,7 +405,7 @@ def test_release_osint_tier(capsys, syn_prepared, tmp_path):
     blocks, windows, _ = syn_prepared
     prep = write_prep(tmp_path / "prep", blocks, windows)
     out_dir = tmp_path / "a320"
-    args = ("release", str(prep), "--out", str(out_dir), "--sizes", "xs")
+    args = ("release", str(prep), "--out", str(out_dir))
     fast = ("--steps", "2", "--set", "loss.n_colloc=256", "--device", "cpu")
     code, out = run_cli(capsys, *args, "--tier", "osint", *fast)
     assert code == 2 and "--cruise-fuel-error-pct" in out["error"]
@@ -404,8 +424,8 @@ def test_release_osint_tier(capsys, syn_prepared, tmp_path):
         *fast,
     )
     assert code == 0, out
-    stem = "nf-a320-osint-xs"
-    assert out["models"]["xs"]["name"] == stem
+    stem = "nf-a320-osint"
+    assert out["models"]["standard"]["name"] == stem
     acc = {
         "cruise_fuel_error_pct": 3.0,
         "systematic_uncertainty_pct": 2.0,
@@ -419,7 +439,7 @@ def test_release_osint_tier(capsys, syn_prepared, tmp_path):
     assert rep["model"]["tier"] == "osint" and rep["model"]["name"] == stem
     assert onnx_metadata(out_dir / f"{stem}.onnx")["accuracy"] == acc
     with pytest.warns(OsintTierWarning, match="error 3 %"):
-        assert load("a320", size="xs", models=tmp_path).tier == "osint"
+        assert load("a320", size="standard", models=tmp_path).tier == "osint"
 
 
 SHIPPED_OSINT = {
@@ -447,7 +467,7 @@ SHIPPED_OSINT = {
 
 
 def test_shipped_models():
-    """The models folder holds the two A320 recorder models and the OSINT-tier
+    """The models folder holds the A320 recorder model and the OSINT-tier
     models of SHIPPED_OSINT, each with its accuracy statement and a plausible cruise
     fuel flow (between 20 and 50 kg/h per tonne of mass in the middle of the level
     range of the data coverage)."""
@@ -456,7 +476,7 @@ def test_shipped_models():
 
     infos = list_models(ROOT / "models")
     rec = [(i["type"], i["engine"], i["size"]) for i in infos if i["tier"] != "osint"]
-    assert rec == [("a320", "cfm56_5b", "standard"), ("a320", "cfm56_5b", "xs")]
+    assert rec == [("a320", "cfm56_5b", "standard")]
     got = {}
     for i in infos:
         if i["tier"] == "osint":

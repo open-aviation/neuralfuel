@@ -184,7 +184,7 @@ def test_continued_training_checks_the_table(
     when it does not have the stored hash: other aerox values or no stored hash."""
     blocks, windows, _ = syn_prepared
     prep = write_prep(tmp_path / "prep", blocks, windows)
-    shared = Path(__file__).parent.parent / "models/a320/nf-a320-cfm56_5b-xs.pt"
+    shared = Path(__file__).parent.parent / "models/a320/nf-a320-cfm56_5b.pt"
     stored = load(shared).constraints["drag_rise"]
 
     def cont(init, out):
@@ -224,7 +224,7 @@ def test_quality_check_rebuilds_the_tables(capsys, tmp_path, monkeypatch):
     """check-model rebuilds the tables of P7 of the base and of the contribution:
     the shared model against itself passes, other aerox values fail 'drag_table',
     and P7 settings without a stored hash are bad input (exit code 2)."""
-    shared = Path(__file__).parent.parent / "models/a320/nf-a320-cfm56_5b-xs.pt"
+    shared = Path(__file__).parent.parent / "models/a320/nf-a320-cfm56_5b.pt"
     m = load(shared)
     version = m.constraints["drag_rise"]["aerox_version"]
     res = check_model(m, m)
@@ -261,7 +261,7 @@ def test_quality_check_rebuilds_the_tables(capsys, tmp_path, monkeypatch):
 
 def test_quality_check_needs_the_p7_settings_of_the_base():
     """A contribution with other P7 settings than the base fails 'drag_table'."""
-    shared = Path(__file__).parent.parent / "models/a320/nf-a320-cfm56_5b-xs.pt"
+    shared = Path(__file__).parent.parent / "models/a320/nf-a320-cfm56_5b.pt"
     base = load(shared)
     for change in ("mach_min", "drop"):
         c = load(shared)
@@ -289,7 +289,7 @@ def test_quality_check_builds_only_the_table_of_the_base(monkeypatch):
     """check-model compares the P7 settings first and builds only the table of the
     base, so the grid of a contribution does not set the size of a table; the table
     builder refuses a grid that is too large."""
-    shared = Path(__file__).parent.parent / "models/a320/nf-a320-cfm56_5b-xs.pt"
+    shared = Path(__file__).parent.parent / "models/a320/nf-a320-cfm56_5b.pt"
     base, c = load(shared), load(shared)
     c.constraints["drag_rise"]["table"]["mach"] = [0.7, 0.82, 10**9]
     with torch.no_grad():
@@ -322,7 +322,7 @@ def test_quality_check_builds_only_the_table_of_the_base(monkeypatch):
 def test_merge_without_quality_check_fails(capsys, tmp_path):
     """merge writes the files but exits with code 1 when the quality check of the
     merged model cannot run (here: P7 settings of the base without table_sha256)."""
-    shared = Path(__file__).parent.parent / "models/a320/nf-a320-cfm56_5b-xs.pt"
+    shared = Path(__file__).parent.parent / "models/a320/nf-a320-cfm56_5b.pt"
     base = load(shared)
     del base.constraints["drag_rise"]["table_sha256"]
     save(base, tmp_path / "base.pt")

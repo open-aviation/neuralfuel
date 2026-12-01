@@ -46,7 +46,7 @@ The choice by type:
 |---|---|---|
 | `tier` | the `recorder` model; if the type (with `engine` given: that engine family) has none, the `osint` model with an `OsintTierWarning` | `"recorder"` or `"osint"`, no warning |
 | `engine` | the only engine family of the chosen tier and size; with several, the model for all engines of the type (the file has no engine family); `ValueError` if the tier and size have no such model | an engine family such as `"cfm56_5b"`, or `""` for the model for all engines of the type |
-| `size` | `"standard"` | Shared ACARS models use `"standard"`. The A320 recorder also offers `"xs"`. |
+| `size` | `"standard"` | All packaged models use `"standard"`. |
 
 `load` chooses in this order: the engine family (if given), the tier, the size, then the engine family among the models of that tier and size.
 
@@ -65,12 +65,12 @@ only an OSINT-tier model is available for TYPE ENGINE (FILE): estimated cruise f
 ```python
 from neuralfuel.model import list_models
 
-xs = load("a320", engine="cfm56_5b", size="xs")  # the recorder model
+recorder = load("a320")  # CFM56-5B recorder model
 v2500 = load("a320", tier="osint", engine="v2500")  # an OSINT-tier model, no warning
 [(m["engine"], m["tier"], m["size"]) for m in list_models(type_="a320")]
 ```
 
-The package includes 20 ACARS models for 16 aircraft types. Use `tier="osint"` to select an ACARS model. Only the A320 CFM56-5B recorder offers two sizes.
+The package includes 20 ACARS models for 16 aircraft types. Use `tier="osint"` to select an ACARS model.
 
 For the A320, `load("a320")` selects the standard CFM56-5B recorder model. With `tier="osint"`, the A320 and A20N each default to a fit across all engines. Pass an engine family when you know it. For the other aircraft types there is one shared ACARS model per type. [Aircraft and engine catalogue](../models/README.md)
 
@@ -107,7 +107,7 @@ from neuralfuel.inference import surveillance_inputs
 
 t = np.arange(0.0, 120.0, 4.0)  # s
 alt = 30000.0 + 25.0 * t  # ft, climb at 1500 ft/min
-xs = surveillance_inputs(
+inputs = surveillance_inputs(
     t,
     alt,
     gs_kt=420.0,
@@ -115,7 +115,7 @@ xs = surveillance_inputs(
     sat_k=atmos.isa_temperature(alt) + 10.0,
     mach=0.74,
 )
-fuel_flow_kgh = predict(model, xs)
+fuel_flow_kgh = predict(model, inputs)
 ```
 
 Do not train on surveillance-quality inputs. The surveillance-input test of the validation report shows the effect of Mode S resolution on the accuracy (see [validation.md](validation.md)). A trajectory with a mass update along the flight and the trip fuel: [`examples/03_trajectory_fuel.py`](../examples/03_trajectory_fuel.py).
@@ -157,8 +157,8 @@ import casadi as ca
 from neuralfuel.inference import casadi_function
 
 f = casadi_function("models/a320/nf-a320-cfm56_5b.onnx")  # x (1, 6) -> ln fuel flow
-xs_sym = ca.MX.sym("x", 1, 6)
-fuel = ca.Function("fuel", [xs_sym], [ca.exp(f(xs_sym))])
+state_sym = ca.MX.sym("x", 1, 6)
+fuel = ca.Function("fuel", [state_sym], [ca.exp(f(state_sym))])
 float(fuel(x))  # kg/h at the state x above
 ```
 

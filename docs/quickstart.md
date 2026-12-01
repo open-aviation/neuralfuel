@@ -55,13 +55,13 @@ The steps:
 
 The numbers from the synthetic data only show that the cycle works. They say nothing about real aircraft. The quick start uses 2,000 update steps (about 1 minute on a CPU) to test the workflow; the default is 19,500. Never use a short step count for a contribution.
 
-To train and validate both sizes in one call and write the files under their release names:
+To select and validate a recorder model and write the files under their release names:
 
 ```sh
 uv run neuralfuel release prep --out work/models --aircraft a320 --engine cfm56_5b --seeds 0 --steps 2000 --device cpu
 ```
 
-It writes `nf-a320-cfm56_5b.pt`, `.onnx`, `.run.json` and `.validation.json`, and the same four files for `nf-a320-cfm56_5b-xs` (see [training.md](training.md)). Do not write to `models/`: that folder holds the shared models.
+It writes `nf-a320-cfm56_5b.pt`, `.onnx`, `.run.json` and `.validation.json` (see [training.md](training.md)). Do not write to `models/`: that folder holds the shared models.
 
 The same cycle through the Python API is [`examples/06_train_synthetic.py`](../examples/06_train_synthetic.py). The next steps with your own data are in [data.md](data.md) and [training.md](training.md).
 
@@ -75,7 +75,7 @@ Measured on 16 CPU cores.
 | `train` with the default 19,500 steps, one model | about 10 minutes on a CPU, about 3 minutes on a GPU |
 | `train --steps 2000` | about 1 minute on a CPU |
 | `merge --method combine` | about 10 minutes on a CPU |
-| `release --seeds 0,1,2` | 6 trainings (3 seeds, 2 sizes) plus validation |
+| `release --seeds 0,1,2` | 3 training runs and validation of the best seed |
 | each example script | see [`examples/README.md`](../examples/README.md) |
 
 ## Tests

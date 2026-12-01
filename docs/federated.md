@@ -198,7 +198,7 @@ AeroX 0.8 evaluates the same Mach, pressure altitude, aircraft mass, ISA tempera
 - `--reference bada:NAME`: BADA 4 through the optional OpenAP add-on (`uv sync --group reference`), for a user with a BADA licence. The adapter converts pressure altitude to the geometric altitude expected by BADA and matches static temperature within its supported atmospheric range. The path of the local BADA 4 table folder comes from the environment variable `NEURALFUEL_BADA` or from `bada_path` in the `[reference]` table of `local.toml`. No BADA data ships with the package. The output then has ratios only, no absolute BADA value. Never write BADA values or coefficients to a tracked file.
 - `--against previous/model.pt`: another neuralfuel model, for example the previous shared model. Its name in the output is `model:<file stem>-<first 8 characters of the weights hash>`, so two files with the same name stay apart; the output holds no file paths.
 
-A reference is a plain function `ref(mach, alt_ft, mass_kg, dT_isa_k, vs_fpm) -> kg/h` (`neuralfuel.reference`), so other references can be added. The comparison of the shared A320 recorder models with AeroX is in the model card. A small comparison on a grid of your choice: [`examples/09_compare_aerox.py`](../examples/09_compare_aerox.py).
+A reference is a plain function `ref(mach, alt_ft, mass_kg, dT_isa_k, vs_fpm) -> kg/h` (`neuralfuel.reference`), so other references can be added. The comparison of the shared A320 recorder model with AeroX is in the model card. A small comparison on a grid of your choice: [`examples/09_compare_aerox.py`](../examples/09_compare_aerox.py).
 
 ## Private local correction
 

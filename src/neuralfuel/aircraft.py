@@ -28,10 +28,9 @@ is NaN; give it as a setting (for example `--set aircraft.mmo=0.86`). A setting
 overrides the aerox value. A model file holds its own aircraft settings, and a loaded
 model uses them, not aerox.
 
-File names: nf-<type>[-<engine family>][-osint][-xs], all lower case, with .pt for
-the weights and .onnx for the ONNX graph, for example nf-a320-cfm56_5b.pt,
-nf-a320-cfm56_5b-xs.pt and, for an OSINT-tier model (neuralfuel.model),
-nf-a320-cfm56_5b-osint.pt. A model without an engine family is the generic model of
+Shared weights use .pt and ONNX exports use .onnx. For example, the A320 recorder
+model is nf-a320-cfm56_5b.pt and its ACARS counterpart is nf-a320-cfm56_5b-osint.pt.
+A model without an engine family is the generic model of
 the type, trained on all its engine variants. The name is a convention: the type,
 engine family, tier and size of a model come from the metadata of its file.
 """
@@ -46,7 +45,7 @@ from dataclasses import asdict, dataclass
 ALT_LOW_FT = 10000.0
 NAN2 = (math.nan, math.nan)
 # model sizes: hidden units per layer, hidden layers
-SIZES = {"standard": (64, 3), "xs": (32, 3)}
+SIZES = {"standard": (64, 3)}
 NAME_PART = re.compile(r"^[a-z0-9_]+$")
 
 
@@ -129,24 +128,24 @@ def from_dict(d) -> Aircraft | None:
 
 
 def size_of(hidden: int, layers: int) -> str:
-    """Name of the model size ('standard', 'xs') or 'custom'."""
+    """Name of the model size ('standard' or 'custom')."""
     return next((k for k, v in SIZES.items() if v == (hidden, layers)), "custom")
 
 
 def model_name(
     type_: str, engine: str = "", size: str = "standard", tier: str = "recorder"
 ) -> str:
-    """File stem nf-<type>[-<engine family>][-osint][-xs]."""
-    if size not in SIZES:
+    """File stem nf-<type>[-<engine family>][-osint or -acropole]."""
+    if size not in SIZES and (tier, size) != ("acropole", "custom"):
         raise ValueError(f"size must be one of {tuple(SIZES)}, got '{size}'")
-    if tier not in ("recorder", "osint"):
-        raise ValueError(f"tier must be 'recorder' or 'osint', got '{tier}'")
+    if tier not in ("recorder", "osint", "acropole"):
+        raise ValueError(
+            f"tier must be 'recorder', 'osint' or 'acropole', got '{tier}'"
+        )
     parts = ["nf", type_.lower(), *([engine.lower()] if engine else [])]
     for p in parts[1:]:
         if not NAME_PART.match(p):
             raise ValueError(f"name part '{p}' must be lower case letters, digits, '_'")
-    if tier == "osint":
-        parts.append("osint")
-    if size == "xs":
-        parts.append("xs")
+    if tier != "recorder":
+        parts.append(tier)
     return "-".join(parts)

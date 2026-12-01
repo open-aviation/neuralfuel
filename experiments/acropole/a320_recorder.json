@@ -1,0 +1,442 @@
+{
+  "aircraft": "A320 CFM56-5B",
+  "target": "total measured fuel flow in kg/h, averaged in 10-second blocks",
+  "split": "clean-flight chronological recorder test flights at or above 10000 ft",
+  "flight_overlap_with_acropole_training": "unknown",
+  "observed_phase_burn": "Duration-weighted burn over available phase blocks in each flight. Flights have equal weight in the reported mean absolute percentage error.",
+  "against_recorder": {
+    "climb": {
+      "blocks": 12669,
+      "flights": 110,
+      "aircraft": 2,
+      "models": {
+        "acropole_still_air": {
+          "flow_mape_pct": 2.709846795691265,
+          "flow_mean_signed_error_pct": 2.045776912484404,
+          "flow_mae_kg_h": 109.60031330171942,
+          "observed_phase_burn_mape_per_flight_pct": 1.9289563772855982
+        },
+        "neuralfuel_recorder": {
+          "flow_mape_pct": 1.228988614221716,
+          "flow_mean_signed_error_pct": 0.17572642846002956,
+          "flow_mae_kg_h": 47.99270124473758,
+          "observed_phase_burn_mape_per_flight_pct": 0.5085410563153302
+        },
+        "neuralfuel_acars": {
+          "flow_mape_pct": 6.302552673454656,
+          "flow_mean_signed_error_pct": 5.451984615978685,
+          "flow_mae_kg_h": 306.3558873565335,
+          "observed_phase_burn_mape_per_flight_pct": 7.199020397109749
+        },
+        "aerox": {
+          "flow_mape_pct": 1.9758756114958078,
+          "flow_mean_signed_error_pct": 0.05716039981784038,
+          "flow_mae_kg_h": 81.02575829829004,
+          "observed_phase_burn_mape_per_flight_pct": 0.7475323666218795
+        },
+        "student": {
+          "flow_mape_pct": 2.592885303171654,
+          "flow_mean_signed_error_pct": -1.719605059585625,
+          "flow_mae_kg_h": 117.2594185951251,
+          "observed_phase_burn_mape_per_flight_pct": 2.1411635899392856
+        }
+      }
+    },
+    "cruise": {
+      "blocks": 44689,
+      "flights": 103,
+      "aircraft": 2,
+      "models": {
+        "acropole_still_air": {
+          "flow_mape_pct": 7.677752900825579,
+          "flow_mean_signed_error_pct": -6.925439551280126,
+          "flow_mae_kg_h": 186.06840845200483,
+          "observed_phase_burn_mape_per_flight_pct": 6.207095117477331
+        },
+        "neuralfuel_recorder": {
+          "flow_mape_pct": 1.7617058313053657,
+          "flow_mean_signed_error_pct": 0.001490316586290246,
+          "flow_mae_kg_h": 42.195561274568554,
+          "observed_phase_burn_mape_per_flight_pct": 0.678977404045598
+        },
+        "neuralfuel_acars": {
+          "flow_mape_pct": 1.9639708712826252,
+          "flow_mean_signed_error_pct": 0.856589491961678,
+          "flow_mae_kg_h": 46.83133098329842,
+          "observed_phase_burn_mape_per_flight_pct": 1.0954295560359273
+        },
+        "aerox": {
+          "flow_mape_pct": 2.131129256810934,
+          "flow_mean_signed_error_pct": -0.3928106123793473,
+          "flow_mae_kg_h": 51.060136759593355,
+          "observed_phase_burn_mape_per_flight_pct": 1.2498680394635275
+        },
+        "student": {
+          "flow_mape_pct": 3.7225209498928447,
+          "flow_mean_signed_error_pct": -3.314916478654866,
+          "flow_mae_kg_h": 90.16896369643541,
+          "observed_phase_burn_mape_per_flight_pct": 3.008582384744081
+        }
+      }
+    },
+    "descent": {
+      "blocks": 7170,
+      "flights": 110,
+      "aircraft": 2,
+      "models": {
+        "acropole_still_air": {
+          "flow_mape_pct": 16.273433540241804,
+          "flow_mean_signed_error_pct": -12.90397030763438,
+          "flow_mae_kg_h": 136.32636381667388,
+          "observed_phase_burn_mape_per_flight_pct": 14.616782825020808
+        },
+        "neuralfuel_recorder": {
+          "flow_mape_pct": 7.031133254727469,
+          "flow_mean_signed_error_pct": 1.4338284086945432,
+          "flow_mae_kg_h": 50.76345845845114,
+          "observed_phase_burn_mape_per_flight_pct": 3.4898927996824614
+        },
+        "neuralfuel_acars": {
+          "flow_mape_pct": 22.81460330498151,
+          "flow_mean_signed_error_pct": 2.1567007045827857,
+          "flow_mae_kg_h": 152.9595875784008,
+          "observed_phase_burn_mape_per_flight_pct": 10.198234665130341
+        },
+        "aerox": {
+          "flow_mape_pct": 42.95744711712486,
+          "flow_mean_signed_error_pct": -42.92215998104622,
+          "flow_mae_kg_h": 326.9064108628876,
+          "observed_phase_burn_mape_per_flight_pct": 40.565624437157375
+        },
+        "student": {
+          "flow_mape_pct": 14.591869908131393,
+          "flow_mean_signed_error_pct": -4.726877560697254,
+          "flow_mae_kg_h": 116.73941163810186,
+          "observed_phase_burn_mape_per_flight_pct": 10.272286754014043
+        }
+      }
+    }
+  },
+  "against_recorder_on_adjacent_blocks": {
+    "climb": {
+      "blocks": 12661,
+      "flights": 110,
+      "aircraft": 2,
+      "models": {
+        "acropole_trajectory": {
+          "flow_mape_pct": 2.6695581118076483,
+          "flow_mean_signed_error_pct": 1.5437558694364646,
+          "flow_mae_kg_h": 109.92854108941104,
+          "observed_phase_burn_mape_per_flight_pct": 1.4482585387239004
+        },
+        "acropole_still_air": {
+          "flow_mape_pct": 2.7086058711613106,
+          "flow_mean_signed_error_pct": 2.0446758792526443,
+          "flow_mae_kg_h": 109.60191598512921,
+          "observed_phase_burn_mape_per_flight_pct": 1.9275003140118123
+        },
+        "neuralfuel_recorder": {
+          "flow_mape_pct": 1.2283888250449246,
+          "flow_mean_signed_error_pct": 0.176670866409095,
+          "flow_mae_kg_h": 47.97224756454255,
+          "observed_phase_burn_mape_per_flight_pct": 0.5075953937484459
+        },
+        "neuralfuel_acars": {
+          "flow_mape_pct": 6.303101646427775,
+          "flow_mean_signed_error_pct": 5.4553514144412345,
+          "flow_mae_kg_h": 306.4105310592634,
+          "observed_phase_burn_mape_per_flight_pct": 7.202050224478392
+        },
+        "aerox": {
+          "flow_mape_pct": 1.972347560809707,
+          "flow_mean_signed_error_pct": 0.061398207724891005,
+          "flow_mae_kg_h": 80.95552729097311,
+          "observed_phase_burn_mape_per_flight_pct": 0.7471815610066559
+        },
+        "student": {
+          "flow_mape_pct": 2.5921474462673664,
+          "flow_mean_signed_error_pct": -1.7204633022683287,
+          "flow_mae_kg_h": 117.25850560045399,
+          "observed_phase_burn_mape_per_flight_pct": 2.1414300810142417
+        }
+      }
+    },
+    "cruise": {
+      "blocks": 44645,
+      "flights": 103,
+      "aircraft": 2,
+      "models": {
+        "acropole_trajectory": {
+          "flow_mape_pct": 7.7892548565348525,
+          "flow_mean_signed_error_pct": -7.228617774363422,
+          "flow_mae_kg_h": 188.68721492017477,
+          "observed_phase_burn_mape_per_flight_pct": 6.819933946724844
+        },
+        "acropole_still_air": {
+          "flow_mape_pct": 7.674059609381164,
+          "flow_mean_signed_error_pct": -6.929451989391571,
+          "flow_mae_kg_h": 185.98192897543998,
+          "observed_phase_burn_mape_per_flight_pct": 6.2264624292971575
+        },
+        "neuralfuel_recorder": {
+          "flow_mape_pct": 1.7562770059090238,
+          "flow_mean_signed_error_pct": -0.0003240411433856281,
+          "flow_mae_kg_h": 42.08526109963791,
+          "observed_phase_burn_mape_per_flight_pct": 0.6783957859309893
+        },
+        "neuralfuel_acars": {
+          "flow_mape_pct": 1.9616280734355058,
+          "flow_mean_signed_error_pct": 0.8573129515903141,
+          "flow_mae_kg_h": 46.78304623912703,
+          "observed_phase_burn_mape_per_flight_pct": 1.0969697708454507
+        },
+        "aerox": {
+          "flow_mape_pct": 2.1280535757206294,
+          "flow_mean_signed_error_pct": -0.38998794212808996,
+          "flow_mae_kg_h": 51.0063352501372,
+          "observed_phase_burn_mape_per_flight_pct": 1.2478930592493154
+        },
+        "student": {
+          "flow_mape_pct": 3.716447038927521,
+          "flow_mean_signed_error_pct": -3.3177396828169847,
+          "flow_mae_kg_h": 90.04410194119542,
+          "observed_phase_burn_mape_per_flight_pct": 3.020564325596611
+        }
+      }
+    },
+    "descent": {
+      "blocks": 6680,
+      "flights": 110,
+      "aircraft": 2,
+      "models": {
+        "acropole_trajectory": {
+          "flow_mape_pct": 14.449796329779705,
+          "flow_mean_signed_error_pct": -9.102567118496996,
+          "flow_mae_kg_h": 116.7074001299464,
+          "observed_phase_burn_mape_per_flight_pct": 10.857697110544754
+        },
+        "acropole_still_air": {
+          "flow_mape_pct": 16.283568730576857,
+          "flow_mean_signed_error_pct": -12.901659636362641,
+          "flow_mae_kg_h": 136.37655837257978,
+          "observed_phase_burn_mape_per_flight_pct": 14.58783297427356
+        },
+        "neuralfuel_recorder": {
+          "flow_mape_pct": 6.96312176413421,
+          "flow_mean_signed_error_pct": 1.4860984529482975,
+          "flow_mae_kg_h": 50.36520123044316,
+          "observed_phase_burn_mape_per_flight_pct": 3.576804885208202
+        },
+        "neuralfuel_acars": {
+          "flow_mape_pct": 22.323897882100837,
+          "flow_mean_signed_error_pct": 1.5537079321987957,
+          "flow_mae_kg_h": 150.8033760426961,
+          "observed_phase_burn_mape_per_flight_pct": 10.37836401009751
+        },
+        "aerox": {
+          "flow_mape_pct": 42.693254394167084,
+          "flow_mean_signed_error_pct": -42.656935406103905,
+          "flow_mae_kg_h": 325.856076644561,
+          "observed_phase_burn_mape_per_flight_pct": 40.31520929570021
+        },
+        "student": {
+          "flow_mape_pct": 14.523456824338133,
+          "flow_mean_signed_error_pct": -4.658779204295149,
+          "flow_mae_kg_h": 116.086495580342,
+          "observed_phase_burn_mape_per_flight_pct": 10.344845323860035
+        }
+      }
+    }
+  },
+  "against_projected_teacher": {
+    "climb": {
+      "blocks": 12669,
+      "flights": 110,
+      "aircraft": 2,
+      "models": {
+        "student": {
+          "flow_mape_pct": 4.079101085662842,
+          "flow_mean_signed_error_pct": -3.6498875617980957,
+          "flow_mae_kg_h": 182.73739624023438,
+          "observed_phase_burn_mape_per_flight_pct": 3.974095582962036
+        }
+      }
+    },
+    "cruise": {
+      "blocks": 44689,
+      "flights": 103,
+      "aircraft": 2,
+      "models": {
+        "student": {
+          "flow_mape_pct": 5.60738468170166,
+          "flow_mean_signed_error_pct": 4.247103691101074,
+          "flow_mae_kg_h": 120.04512023925781,
+          "observed_phase_burn_mape_per_flight_pct": 3.717026710510254
+        }
+      }
+    },
+    "descent": {
+      "blocks": 7170,
+      "flights": 110,
+      "aircraft": 2,
+      "models": {
+        "student": {
+          "flow_mape_pct": 12.637811660766602,
+          "flow_mean_signed_error_pct": 10.136151313781738,
+          "flow_mae_kg_h": 76.52262878417969,
+          "observed_phase_burn_mape_per_flight_pct": 9.267293930053711
+        }
+      }
+    }
+  },
+  "against_recorder_inside_student_sampling_envelope": {
+    "climb": {
+      "blocks": 11380,
+      "flights": 110,
+      "aircraft": 2,
+      "models": {
+        "acropole_still_air": {
+          "flow_mape_pct": 2.69588444950896,
+          "flow_mean_signed_error_pct": 2.0589376589309127,
+          "flow_mae_kg_h": 108.18391177487239,
+          "observed_phase_burn_mape_per_flight_pct": 2.017526929516064
+        },
+        "neuralfuel_recorder": {
+          "flow_mape_pct": 1.1985804099178756,
+          "flow_mean_signed_error_pct": 0.17245416045922765,
+          "flow_mae_kg_h": 45.83673838188831,
+          "observed_phase_burn_mape_per_flight_pct": 0.4959549807361868
+        },
+        "neuralfuel_acars": {
+          "flow_mape_pct": 4.997864958245211,
+          "flow_mean_signed_error_pct": 4.116898901911547,
+          "flow_mae_kg_h": 231.86190844698677,
+          "observed_phase_burn_mape_per_flight_pct": 5.329926240657782
+        },
+        "aerox": {
+          "flow_mape_pct": 1.8537733759837502,
+          "flow_mean_signed_error_pct": 0.10184390463776653,
+          "flow_mae_kg_h": 74.01089302940875,
+          "observed_phase_burn_mape_per_flight_pct": 0.7651931360717844
+        },
+        "student": {
+          "flow_mape_pct": 2.1554916273700595,
+          "flow_mean_signed_error_pct": -1.2926432959096328,
+          "flow_mae_kg_h": 92.2733235853788,
+          "observed_phase_burn_mape_per_flight_pct": 1.5531044477609144
+        }
+      }
+    },
+    "cruise": {
+      "blocks": 43115,
+      "flights": 103,
+      "aircraft": 2,
+      "models": {
+        "acropole_still_air": {
+          "flow_mape_pct": 7.57270925537027,
+          "flow_mean_signed_error_pct": -7.021358606986515,
+          "flow_mae_kg_h": 182.86260649421985,
+          "observed_phase_burn_mape_per_flight_pct": 6.22665204637565
+        },
+        "neuralfuel_recorder": {
+          "flow_mape_pct": 1.6459366640951136,
+          "flow_mean_signed_error_pct": 0.026821156759973624,
+          "flow_mae_kg_h": 39.30652691562762,
+          "observed_phase_burn_mape_per_flight_pct": 0.74658819167467
+        },
+        "neuralfuel_acars": {
+          "flow_mape_pct": 1.896235480134505,
+          "flow_mean_signed_error_pct": 0.8763592243685043,
+          "flow_mae_kg_h": 45.12063269593087,
+          "observed_phase_burn_mape_per_flight_pct": 1.144688574998052
+        },
+        "aerox": {
+          "flow_mape_pct": 2.0567023627243874,
+          "flow_mean_signed_error_pct": -0.35522950345518994,
+          "flow_mae_kg_h": 49.322779113659166,
+          "observed_phase_burn_mape_per_flight_pct": 1.2606171175428111
+        },
+        "student": {
+          "flow_mape_pct": 3.5680453283181777,
+          "flow_mean_signed_error_pct": -3.281267934179715,
+          "flow_mae_kg_h": 85.73106286959991,
+          "observed_phase_burn_mape_per_flight_pct": 2.9871260402590862
+        }
+      }
+    },
+    "descent": {
+      "blocks": 5901,
+      "flights": 110,
+      "aircraft": 2,
+      "models": {
+        "acropole_still_air": {
+          "flow_mape_pct": 17.43566511046818,
+          "flow_mean_signed_error_pct": -14.176325438459887,
+          "flow_mae_kg_h": 147.23474046420063,
+          "observed_phase_burn_mape_per_flight_pct": 15.138011256017219
+        },
+        "neuralfuel_recorder": {
+          "flow_mape_pct": 6.691890521613293,
+          "flow_mean_signed_error_pct": 1.5707719866339254,
+          "flow_mae_kg_h": 50.130376228067476,
+          "observed_phase_burn_mape_per_flight_pct": 3.4058133661963352
+        },
+        "neuralfuel_acars": {
+          "flow_mape_pct": 20.843219396846685,
+          "flow_mean_signed_error_pct": -1.2868576063233212,
+          "flow_mae_kg_h": 152.03419752635608,
+          "observed_phase_burn_mape_per_flight_pct": 10.85198806527398
+        },
+        "aerox": {
+          "flow_mape_pct": 43.673538492222214,
+          "flow_mean_signed_error_pct": -43.638344837504086,
+          "flow_mae_kg_h": 344.25324901058235,
+          "observed_phase_burn_mape_per_flight_pct": 40.95167404414188
+        },
+        "student": {
+          "flow_mape_pct": 14.6933857434211,
+          "flow_mean_signed_error_pct": -6.113198821396976,
+          "flow_mae_kg_h": 121.01423038343937,
+          "observed_phase_burn_mape_per_flight_pct": 10.778313758107487
+        }
+      }
+    }
+  },
+  "flow_change_log_mass_plus_minus_0_01": {
+    "acropole_still_air": {
+      "climb": {
+        "blocks": 11380,
+        "median_change_pct": 0.2924025058746338,
+        "pct_with_decrease_over_0_1_pct": 0.2724077328646749
+      },
+      "cruise": {
+        "blocks": 43115,
+        "median_change_pct": 0.7982015609741211,
+        "pct_with_decrease_over_0_1_pct": 30.9660211063435
+      },
+      "descent": {
+        "blocks": 5901,
+        "median_change_pct": -1.8808066844940186,
+        "pct_with_decrease_over_0_1_pct": 75.86849686493815
+      }
+    },
+    "student": {
+      "climb": {
+        "blocks": 11380,
+        "median_change_pct": 0.6395697593688965,
+        "pct_with_decrease_over_0_1_pct": 0.0
+      },
+      "cruise": {
+        "blocks": 43115,
+        "median_change_pct": 1.005244255065918,
+        "pct_with_decrease_over_0_1_pct": 0.0
+      },
+      "descent": {
+        "blocks": 5901,
+        "median_change_pct": 0.02886056900024414,
+        "pct_with_decrease_over_0_1_pct": 0.0
+      }
+    }
+  },
+  "student_checkpoint_sha256": "4c8591ceb28930d27048317bbb53d9ac0e9e0bfb2ccba48a647b0198f3790936"
+}

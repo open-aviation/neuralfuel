@@ -32,6 +32,7 @@ Each model also has a tier and an accuracy statement (`tier`, `accuracy`):
             recorder model)
   osint     trained from open data; it needs an
             accuracy statement
+  acropole  experimental student trained on predictions from DGAC Acropole
 
 The accuracy statement is None or a dict with the keys of ACCURACY: the estimated
 cruise fuel error in per cent (the error of the cruise fuel flow at one state, or None),
@@ -81,7 +82,7 @@ MAX_LAYERS, MAX_HIDDEN = 8, 1024
 # a spread of an input below this share of its magnitude is a constant input
 CONSTANT_RTOL = 1e-9
 assert FEATURES[-1] == "ln_theta"
-TIERS = ("recorder", "osint")
+TIERS = ("recorder", "osint", "acropole")
 PHASES = ("climb", "cruise", "descent")
 # the accuracy statement (format of neuralfuel.privacy.allowed; accuracy_problems
 # checks the types strictly)
@@ -181,7 +182,7 @@ class FuelFlowNet(nn.Module):
 
     @property
     def size(self):
-        """'standard', 'xs' or 'custom' (see neuralfuel.aircraft.SIZES)."""
+        """'standard' or 'custom' (see neuralfuel.aircraft.SIZES)."""
         return size_of(self.hidden, self.layers)
 
     def exponent(self):
@@ -530,7 +531,6 @@ def find(name, tier=None, engine=None, size=None, models=None) -> dict:
         )
     if tier is not None and tier not in TIERS:
         raise ValueError(f"tier must be one of {TIERS} or None, got {tier!r}")
-    size = size or "standard"
     found = infos
     if engine is not None:
         found = [i for i in found if i["engine"] == engine.lower()]
@@ -540,6 +540,10 @@ def find(name, tier=None, engine=None, size=None, models=None) -> dict:
                 + _describe(infos)
             )
     if tier is None:
+        if all(i["tier"] == "acropole" for i in found):
+            raise ValueError(
+                f"{t.upper()} has an experimental student; give tier='acropole'"
+            )
         tier = "recorder" if any(i["tier"] == "recorder" for i in found) else "osint"
     found = [i for i in found if i["tier"] == tier]
     if not found:
@@ -549,6 +553,9 @@ def find(name, tier=None, engine=None, size=None, models=None) -> dict:
             + "; available: "
             + _describe(infos)
         )
+    if size is None:
+        sizes = {i["size"] for i in found}
+        size = sizes.pop() if tier == "acropole" and len(sizes) == 1 else "standard"
     sized = [i for i in found if i["size"] == size]
     if not sized:
         eng = engine.lower() if engine is not None else found[0]["engine"]
@@ -599,14 +606,15 @@ def load(
     shared models of the package)
     by their metadata:
       tier    None: the recorder model, else the OSINT-tier model with an
-              OsintTierWarning once per file; 'recorder' or 'osint': only this tier
+              OsintTierWarning once per file. Select experimental Acropole students
+              explicitly with tier='acropole' or by checkpoint path.
       engine  None: the only engine family of the chosen tier; with several, the
               model for all engines of the type (no engine family), and
               ValueError if the tier has no such model; a code such as
               'cfm56_5b', or '' for the model for all engines of the type
     The model that load(<type>) gives with the default arguments is the main model
     of the type.
-      size    None or 'standard' for shared ACARS models; recorder also offers 'xs'
+      size    None selects the shared architecture. An explicit size checks the model.
     A tier, engine or size that the type does not have raises ValueError with the
     list of the available models; there is no fallback.
     """

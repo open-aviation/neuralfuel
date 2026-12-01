@@ -1,0 +1,86 @@
+{
+  "source": "DGAC/Acropole",
+  "revision": "b317584a63ded4a26325e951323c9ba36348a7f9",
+  "onnx_sha256": "8f49a3ad589e75156260573023a220a3f93a604392e597b42a5b24effc4215ab",
+  "aircraft_table_sha256": "d7ca577001dcd16022d621e3c8200337746a17dec42a42b7a9e906e9b843354a",
+  "reference_engine": "CF34-8C5A1",
+  "teacher_trained_on_type": true,
+  "type": "crjx",
+  "selected_student": "three_layers",
+  "steps": 10000,
+  "candidate_comparison": {
+    "one_layer": {
+      "validation_wape_pct": 5.46326208114624,
+      "validation_drag_check": null
+    },
+    "three_layers": {
+      "validation_wape_pct": 4.3852763175964355,
+      "validation_drag_check": null
+    }
+  },
+  "seeds": {
+    "training": 152,
+    "validation": 285,
+    "test": 40937,
+    "weights": 715
+  },
+  "sampling_envelope": {
+    "type": "crjx",
+    "engine": "",
+    "mmo": 0.78,
+    "vmo_kt": 310.0,
+    "mass_kg": [
+      23188.0,
+      41640.0
+    ],
+    "alt_ft": [
+      10000.0,
+      41000.0
+    ],
+    "wing_area_m2": 77.4
+  },
+  "assumed_cas_cap": true,
+  "mmo_constraint_alt_min_ft": 30000.0,
+  "teacher_nonpositive_or_nonfinite_fraction": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "teacher_agreement": {
+    "all": {
+      "n": 16384,
+      "wape_pct": 4.24091911315918,
+      "bias_pct": 0.2870321273803711,
+      "p90_abs_pct": 10.536702156066895
+    },
+    "cruise": {
+      "n": 5731,
+      "wape_pct": 3.0236144065856934,
+      "bias_pct": 0.3031492233276367,
+      "p90_abs_pct": 6.158524513244629
+    },
+    "climb": {
+      "n": 5304,
+      "wape_pct": 4.648262977600098,
+      "bias_pct": 0.1943826675415039,
+      "p90_abs_pct": 9.94965648651123
+    },
+    "descent": {
+      "n": 5349,
+      "wape_pct": 5.653995513916016,
+      "bias_pct": 0.5244255065917969,
+      "p90_abs_pct": 16.055545806884766
+    }
+  },
+  "shape_minima": {
+    "linear_flow_mach_curvature_over_flow": 0.000290040421532467,
+    "log_mass_slope": 2.71471817541169e-05,
+    "flight_path_slope": 1.696710228919983,
+    "acceleration_slope": 0.28468525409698486,
+    "mmo_speed_elasticity": 1.379935622215271,
+    "certified_mmo_elasticity_lower_bound": 1.2237429867329173
+  },
+  "drag_rise_audit": null,
+  "onnx_max_rel_diff": 9.536747711536009e-07,
+  "drag_boundary_grid": null
+}

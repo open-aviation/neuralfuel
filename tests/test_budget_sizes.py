@@ -25,7 +25,7 @@ from neuralfuel.prep import FEATURES
 from neuralfuel.train import TrainConfig, train
 from neuralfuel.validate import validate
 
-SHARED_XS = Path(__file__).parent.parent / "models/a320/nf-a320-cfm56_5b-xs.pt"
+SHARED_RECORDER = Path(__file__).parent.parent / "models/a320/nf-a320-cfm56_5b.pt"
 # aircraft settings stored in the shared A320 models
 SHARED_A320 = {
     "mmo": 0.82,
@@ -48,15 +48,13 @@ def cfg(**kw):
 
 def test_names_and_sizes():
     assert model_name("a320", "cfm56_5b") == "nf-a320-cfm56_5b"
-    assert model_name("A320", "CFM56_5B", "xs") == "nf-a320-cfm56_5b-xs"
     assert model_name("a320") == "nf-a320"
-    assert model_name("a320", size="xs") == "nf-a320-xs"
     with pytest.raises(ValueError):
         model_name("a320", "cfm56-5b")
     with pytest.raises(ValueError):
         model_name("a320", size="huge")
-    assert SIZES == {"standard": (64, 3), "xs": (32, 3)}
-    assert size_of(64, 3) == "standard" and size_of(32, 3) == "xs"
+    assert SIZES == {"standard": (64, 3)}
+    assert size_of(64, 3) == "standard" and size_of(32, 3) == "custom"
     assert size_of(128, 3) == "custom"
 
 
@@ -158,18 +156,18 @@ def test_lr_schedule(syn_prepared):
     np.testing.assert_allclose(seen, ref, rtol=1e-6)
 
 
-def test_xs_size_and_aircraft_in_file(syn_prepared, tmp_path):
+def test_custom_size_and_aircraft_in_file(syn_prepared, tmp_path):
     blocks, windows, _ = syn_prepared
     c = cfg(max_steps=5, eval_every=5, hidden=32, aircraft=aircraft("a320", "cfm56_5b"))
     model, rec = train(blocks, windows, c, log=quiet)
-    assert rec["size"] == "xs" and rec["n_params"] == 2337
+    assert rec["size"] == "custom" and rec["n_params"] == 2337
     assert rec["aircraft"]["engine"] == "cfm56_5b" and rec["aircraft"]["mmo"] == 0.82
     save(model, tmp_path / "m.pt")
     m2 = load(tmp_path / "m.pt")
-    assert m2.aircraft == model.aircraft and m2.size == "xs"
+    assert m2.aircraft == model.aircraft and m2.size == "custom"
     rep = validate(m2, blocks, windows)
-    assert rep["model"]["size"] == "xs"
-    assert rep["model"]["name"] == "nf-a320-cfm56_5b-xs"
+    assert rep["model"]["size"] == "custom"
+    assert rep["model"]["name"] is None
     assert rep["model"]["aircraft"]["type"] == "a320"
     assert rep["constraints"]["range_boundary"]["mach"] == 0.82
 
@@ -246,7 +244,7 @@ def test_set_overrides_aerox(capsys, syn_prepared, tmp_path):
 def test_shared_model_keeps_stored_settings(capsys, syn_prepared, tmp_path):
     """A loaded shared model uses its stored aircraft settings, not aerox, and a model
     continued from it keeps them, so that it can be merged with the base."""
-    base = load(SHARED_XS)
+    base = load(SHARED_RECORDER)
     ac = base.aircraft
     assert (ac.mmo, ac.vmo_kt, ac.mass_kg, ac.alt_ft, ac.wing_area_m2) == tuple(
         SHARED_A320.values()
@@ -261,7 +259,7 @@ def test_shared_model_keeps_stored_settings(capsys, syn_prepared, tmp_path):
         "--out",
         str(tmp_path / "run"),
         "--init",
-        str(SHARED_XS),
+        str(SHARED_RECORDER),
         *("--steps", "2", "--device", "cpu", "--threads", "2"),
         *("--set", "eval_every=2", "--set", "loss.n_colloc=256"),
         *("--set", "loss.n_teacher_points=2048"),
@@ -302,40 +300,36 @@ def test_release_cli(capsys, syn_prepared, tmp_path):
     assert code == 0, out
     names = sorted(p.name for p in (tmp_path / "models").iterdir())
     assert names == sorted(
-        f"nf-a320-cfm56_5b{s}.{e}"
-        for s in ("", "-xs")
-        for e in ("pt", "onnx", "run.json", "validation.json")
+        f"nf-a320-cfm56_5b.{e}" for e in ("pt", "onnx", "run.json", "validation.json")
     )
-    for size, stem in (("standard", "nf-a320-cfm56_5b"), ("xs", "nf-a320-cfm56_5b-xs")):
-        r = out["models"][size]
-        assert r["name"] == stem and set(r["seed_val_losses"]) == {"0", "1"}
-        assert r["val_loss"] == min(r["seed_val_losses"].values())
-        m = load(tmp_path / "models" / f"{stem}.pt")
-        assert m.size == size and m.aircraft.engine == "cfm56_5b"
-        rec = json.loads((tmp_path / "models" / f"{stem}.run.json").read_text())
-        rep = json.loads((tmp_path / "models" / f"{stem}.validation.json").read_text())
-        assert rec["weights_sha256"] == rep["model"]["weights_sha256"] == state_hash(m)
-        assert rec["size"] == size and rep["model"]["name"] == stem
-        # the recorder tier, with the cruise MAPE of the test split
-        assert m.tier == rec["tier"] == rep["model"]["tier"] == "recorder"
-        cruise = rep["accuracy"]["cruise"]["MAPE_pct"]
-        assert (
-            m.accuracy
-            == rec["accuracy"]
-            == {
-                "cruise_fuel_error_pct": cruise,
-                "systematic_uncertainty_pct": None,
-                "valid_phases": ["climb", "cruise", "descent"],
-            }
-        )
+    size, stem = "standard", "nf-a320-cfm56_5b"
+    r = out["models"][size]
+    assert r["name"] == stem and set(r["seed_val_losses"]) == {"0", "1"}
+    assert r["val_loss"] == min(r["seed_val_losses"].values())
+    m = load(tmp_path / "models" / f"{stem}.pt")
+    assert m.size == size and m.aircraft.engine == "cfm56_5b"
+    rec = json.loads((tmp_path / "models" / f"{stem}.run.json").read_text())
+    rep = json.loads((tmp_path / "models" / f"{stem}.validation.json").read_text())
+    assert rec["weights_sha256"] == rep["model"]["weights_sha256"] == state_hash(m)
+    assert rec["size"] == size and rep["model"]["name"] == stem
+    # the recorder tier, with the cruise MAPE of the test split
+    assert m.tier == rec["tier"] == rep["model"]["tier"] == "recorder"
+    cruise = rep["accuracy"]["cruise"]["MAPE_pct"]
+    assert (
+        m.accuracy
+        == rec["accuracy"]
+        == {
+            "cruise_fuel_error_pct": cruise,
+            "systematic_uncertainty_pct": None,
+            "valid_phases": ["climb", "cruise", "descent"],
+        }
+    )
     code, out = run_cli(
         capsys,
         "train",
         str(prep),
         "--out",
         str(tmp_path / "run"),
-        "--size",
-        "xs",
         "--aircraft",
         "x1",
         "--steps",
@@ -361,8 +355,6 @@ def test_release_jobs_same_models(capsys, syn_prepared, tmp_path):
             str(out_dir),
             "--seeds",
             "0,1",
-            "--sizes",
-            "xs",
             "--steps",
             "4",
             "--set",
@@ -446,9 +438,7 @@ def test_release_size_follows_the_network(capsys, syn_prepared, tmp_path):
                 str(prep),
                 "--out",
                 str(tmp_path / "m"),
-                "--sizes",
-                "standard",
             ),
             *("--set", kv, "--steps", "1", "--device", "cpu"),
         )
-        assert code == 2 and "--sizes" in out["error"]
+        assert code == 2 and "standard architecture" in out["error"]

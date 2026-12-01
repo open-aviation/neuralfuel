@@ -19,6 +19,8 @@ acars = load("a320", tier="osint", engine="cfm56_5b")  # CFM56-5B ACARS fit
 pooled = load("a320", tier="osint")  # ACARS fit across engines
 ```
 
+The research catalogue also contains experimental models for the eight aircraft types represented in DGAC Acropole’s QAR training data. They use the same six inputs and require an explicit checkpoint or catalogue selection. [Acropole experiment](acropole.md)
+
 ## Inputs and output
 
 All networks and ONNX exports take the same six features in this order. The raw output is the **natural logarithm** of total fuel flow in kg/h. The Python functions `fuel_flow` and `predict` return kg/h directly. [Inference examples](use.md#python)
@@ -36,18 +38,13 @@ For example, `fuel_flow(acars, mach=0.78, alt_ft=37000, mass_kg=62000, sat_k=225
 
 Recorder training requires accurate on-board airspeed, temperature and mass. When preparing recorder data, NeuralFuel estimates geometric vertical speed from pressure-altitude rate multiplied by SAT / ISA temperature. It uses a 21-second, second-order Savitzky–Golay filter within continuous segments for derivatives. Apply the same speed and temperature conventions when building features from surveillance data. [Data preparation](data.md) · [ADS-B and Mode S inputs](use.md#inputs-from-ads-b-or-mode-s-data)
 
-## Network and sizes
+## Network architectures
 
 ![A. Five flight inputs feed the recorder MLP. Temperature supplies a separate correction. Five sketches show the recorder training penalties. B. The ACARS neural network corrects the drag-based fuel estimate used in climb, cruise and descent.](img/model.png)
 
 ### Recorder network
 
-In panel A, five inputs feed the recorder MLP: Mach number, log pressure ratio, log mass, geometric vertical speed divided by true airspeed, and the inertial acceleration term. The model standardizes these inputs and passes them through three hidden layers of softplus units. It restores the output scale, adds the fixed temperature correction (0.5 × ln θ), and returns log fuel flow. The standard and XS models are trained independently.
-
-| Size | Units per hidden layer | Fitted parameters |
-|---|---:|---:|
-| `standard` | 64 | 8,769 |
-| `xs` | 32 | 2,337 |
+In panel A, five inputs feed the recorder MLP: Mach number, log pressure ratio, log mass, geometric vertical speed divided by true airspeed, and the inertial acceleration term. The model standardizes these inputs and passes them through three hidden layers of 64 softplus units each (8,769 fitted parameters). It restores the output scale, adds the fixed temperature correction (0.5 × ln θ), and returns log fuel flow.
 
 ### Direct ACARS network
 
@@ -115,7 +112,7 @@ For example, the A320 CFM56-5B checkpoints store MMO 0.82, VMO 350 kt, mass 42,6
 
 ## File names
 
-Shared ACARS checkpoints use `nf-<type>[-<engine family>]-osint.pt`, for example `nf-a320-cfm56_5b-osint.pt`. The two recorder checkpoints are `nf-a320-cfm56_5b.pt` and `nf-a320-cfm56_5b-xs.pt`. Each ONNX export uses the same stem as its checkpoint. The loader reads the aircraft, engine, tier and size from file metadata. It accepts a type designator or a path to a `neuralfuel-weights-1` file. [Model selection](use.md#load-a-model)
+Shared ACARS checkpoints use `nf-<type>[-<engine family>]-osint.pt`, for example `nf-a320-cfm56_5b-osint.pt`. The A320 recorder checkpoint is `nf-a320-cfm56_5b.pt`. Each ONNX export uses the same stem as its checkpoint. The loader reads the aircraft, engine, tier and size from file metadata. It accepts a type designator or a path to a `neuralfuel-weights-1` file. [Model selection](use.md#load-a-model)
 
 The weights file carries the constants needed for inference. Shared files also carry aircraft settings and coverage. A custom network built with `FuelFlowNet.from_data` can be saved before training supplies this metadata. Validation then needs an aircraft type if the file omits it.
 

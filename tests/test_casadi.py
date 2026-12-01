@@ -116,7 +116,7 @@ def test_example_bounds_from_the_model_coverage():
     )
     ex = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(ex)
-    onnx_path = root / "models/a320/nf-a320-cfm56_5b-xs.onnx"
+    onnx_path = root / "models/a320/nf-a320-cfm56_5b.onnx"
     cov = copy.deepcopy(onnx_metadata(onnx_path)["coverage"])
     cov["model"]["mach"][1] = 0.74
     m, h, sar, status, _ = ex.best_range(casadi_function(onnx_path), cov, 62000.0)

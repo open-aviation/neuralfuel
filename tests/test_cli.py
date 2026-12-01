@@ -389,13 +389,17 @@ def test_cli_input_errors(capsys, cycle, tmp_path):
     out = json.loads(capsys.readouterr().out)
     assert code == 2 and out["exit_code"] == 2 and out["command"] == "export"
     assert "required" in out["error"]
-    # release takes the size from --sizes only
+    # release uses the standard architecture
     code, out = run_cli(
         capsys,
-        *("release", str(prep), "--out", str(tmp_path / "m"), "--sizes", "standard"),
+        *("release", str(prep), "--out", str(tmp_path / "m")),
         *("--set", "hidden=32", "--steps", "1", "--device", "cpu"),
     )
-    assert code == 2 and "--sizes" in out["error"] and not (tmp_path / "m").exists()
+    assert (
+        code == 2
+        and "standard architecture" in out["error"]
+        and not (tmp_path / "m").exists()
+    )
 
 
 def test_model_file_bounds(tmp_path, cycle):

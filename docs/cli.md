@@ -30,7 +30,7 @@ Exit codes:
 | [`check`](#check) | schema and physical plausibility tests after the adapter |
 | [`prep`](#prep) | build 10 s blocks, steady windows and the split |
 | [`train`](#train) | train a model on prepared data |
-| [`release`](#release) | train both sizes (best seed by validation loss), validate and export ONNX |
+| [`release`](#release) | train a recorder MLP (best seed by validation loss), validate and export ONNX |
 | [`validate`](#validate) | validation report (JSON, aggregate numbers only) |
 | [`export`](#export) | export the network to ONNX and compare with PyTorch |
 | [`contribute`](#contribute) | assemble weights, ONNX, run record and report in one folder |
@@ -89,7 +89,6 @@ Trains from scratch, or from `--init model.pt`. Writes `model.pt` and `run.json`
 | `PREP` | | folder written by `prep` |
 | `--out` | | run folder for `model.pt` and `run.json` (required) |
 | `--seed` | 0 | random seed |
-| `--size` | `standard` | `standard` (3 hidden layers of 64) or `xs` (3 hidden layers of 32) |
 | `--init` | | weights to continue from (`model.pt`) |
 | `--no-protect` | off | with `--init`: no protection against forgetting (`loss.teacher=0`) |
 | `--aircraft` | `a320` | aircraft type; ignored with `--init` |
@@ -110,7 +109,7 @@ Exit codes: 0, 2 (no prepared data or no `prep.json`, a missing or invalid weigh
 
 `neuralfuel release PREP --out DIR [options] [--json]`
 
-Trains conventional MLPs from prepared flight data. The shared ACARS interval models use a separate [training method](training.md#direct-acars-interval-training) and ship in one size. For each size in `--sizes`, the command trains one model per seed, keeps the one with the lowest validation loss per size, validates it on the test split (with the preparation settings of `PREP/prep.json`) and exports it to ONNX. Writes `nf-<type>[-<engine>][-osint][-xs]` `.pt`, `.onnx`, `.run.json` and `.validation.json` into `DIR`. It sets the tier and the accuracy statement of each model (see "Tiers" in [model.md](model.md)) in the `.pt` file, the ONNX metadata and the run record; the cruise fuel error of a `recorder` model is the cruise MAPE of its test split. The file name and the size label come from the trained network. The validation of `release` does not run the surveillance-input test; `validate --surveillance` on a kept model adds it. Do not write to `models/`. The output has `notes`, with one note for each kept model that was trained without the drag-rise term P7 (with the reason).
+Trains conventional MLPs from prepared flight data. The shared ACARS interval models use a separate [training method](training.md#direct-acars-interval-training) and ship in one size. The command trains a 3 × 64 MLP per seed, keeps the one with the lowest validation loss, validates it on the test split (with the preparation settings of `PREP/prep.json`) and exports it to ONNX. Writes `nf-<type>[-<engine>][-osint]` `.pt`, `.onnx`, `.run.json` and `.validation.json` into `DIR`. It sets the tier and the accuracy statement of each model (see "Tiers" in [model.md](model.md)) in the `.pt` file, the ONNX metadata and the run record; the cruise fuel error of a `recorder` model is the cruise MAPE of its test split. The file name and the size label come from the trained network. The validation of `release` does not run the surveillance-input test; `validate --surveillance` on a kept model adds it. Do not write to `models/`. The output has `notes`, with one note for each kept model that was trained without the drag-rise term P7 (with the reason).
 
 | option | default | meaning |
 |---|---|---|
@@ -118,7 +117,6 @@ Trains conventional MLPs from prepared flight data. The shared ACARS interval mo
 | `--out` | | folder of the files (required) |
 | `--seeds` | `0` | comma-separated seeds |
 | `--jobs` | `1` | trainings that run at the same time, one process each; the number of CPU cores in use is about `--jobs` x `--threads`; the models are the same as with `--jobs 1` |
-| `--sizes` | `standard,xs` | comma-separated sizes; the only way to set the network size |
 | `--aircraft` | `a320` | aircraft type |
 | `--engine` | | engine family, for example `cfm56_5b` |
 | `--steps` | 19500 | budget in update steps |
@@ -133,7 +131,7 @@ Trains conventional MLPs from prepared flight data. The shared ACARS interval mo
 | `--systematic-uncertainty-pct` | | systematic uncertainty (the uncertainty of the fuel-flow level) in %; required with `--tier osint` |
 | `--valid-phases` | `climb,cruise,descent` | comma-separated phases in which the model is valid; `climb,cruise` with `--tier osint` |
 
-Exit codes: 0, 1 (an ONNX file differs from PyTorch by 1e-4 or more in relative fuel flow, or by a value that is not finite), 2 (bad input, an unknown size, `--set hidden` or `--set layers`, `--tier osint` without `--cruise-fuel-error-pct` and `--systematic-uncertainty-pct`, a negative or non-finite percentage, an unknown or repeated phase in `--valid-phases`).
+Exit codes: 0, 1 (an ONNX file differs from PyTorch by 1e-4 or more in relative fuel flow, or by a value that is not finite), 2 (bad input, `--set hidden` or `--set layers`, `--tier osint` without `--cruise-fuel-error-pct` and `--systematic-uncertainty-pct`, a negative or non-finite percentage, an unknown or repeated phase in `--valid-phases`).
 
 ### validate
 

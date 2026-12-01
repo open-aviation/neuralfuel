@@ -15,17 +15,16 @@ def test_joint_catalogue_has_one_size_per_configuration():
     models = Path(__file__).parents[1] / "models"
     paths = sorted(models.glob("*/*-osint.pt"))
     assert len(paths) == 20 and len({p.parent for p in paths}) == 16
-    assert not list(models.glob("*/*-osint-xs.*"))
     for path in paths:
         m = load(path)
         assert isinstance(m, JointFuelFlowNet)
         assert m.size == "standard"
-        with pytest.raises(ValueError, match="size 'xs'"):
+        with pytest.raises(ValueError, match="size 'custom'"):
             load(
                 m.aircraft.type,
                 tier="osint",
                 engine=m.aircraft.engine,
-                size="xs",
+                size="custom",
                 models=models,
             )
 

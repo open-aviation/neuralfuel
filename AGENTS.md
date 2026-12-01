@@ -21,7 +21,7 @@ Measured on 16 CPU cores. Set the timeout of a command above these values.
 | `train` with the default 19,500 steps, one model | about 10 minutes on a CPU, about 3 minutes on a GPU |
 | `train --steps 2000` | about 1 minute on a CPU |
 | `merge --method combine` | about 10 minutes on a CPU |
-| `release --seeds 0,1,2` | 6 trainings (3 seeds, 2 sizes) plus validation; `--jobs 6` runs them at the same time |
+| `release --seeds 0,1,2` | 3 training runs and validation of the best seed; `--jobs 3` runs the seeds in parallel |
 
 A short step count (`--steps 2000`) is allowed only to test the workflow, for example on the synthetic data. Never use it for a contribution or a release.
 
@@ -90,7 +90,7 @@ Run every command from the repository root with `uv run`. Add `--json` when you 
    uv run neuralfuel train work/prep --out work/run --seed 0 --aircraft a320 --engine cfm56_5b --device auto --json
    ```
 
-   The budget is 19,500 update steps for every dataset size; do not lower it for a small dataset. `--size xs` trains the small size (3 layers of 32). The default aircraft settings come from the aerox library (MMO, VMO, OEW to MTOW, 10,000 ft to the ceiling, wing area). For a type that aerox does not have, or a value that aerox does not have (`train` stops with "envelope values missing"), ask the user for the missing values (maximum operating Mach and CAS, mass and altitude ranges, reference wing area) and give them with `--set aircraft.mmo=...` and so on; a value given with `--set` overrides the aerox value (`aircraft.wing_area_m2` is optional; without it the data coverage has no lift coefficient). The drag-rise term P7 is on by default for a type that aerox has with a drag model with wave drag. For another type the training runs without P7 and the output has the note `drag-rise term P7 off: <reason>` (also in `drag_rise_note` of the run record); this is not an error. Tell the user about the note. Do not set `loss.drag_rise`. To train and validate both sizes in one call, with the release file names (`nf-<type>[-<engine family>][-xs]`):
+   The budget is 19,500 update steps for every dataset size; do not lower it for a small dataset. The default aircraft settings come from the aerox library (MMO, VMO, OEW to MTOW, 10,000 ft to the ceiling, wing area). For a type that aerox does not have, or a value that aerox does not have (`train` stops with "envelope values missing"), ask the user for the missing values (maximum operating Mach and CAS, mass and altitude ranges, reference wing area) and give them with `--set aircraft.mmo=...` and so on; a value given with `--set` overrides the aerox value (`aircraft.wing_area_m2` is optional; without it the data coverage has no lift coefficient). The drag-rise term P7 is on by default for a type that aerox has with a drag model with wave drag. For another type the training runs without P7 and the output has the note `drag-rise term P7 off: <reason>` (also in `drag_rise_note` of the run record); this is not an error. Tell the user about the note. Do not set `loss.drag_rise`. To select and validate a recorder model, with the release file names (`nf-<type>[-<engine family>]`):
 
    ```sh
    uv run neuralfuel release work/prep --out work/models --aircraft a320 --engine cfm56_5b --seeds 0,1,2 --json

@@ -93,13 +93,13 @@ The [catalogue](../models/README.md) lists held-out results for each type. Aircr
 
 | Target | Types | Observations | Mean absolute percentage error |
 |---|---:|---:|---:|
-| Cruise flow | 23 | 95,677 | 1.96% |
+| Cruise flow | 23 | 95,322 | 1.92% |
 | Climb flow | 8 | 7,253 | 3.12% |
-| Descent flow | 8 | 1,004 | 10.50% |
+| Descent flow | 8 | 1,004 | 10.39% |
 | Cruise burn | 18 | 52,001 | 11.15% |
 | Climb burn | 18 | 14,333 | 13.69% |
-| Descent burn | 18 | 14,008 | 21.59% |
+| Descent burn | 18 | 14,008 | 21.62% |
 
 Each observation has equal weight within a row. Intervals can span multiple phases. Burn error cannot establish instantaneous descent accuracy. The test set was reused for comparisons. Descent remains experimental. Check each model's supported phases before use.
 
-All 30 defaults had less than 1% violations on each of the P1, P2, P3 and P6 grids. The largest rate was 0.74%. P7 was disabled. The energy sweep holds acceleration at zero. These checks cover sampled states only. Each model ships with a check record and an ONNX export.
+All 30 defaults had less than 1% violations on each of the P1, P2, P3 and P6 grids. The largest rate was 0.91%. P7 was disabled. The energy sweep holds acceleration at zero. These checks cover sampled states only. Each model ships with a check record and an ONNX export.

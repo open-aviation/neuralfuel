@@ -10,9 +10,9 @@
 
 | Measurement | Phase | Samples | Aircraft | Mean absolute percentage error | Mean signed percentage error |
 |---|---|---:|---:|---:|---:|
-| Direct flow | cruise | 2,170 | 11 | 2.01% | -1.27% |
-| Interval burn | climb | 118 | 1 | 9.38% | -0.75% |
-| Interval burn | cruise | 166 | 1 | 6.41% | +0.65% |
-| Interval burn | descent | 608 | 1 | 11.16% | +0.44% |
+| Direct flow | cruise | 2,170 | 11 | 1.93% | -1.01% |
+| Interval burn | climb | 118 | 1 | 9.34% | -0.61% |
+| Interval burn | cruise | 166 | 1 | 6.45% | +1.03% |
+| Interval burn | descent | 608 | 1 | 11.21% | +0.74% |
 
-Whole aircraft were held out across sources. Interval burn measures accumulated fuel use and cannot establish instantaneous flow accuracy. [Training and validation](../../docs/training.md#direct-acars-interval-training)
+FMC reports marked `CRS` were excluded from all splits. Whole aircraft were held out across sources. Interval burn measures accumulated fuel use and cannot establish instantaneous flow accuracy. [Training and validation](../../docs/training.md#direct-acars-interval-training)

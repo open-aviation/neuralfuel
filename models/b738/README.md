@@ -10,15 +10,15 @@
 
 | Measurement | Phase | Samples | Aircraft | Mean absolute percentage error | Mean signed percentage error |
 |---|---|---:|---:|---:|---:|
-| Direct flow | climb | 9 | 6 | 3.51% | +0.87% |
-| Direct flow | cruise | 8,696 | 109 | 1.86% | +0.55% |
-| Direct flow | descent | 1 | 1 | 8.94% | +8.94% |
-| Direct flow | takeoff | 1 | 1 | 22.41% | +22.41% |
-| Interval burn | climb | 1,201 | 5 | 7.32% | -0.23% |
-| Interval burn | cruise | 1,094 | 7 | 9.58% | -1.61% |
-| Interval burn | descent | 2,772 | 5 | 11.70% | +1.25% |
+| Direct flow | climb | 9 | 6 | 3.51% | -1.56% |
+| Direct flow | cruise | 8,695 | 109 | 1.86% | +0.58% |
+| Direct flow | descent | 1 | 1 | 12.47% | +12.47% |
+| Direct flow | takeoff | 1 | 1 | 20.63% | +20.63% |
+| Interval burn | climb | 1,201 | 5 | 7.35% | -0.27% |
+| Interval burn | cruise | 1,094 | 7 | 9.57% | -1.54% |
+| Interval burn | descent | 2,772 | 5 | 11.77% | +1.29% |
 
-Takeoff is outside the supported phases. Whole aircraft were held out across sources. Interval burn measures accumulated fuel use and cannot establish instantaneous flow accuracy. [Training and validation](../../docs/training.md#direct-acars-interval-training)
+Takeoff is outside the supported phases. FMC reports marked `CRS` were excluded from all splits. Whole aircraft were held out across sources. Interval burn measures accumulated fuel use and cannot establish instantaneous flow accuracy. [Training and validation](../../docs/training.md#direct-acars-interval-training)
 
 ## Acropole distilled
 

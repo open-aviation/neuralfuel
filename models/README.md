@@ -20,14 +20,14 @@ The [fleet figure](../docs/img/fleet_accuracy.png) summarizes direct fuel-flow e
 | [B37M](b37m/README.md) | Direct flow | cruise | 0.14% |
 | [B38M](b38m/README.md) | Direct flow and interval burn | cruise | 0.22% |
 | [B39M](b39m/README.md) | Direct flow | cruise | 0.67% |
-| [B737](b737/README.md) | Direct flow and interval burn | climb, cruise | 0.30% |
-| [B738](b738/README.md) | Direct flow and interval burn | climb, cruise | 0.44% |
-| [B739](b739/README.md) | Direct flow and interval burn | climb, cruise | 0.36% |
+| [B737](b737/README.md) | Direct flow and interval burn | climb, cruise | 0.91% |
+| [B738](b738/README.md) | Direct flow and interval burn | climb, cruise | 0.50% |
+| [B739](b739/README.md) | Direct flow and interval burn | climb, cruise | 0.55% |
 | [B744](b744/README.md) | Direct flow and interval burn | cruise | 0.05% |
 | [B748](b748/README.md) | Direct flow | cruise | 0.01% |
 | [B752](b752/README.md) | Direct flow | climb, cruise | 0.00% |
-| [B763](b763/README.md) | Direct flow | climb, cruise | 0.05% |
-| [B764](b764/README.md) | Direct flow | cruise | 0.38% |
+| [B763](b763/README.md) | Direct flow | climb, cruise | 0.04% |
+| [B764](b764/README.md) | Direct flow | cruise | 0.30% |
 | [B772](b772/README.md) | Direct flow and interval burn | climb, cruise | 0.17% |
 | [B77W](b77w/README.md) | Interval burn | climb, cruise | 0.22% |
 | [B788](b788/README.md) | Direct flow | cruise | 0.37% |

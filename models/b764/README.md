@@ -10,8 +10,8 @@
 
 | Measurement | Phase | Samples | Aircraft | Mean absolute percentage error | Mean signed percentage error |
 |---|---|---:|---:|---:|---:|
-| Direct flow | climb | 4 | 3 | 9.75% | +8.07% |
-| Direct flow | cruise | 31 | 4 | 3.01% | +0.08% |
-| Direct flow | descent | 6 | 1 | 57.96% | -57.96% |
+| Direct flow | climb | 4 | 3 | 7.95% | +7.71% |
+| Direct flow | cruise | 28 | 3 | 2.21% | +0.32% |
+| Direct flow | descent | 6 | 1 | 57.75% | -57.75% |
 
-Whole aircraft were held out across sources. [Training and validation](../../docs/training.md#direct-acars-interval-training)
+FMC reports marked `CRS` were excluded from all splits. Whole aircraft were held out across sources. [Training and validation](../../docs/training.md#direct-acars-interval-training)

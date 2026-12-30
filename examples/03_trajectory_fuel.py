@@ -92,7 +92,7 @@ def burned(time_s, ff_kgh):
 
 
 def main():
-    model = load(MODEL)
+    model = load(MODEL, tier="recorder")
     s = profile()
     n = len(s["time_s"])
     print(

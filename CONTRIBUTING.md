@@ -2,7 +2,9 @@
 
 You contribute a model, not data. You train on your own flight data on your own computer, and you send the trained model and its aggregate records in a pull request. The method is in [`docs/model.md`](docs/model.md), the federated workflow in [`docs/federated.md`](docs/federated.md). An AI coding agent can do the steps with [`AGENTS.md`](AGENTS.md).
 
-![One federated round: users train on private data and share only the model weights, the run record and the validation report](docs/img/federated_round.png)
+For continued training, pass a recorder checkpoint such as `models/a320/nf-a320-cfm56_5b.pt` to `train --init`. The pooled ACARS models share the MLP architecture but cannot initialize a federated round.
+
+![One federated round with a recorder MLP. Users train on private data and share only the model weights, the run record and the validation report](docs/img/federated_round.png)
 
 ## Contribute a model
 

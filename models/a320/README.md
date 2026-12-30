@@ -1,9 +1,29 @@
 # A320 models
 
-This folder holds the shared neuralfuel models of the A320:
+## Default ACARS model
 
-- `load("a320")` selects the CFM56-5B recorder model. The sections from “Files” to “Limits” describe this fit.
-- Three ACARS models (`osint`) cover all engines together, CFM56-5B and V2500. Use `load("a320", tier="osint")` for the pooled model, or add `engine="cfm56_5b"` or `engine="v2500"` for a specific family. [ACARS model files and results](#osint-tier-models)
+`load("a320")` selects the pooled 3 × 64 MLP. Use `tier="osint"` to select it explicitly. Supported phases within the model envelope are **climb, cruise**. Descent is experimental.
+
+[PyTorch](nf-a320-osint.pt) · [ONNX](nf-a320-osint.onnx) · [Training record](nf-a320-osint.run.json) · [Physical checks](nf-a320-osint.check.json)
+
+### Held-out accuracy
+
+| Measurement | Phase | Samples | Aircraft | Mean absolute percentage error | Mean signed percentage error |
+|---|---|---:|---:|---:|---:|
+| Direct flow | climb | 5,741 | 333 | 3.00% | +0.59% |
+| Direct flow | cruise | 8,841 | 309 | 2.57% | +0.52% |
+| Direct flow | descent | 135 | 38 | 16.54% | +4.17% |
+| Interval burn | climb | 4,370 | 25 | 13.89% | +1.04% |
+| Interval burn | cruise | 12,509 | 29 | 12.60% | +4.00% |
+| Interval burn | descent | 2,569 | 28 | 28.34% | +1.90% |
+
+Whole aircraft were held out across sources. Interval burn measures accumulated fuel use and cannot establish instantaneous flow accuracy. [Training and validation](../../docs/training.md#direct-acars-interval-training)
+
+## Recorder model
+
+![Predicted and measured A320 CFM56-5B fuel flow on recorder test blocks and fuel errors per flight.](../../docs/img/accuracy.png)
+
+These results cover 110 recorder test flights. The ACARS results above use a separate test set.
 
 For the recorder model, all numbers below come from the run record (`.run.json`) and the validation report (`.validation.json`), unless stated otherwise. How to use the models: [`docs/use.md`](../../docs/use.md) and [`examples/`](../../examples/README.md). The inputs, the method and the tests are explained in [`docs/model.md`](../../docs/model.md) and [`docs/validation.md`](../../docs/validation.md).
 
@@ -11,7 +31,7 @@ For the recorder model, all numbers below come from the run record (`.run.json`)
 
 | file | content | load |
 |---|---|---|
-| `nf-a320-cfm56_5b.pt` | standard size, PyTorch weights with the standardization, the temperature rule, the aircraft settings and the coverage; tier `recorder` | `neuralfuel.model.load("a320")` |
+| `nf-a320-cfm56_5b.pt` | standard size, PyTorch weights with the standardization, the temperature rule, the aircraft settings and the coverage; tier `recorder` | `neuralfuel.model.load("a320", tier="recorder")` |
 | `nf-a320-cfm56_5b.onnx` | the same network as ONNX; the aircraft settings and the coverage are in the metadata | `onnxruntime.InferenceSession("models/a320/nf-a320-cfm56_5b.onnx")`, or CasADi: `neuralfuel.inference.casadi_function("models/a320/nf-a320-cfm56_5b.onnx")` |
 | `nf-a320-cfm56_5b.run.json` | run record: training settings, data counts, coverage, weights hash | JSON |
 | `nf-a320-cfm56_5b.validation.json` | validation report on the test split | JSON |
@@ -20,7 +40,7 @@ For the recorder model, all numbers below come from the run record (`.run.json`)
 from neuralfuel.model import load
 from neuralfuel.inference import fuel_flow
 
-model = load("a320")
+model = load("a320", tier="recorder")
 fuel_flow(model, mach=0.78, alt_ft=37000, mass_kg=62000, sat_k=225.0)  # kg/h
 ```
 
@@ -234,85 +254,6 @@ Best-range Mach of the recorder model in level flight at ISA +10 K (search MMO -
 - The model comes from one dataset with two aircraft. Other aircraft, engines and operations can differ.
 - The high-Mach behaviour above the data Mach limit (0.786 in level flight) comes from the aerox drag model and the assumption that TSFC does not decrease with Mach (constraint P7), not from data. The same holds for the condition P6 at the MMO.
 - The accuracy above holds in the data coverage. In the model coverage only, the model follows the physical constraints but lacks validation against data; predictions outside model coverage are extrapolations. Check states with `predict(model, x, coverage=True)`.
-
-## OSINT-tier models
-
-Each ACARS model uses measured fuel burn to learn how much fuel an aircraft needs to maintain steady flight and how much extra it needs to climb or accelerate. Clean climb and cruise are supported within the model’s coverage. Descent is experimental. Below −300 ft/min the model returns a fuel-flow estimate with the coverage label `outside`. [Training method](../../docs/training.md#direct-acars-interval-training)
-
-Training, validation and test sets contain different aircraft. Counts in parentheses are aircraft per phase. Load-sheet share is the fraction of training intervals with a reported zero-fuel weight. The error tables give mean absolute percentage error (MAPE) against measured burn, weighting either each test interval or each test aircraft equally.
-
-### All engines
-
-Load this model with `load("a320", tier="osint")`.
-
-| Phase | Train intervals (aircraft) | Validation intervals (aircraft) | Test intervals (aircraft) | Load-sheet share |
-|---|---:|---:|---:|---:|
-| Climb | 20,627 (111) | 4,362 (25) | 4,190 (19) | 1.2% |
-| Cruise | 57,927 (135) | 12,283 (27) | 12,659 (27) | 0.3% |
-| Descent | 11,977 (113) | 2,636 (28) | 2,531 (24) | 0.0% |
-
-| Phase | Interval-weighted MAPE | Aircraft-weighted MAPE |
-|---|---:|---:|
-| Climb | 14.1% | 11.1% |
-| Cruise | 11.6% | 9.0% |
-| Descent (experimental) | 26.7% | 20.6% |
-
-[PyTorch](nf-a320-osint.pt) · [ONNX](nf-a320-osint.onnx) · [Training record](nf-a320-osint.run.json) · [Model checks](nf-a320-osint.check.json)
-
-### CFM56-5B
-
-Load this model with `load("a320", tier="osint", engine="cfm56_5b")`.
-
-| Phase | Train intervals (aircraft) | Validation intervals (aircraft) | Test intervals (aircraft) | Load-sheet share |
-|---|---:|---:|---:|---:|
-| Climb | 9,257 (78) | 2,193 (15) | 1,919 (14) | 2.4% |
-| Cruise | 36,238 (79) | 8,213 (16) | 7,522 (17) | 0.4% |
-| Descent | 5,459 (83) | 1,231 (19) | 1,098 (15) | 0.0% |
-
-| Phase | Interval-weighted MAPE | Aircraft-weighted MAPE |
-|---|---:|---:|
-| Climb | 14.7% | 11.7% |
-| Cruise | 12.1% | 10.8% |
-| Descent (experimental) | 30.8% | 32.2% |
-
-[PyTorch](nf-a320-cfm56_5b-osint.pt) · [ONNX](nf-a320-cfm56_5b-osint.onnx) · [Training record](nf-a320-cfm56_5b-osint.run.json) · [Model checks](nf-a320-cfm56_5b-osint.check.json)
-
-### V2500
-
-Load this model with `load("a320", tier="osint", engine="v2500")`.
-
-| Phase | Train intervals (aircraft) | Validation intervals (aircraft) | Test intervals (aircraft) | Load-sheet share |
-|---|---:|---:|---:|---:|
-| Climb | 10,052 (26) | 2,275 (5) | 2,097 (4) | 0.0% |
-| Cruise | 17,640 (45) | 3,924 (9) | 3,601 (9) | 0.0% |
-| Descent | 6,026 (26) | 1,347 (5) | 1,191 (4) | 0.0% |
-
-| Phase | Interval-weighted MAPE | Aircraft-weighted MAPE |
-|---|---:|---:|
-| Climb | 17.5% | 15.9% |
-| Cruise | 16.1% | 10.8% |
-| Descent (experimental) | 19.9% | 17.3% |
-
-[PyTorch](nf-a320-v2500-osint.pt) · [ONNX](nf-a320-v2500-osint.onnx) · [Training record](nf-a320-v2500-osint.run.json) · [Model checks](nf-a320-v2500-osint.check.json)
-
-### Independent A320 CFM56-5B recorder comparison
-
-All models below were evaluated on the same clean-flight recorder test blocks at or above 10,000 ft. Climb has 12,669 blocks, cruise 44,689 and descent 7,170. The table gives pointwise MAPE over all selected blocks, including those outside the ACARS coverage. The ACARS models used no recorder labels for fitting.
-
-| Model | Climb | Cruise | Descent |
-|---|---:|---:|---:|
-| Joint ACARS | 6.30% | 1.96% | 22.81% |
-| Conventional direct MLP, standard | 8.10% | 2.94% | 38.35% |
-| [AeroX 0.8 cruise-calibrated correction factor](https://github.com/open-aviation/aerox/blob/main/docs/fuel.md) | 1.98% | 2.13% | 42.96% |
-| Recorder standard | 1.23% | 1.76% | 7.03% |
-
-The joint ACARS fit uses seed 41. Descent remains experimental despite the improvement on these two recorder aircraft.
-
-### Interpreting coverage
-
-The run record reports the central 98% of training interval midpoints for each input and phase. Temperature can be reconstructed from ISA when a report lacks it. Cruise inputs use zero vertical speed and acceleration. Climb and descent use endpoint differences, which can hide changes in thrust or level segments between reports. Held-out burn is integrated along the observed path where available and from the report endpoints otherwise.
-
-The check record includes the observed shape-constraint violations and the ONNX comparison. The model metadata leaves pointwise cruise error and systematic uncertainty unquantified. [Coverage and inference](../../docs/use.md#coverage)
 
 ## Acropole distilled
 

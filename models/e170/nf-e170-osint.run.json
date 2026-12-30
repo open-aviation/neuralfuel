@@ -1,0 +1,311 @@
+{
+  "validation": 0.015484839771264405,
+  "step": 7000,
+  "seed": 42,
+  "energy_weight": 0.3,
+  "steps": 19500,
+  "method": "snapshot",
+  "type": "E170",
+  "geometry_proxy": false,
+  "split": "aircraft",
+  "weights_sha256": "d613a4bbc89c49bd25913e680c78e66ee024a01d459e8db44a464a4be7e82d78",
+  "regularized_descent": false,
+  "coverage": {
+    "format": "neuralfuel-coverage-1",
+    "data": {
+      "quantiles": [
+        0.01,
+        0.99
+      ],
+      "phase_rule": {
+        "level_fpm": 300.0,
+        "cruise_alt_ft": 25000.0
+      },
+      "phases": {
+        "all": {
+          "blocks": 4362,
+          "mach": [
+            0.6290212136507034,
+            0.7999820113182068
+          ],
+          "alt_ft": [
+            20053.399312853915,
+            37095.73987584385
+          ],
+          "mass_kg": [
+            26023.655810481778,
+            34541.62746288965
+          ],
+          "wd_t": [
+            65.16630281958368,
+            145.50692929962904
+          ],
+          "dT_isa_k": [
+            -7.068130667525561,
+            16.195401725129443
+          ],
+          "sin_gamma": [
+            -6.421407208652904e-16,
+            4.012345612360437e-16
+          ],
+          "acc_in": [
+            -0.0050894617615267635,
+            0.0051371722714975525
+          ]
+        },
+        "climb": {
+          "blocks": 0,
+          "mach": null,
+          "alt_ft": null,
+          "mass_kg": null,
+          "wd_t": null,
+          "dT_isa_k": null,
+          "sin_gamma": null,
+          "acc_in": null
+        },
+        "level": {
+          "blocks": 4362,
+          "mach": [
+            0.6290212136507034,
+            0.7999820113182068
+          ],
+          "alt_ft": [
+            20053.399312853915,
+            37095.73987584385
+          ],
+          "mass_kg": [
+            26023.655810481778,
+            34541.62746288965
+          ],
+          "wd_t": [
+            65.16630281958368,
+            145.50692929962904
+          ],
+          "dT_isa_k": [
+            -7.068130667525561,
+            16.195401725129443
+          ],
+          "sin_gamma": [
+            -6.421407208652904e-16,
+            4.012345612360437e-16
+          ],
+          "acc_in": [
+            -0.0050894617615267635,
+            0.0051371722714975525
+          ]
+        },
+        "descent": {
+          "blocks": 0,
+          "mach": null,
+          "alt_ft": null,
+          "mass_kg": null,
+          "wd_t": null,
+          "dT_isa_k": null,
+          "sin_gamma": null,
+          "acc_in": null
+        }
+      },
+      "cruise": {
+        "windows": 0,
+        "max_wd_t": null,
+        "max_cl": null
+      },
+      "wing_area_m2": 72.72
+    },
+    "data_source": "training data",
+    "model": {
+      "mach": [
+        0.45,
+        0.82
+      ],
+      "cas_kt": [
+        180.0,
+        320.0
+      ],
+      "alt_ft": [
+        10000.0,
+        41000.0
+      ],
+      "mass_kg": [
+        21140.0,
+        38600.0
+      ],
+      "dT_isa_k": [
+        -15.0,
+        25.0
+      ],
+      "eps": [
+        -0.005,
+        0.08
+      ],
+      "sin_gamma": [
+        -0.08,
+        0.08
+      ],
+      "acc_in": [
+        -0.08,
+        0.08
+      ],
+      "min_vs_fpm": -300.0
+    }
+  },
+  "local_data_coverage": {
+    "quantiles": [
+      0.01,
+      0.99
+    ],
+    "phase_rule": {
+      "level_fpm": 300.0,
+      "cruise_alt_ft": 25000.0
+    },
+    "phases": {
+      "all": {
+        "blocks": 4362,
+        "mach": [
+          0.6290212136507034,
+          0.7999820113182068
+        ],
+        "alt_ft": [
+          20053.399312853915,
+          37095.73987584385
+        ],
+        "mass_kg": [
+          26023.655810481778,
+          34541.62746288965
+        ],
+        "wd_t": [
+          65.16630281958368,
+          145.50692929962904
+        ],
+        "dT_isa_k": [
+          -7.068130667525561,
+          16.195401725129443
+        ],
+        "sin_gamma": [
+          -6.421407208652904e-16,
+          4.012345612360437e-16
+        ],
+        "acc_in": [
+          -0.0050894617615267635,
+          0.0051371722714975525
+        ]
+      },
+      "climb": {
+        "blocks": 0,
+        "mach": null,
+        "alt_ft": null,
+        "mass_kg": null,
+        "wd_t": null,
+        "dT_isa_k": null,
+        "sin_gamma": null,
+        "acc_in": null
+      },
+      "level": {
+        "blocks": 4362,
+        "mach": [
+          0.6290212136507034,
+          0.7999820113182068
+        ],
+        "alt_ft": [
+          20053.399312853915,
+          37095.73987584385
+        ],
+        "mass_kg": [
+          26023.655810481778,
+          34541.62746288965
+        ],
+        "wd_t": [
+          65.16630281958368,
+          145.50692929962904
+        ],
+        "dT_isa_k": [
+          -7.068130667525561,
+          16.195401725129443
+        ],
+        "sin_gamma": [
+          -6.421407208652904e-16,
+          4.012345612360437e-16
+        ],
+        "acc_in": [
+          -0.0050894617615267635,
+          0.0051371722714975525
+        ]
+      },
+      "descent": {
+        "blocks": 0,
+        "mach": null,
+        "alt_ft": null,
+        "mass_kg": null,
+        "wd_t": null,
+        "dT_isa_k": null,
+        "sin_gamma": null,
+        "acc_in": null
+      }
+    },
+    "cruise": {
+      "windows": 0,
+      "max_wd_t": null,
+      "max_cl": null
+    },
+    "wing_area_m2": 72.72
+  },
+  "accuracy": {
+    "cruise_fuel_error_pct": 1.6207133531570435,
+    "systematic_uncertainty_pct": null,
+    "valid_phases": [
+      "cruise"
+    ]
+  },
+  "heldout": {
+    "snapshot_cruise": {
+      "n": 933,
+      "mape": 1.6207133531570435,
+      "bias": 0.06480635702610016,
+      "median_ape": 1.4240573644638062
+    }
+  },
+  "candidates": [
+    {
+      "seed": 42,
+      "validation": 0.015484839771264405,
+      "step": 7000,
+      "passed": true
+    },
+    {
+      "seed": 44,
+      "validation": 0.015581361690937663,
+      "step": 14500
+    },
+    {
+      "seed": 43,
+      "validation": 0.015661662664773868,
+      "step": 6000
+    }
+  ],
+  "counts": {
+    "test": {
+      "snapshot": {
+        "cruise": {
+          "n": 933,
+          "aircraft": 19
+        }
+      }
+    },
+    "val": {
+      "snapshot": {
+        "cruise": {
+          "n": 937,
+          "aircraft": 20
+        }
+      }
+    },
+    "train": {
+      "snapshot": {
+        "cruise": {
+          "n": 4362,
+          "aircraft": 45
+        }
+      }
+    }
+  }
+}

@@ -27,6 +27,16 @@ Optional dependency groups:
 
 `uv run --group NAME ...` installs a group for one command.
 
+## Use a default model
+
+Run the [A320 prediction example](../examples/01_predict.py) from the repository root.
+
+```sh
+uv run python examples/01_predict.py
+```
+
+`load("a320")` selects the pooled ACARS model and issues a coverage warning. The example requests the same model explicitly with `tier="osint"`. Use `tier="recorder"` for the separate CFM56-5B recorder model. See [model selection](use.md#load-a-model) for details.
+
 ## Quick start with synthetic data
 
 The package contains a generator for an artificial dataset. **The synthetic data is not real flight data.** It comes from a parabolic drag polar with a compressibility term, a thrust-specific fuel consumption law, an idle floor and measurement noise (`src/neuralfuel/synthetic.py`). It uses a raw format that differs from the schema on purpose, so the cycle also runs the `synthetic` adapter (see [data.md](data.md)).

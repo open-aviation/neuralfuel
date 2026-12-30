@@ -112,7 +112,7 @@ def main():
     # Shared model, public.
     sx0, sw, sy = 1, 15, 22.5
     box(ax, sx0, sy - 6, sw, 12, BLUE)
-    ax.text(sx0 + sw / 2, sy + 1.4, "Shared model", ha="center", **TEXT,
+    ax.text(sx0 + sw / 2, sy + 1.4, "Recorder MLP", ha="center", **TEXT,
             fontweight="semibold")  # fmt: skip
     ax.text(sx0 + sw / 2, sy - 2.4, "public", ha="center", color=INK2, fontsize=9.5)
 
@@ -179,7 +179,7 @@ def main():
     ax.text(
         mx0 - 2,
         yb - 0.8,
-        "next shared model, next round",
+        "next recorder model",
         ha="right",
         va="top",
         color=BLUE,

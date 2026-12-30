@@ -15,7 +15,7 @@ import torch
 from neuralfuel.aggregate import average, merge_record_path, save_merged
 from neuralfuel.inference import export_onnx, onnx_metadata
 from neuralfuel.losses import model_loss_config
-from neuralfuel.model import load, read_meta, state_hash
+from neuralfuel.model import FuelFlowNet, load, read_meta, state_hash
 from neuralfuel.privacy import find_identifiers
 from neuralfuel.quality import NEEDS_BASE
 from neuralfuel.support import (
@@ -111,25 +111,42 @@ def test_shared_model_coverage(path):
         assert cov["data"]["phases"]["climb"]["blocks"] > 0
         assert "distil_operation" not in rec
         return
-    assert cov["data_source"] == "ACARS intervals"
-    assert model.teacher is None and rec["method"] == "direct ACARS interval burn"
+    assert cov["data_source"] == (
+        "ACARS intervals" if rec["method"] == "interval" else "training data"
+    )
+    assert model.teacher is None and rec["method"] in {
+        "snapshot",
+        "interval",
+        "snapshot+interval",
+    }
     assert rec["accuracy"] == model.accuracy
-    assert rec["regularized_descent"]
-    for p, group in (("climb", "climb"), ("level", "cruise"), ("descent", "descent")):
-        assert (
-            cov["data"]["phases"][p]["blocks"]
-            == rec["counts"]["train"][group]["intervals"]
+    assert rec["regularized_descent"] == ("interval" in rec["method"])
+    assert rec["accuracy"]["cruise_fuel_error_pct"] == rec["heldout"].get(
+        "snapshot_cruise", {}
+    ).get("mape")
+    for source in rec["method"].split("+"):
+        assert rec["heldout"][source + "_cruise"]["n"] > 0
+        for phase, counts in rec["counts"]["test"][source].items():
+            assert counts["n"] == rec["heldout"][source + "_" + phase]["n"]
+    for phase, label in [
+        ("level", "cruise"),
+        ("climb", "climb"),
+        ("descent", "descent"),
+    ]:
+        assert cov["data"]["phases"][phase]["blocks"] == sum(
+            source.get(label, {}).get("n", 0)
+            for source in rec["counts"]["train"].values()
         )
-        assert all(
-            rec["counts"][fold][group]["aircraft"] > 0
-            for fold in ("train", "val", "test")
-        )
-        assert np.isfinite(rec["heldout"][group]["interval_mape_pct"])
-    x = random_inputs(cov["data"], 100, phase="descent", fill=cov["model"])
-    assert set(coverage_of(cov, x)) == {"outside"}
-    x = random_inputs(cov["data"], 500, fill=cov["model"])
-    phases = phase_of(input_states(x)["vs_fpm"])
-    assert "level" in phases
+    assert all(np.isfinite(v["mape"]) for v in rec["heldout"].values())
+    assert cov["model"]["min_vs_fpm"] == -300
+    x = (
+        random_inputs(cov["data"], 100, phase="descent", fill=cov["model"])
+        if cov["data"]["phases"]["descent"]["blocks"]
+        else None
+    )
+    if x is not None:
+        descent = phase_of(input_states(x)["vs_fpm"]) == "descent"
+        assert (coverage_of(cov, x[descent]) == "outside").all()
 
 
 CHECKS = [p for p in MODELS if p.stem.endswith("-osint")]
@@ -140,7 +157,7 @@ def test_shared_check_record_states(path):
     """The exported direct fit passes its physics and numerical checks."""
     chk = json.loads(path.with_suffix(".check.json").read_text())
     assert chk["weights_sha256"] == state_hash(load(path))
-    assert chk["ok"] and chk["onnx_max_rel_diff"] < 1e-4
+    assert chk["ok"] and not chk["warnings"] and chk["onnx_max_rel_diff"] < 1e-4
     assert chk["complete"]
     assert {row["check"]: row["reason"] for row in chk["skipped"]} == {
         check: "needs a base model" for check in NEEDS_BASE
@@ -164,3 +181,31 @@ def test_merged_release_layout(tmp_path):
     merge_record_path(path).unlink()
     with pytest.raises(AssertionError, match="no .run.json"):
         check_shared(path)
+
+
+def test_pooled_mlp_catalogue():
+    models = Path(__file__).parents[1] / "models"
+    paths = sorted(models.glob("*/*-osint.pt"))
+    assert len(paths) == 30 and len({p.parent for p in paths}) == 30
+    for path in paths:
+        m = load(path)
+        assert type(m) is FuelFlowNet and m.hidden == 64 and m.layers == 3
+        assert m.size == "standard"
+        with pytest.raises(ValueError, match="size 'custom'"):
+            load(
+                m.aircraft.type,
+                tier="osint",
+                engine=m.aircraft.engine,
+                size="custom",
+                models=models,
+            )
+
+
+def test_reject_unsupported_architecture(tmp_path):
+    ck = torch.load(MODELS[0], weights_only=True)
+    ck["architecture"] = "unknown"
+    path = tmp_path / "unsupported.pt"
+    torch.save(ck, path)
+    for reader in (load, read_meta):
+        with pytest.raises(ValueError, match="unsupported checkpoint architecture"):
+            reader(path)

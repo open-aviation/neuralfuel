@@ -2,18 +2,9 @@
 # Figure: uv run --group examples examples/10_osint_tier.py --plot
 """OSINT-tier models: cruise fuel flow and the A320 recorder comparison.
 
-The shared OSINT networks learn from fuel consumed between public ACARS reports.
-This example evaluates four models in steady cruise and reports the Mach range
-covered by their training observations.
-
-Then it compares the A320 CFM56-5B OSINT-tier model (the direct ACARS fit, trained
-jointly on climb and cruise) with the A320 CFM56-5B recorder model (standard size),
-the only OSINT-tier model with a test against flight-recorder data. The cruise
-comparison uses only the cruise states inside the data coverage of both models.
-The energy-rate comparison sweeps the energy rate eps = sin_gamma + acc_in from
-descent through cruise to climb at one state and at constant speed. Both
-comparisons show how far the two models differ, not how far either one is from the
-measured fuel flow: the measured accuracy is in the model card of the A320.
+The example evaluates four pooled ACARS MLPs and compares the pooled A320
+with the CFM56-5B recorder fit in level flight, climb and descent. Differences
+between predictions do not measure error against observations.
 
 Run from the repository root:
 
@@ -38,10 +29,10 @@ from neuralfuel.support import coverage_of
 # (type, engine family, label of the engine, example cruise state:
 # Mach, pressure altitude ft, mass kg, ISA deviation K)
 MODELS = (
-    ("a20n", "leap_1a", "LEAP-1A", (0.772, 37900.0, 65000.0, 5.0)),
-    ("b738", "cfm56_7b", "CFM56-7B", (0.79, 38500.0, 61000.0, 5.0)),
-    ("a359", "trent_xwb", "Trent XWB", (0.85, 38000.0, 224000.0, 4.0)),
-    ("b77w", "ge90_115b", "GE90-115B", (0.83, 32000.0, 297000.0, 5.0)),
+    ("a20n", "", "Pooled", (0.772, 37900.0, 65000.0, 5.0)),
+    ("b738", "", "Pooled", (0.79, 38500.0, 61000.0, 5.0)),
+    ("a359", "", "Pooled", (0.85, 38000.0, 224000.0, 4.0)),
+    ("b77w", "", "Pooled", (0.83, 32000.0, 297000.0, 5.0)),
 )
 MACH = np.round(np.arange(0.60, 0.9001, 0.001), 3)
 
@@ -109,14 +100,14 @@ def results():
 
 
 def a320_comparison():
-    """The A320 CFM56-5B OSINT-tier model against the recorder model.
+    """The A320 pooled OSINT-tier model against the recorder model.
 
     Returns the curves of both models at A320_STATE, each inside its own model
     coverage with the coverage codes, the difference 100 (F_osint / F_recorder - 1)
     in % against Mach at each grid state (altitude, mass) inside the data coverage
     of both models, and the MMO of the aircraft settings."""
     rec = load("a320", engine="cfm56_5b")  # the recorder model
-    osint = load("a320", engine="cfm56_5b", tier="osint")
+    osint = load("a320", tier="osint")
     dt = A320_STATE[3]
     curves = {
         "recorder": curve(rec, A320_STATE, A320_MACH),
@@ -146,7 +137,7 @@ def energy_response(rec=None, osint=None):
     combined code: 'data' if both models are inside the data coverage, 'outside' if
     one is outside its model coverage, else 'model'."""
     rec = rec or load("a320", engine="cfm56_5b")
-    osint = osint or load("a320", engine="cfm56_5b", tier="osint")
+    osint = osint or load("a320", tier="osint")
     m, alt, mass, dt = A320_STATE
     out = {}
     for name, model in (("recorder", rec), ("osint", osint)):
@@ -375,7 +366,7 @@ def plot(comparison, energy, out_dir):
             if alt % 1000 == 0:
                 ends.append((d[-1], alt, c, m[-1]))
         # Labels at the line ends, moved apart so that they do not overlap.
-        gap = 0.42  # minimum vertical distance of two labels (%)
+        gap = 1.05  # minimum vertical distance of two labels (%)
         ys = spread([e[0] for e in ends], gap)
         x_lab = m_hi + 0.003
         for (y_end, alt, c, x_end), y in zip(ends, ys, strict=True):
@@ -468,7 +459,7 @@ def plot(comparison, energy, out_dir):
         for (alt, (d, code)), c in zip(ediff.items(), colors, strict=True):
             draw(ax4, EPS, d, code, c, lw=1.6)
             ends.append((d[-1], alt, c))
-        ys = spread([e[0] for e in ends], 7.0)
+        ys = spread([e[0] for e in ends], 13.0)
         for (y_end, alt, c), y in zip(ends, ys, strict=True):
             ax4.plot([EPS[-1], EPS[-1] + 0.002], [y_end, y], color=c, lw=0.6,
                      clip_on=False)  # fmt: skip
@@ -494,7 +485,7 @@ def plot(comparison, energy, out_dir):
 
         titles(
             ax1,
-            "A320 CFM56-5B: the direct ACARS model against the recorder model",
+            "A320 pooled ACARS and CFM56-5B recorder predictions",
             f"Predictions at ISA {dt:+.0f} K. Differences are expressed as a "
             "percentage of recorder-model flow.\n"
             "Solid lines show data coverage, dashed lines show model-only coverage, "
@@ -514,7 +505,7 @@ def print_energy(energy):
     tas = tas_fpm()
     (f_o, c_o), (f_r, c_r) = flows["osint"], flows["recorder"]
     print(
-        f"\nA320 CFM56-5B, energy rate at constant speed: Mach {m:g}, {alt:,.0f} ft, "
+        f"\nA320, energy rate at constant speed: Mach {m:g}, {alt:,.0f} ft, "
         f"{mass:,.0f} kg, ISA {dt:+.0f} K"
     )
     print(
@@ -570,7 +561,7 @@ def main():
     alts = sorted({k[0] for k in diff})
     masses = sorted({k[1] for k in diff})
     print(
-        "\nA320 CFM56-5B, OSINT-tier model against the recorder model, level flight, "
+        "\nA320, pooled OSINT-tier model against the recorder model, level flight, "
         f"ISA {A320_STATE[3]:+.0f} K"
     )
     print(

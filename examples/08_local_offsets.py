@@ -42,7 +42,7 @@ FUEL_B = 1.03  # aircraft B burns 3 % more fuel (a choice of this example)
 
 
 def main():
-    model = load(MODEL)
+    model = load(MODEL, tier="recorder")
     with tempfile.TemporaryDirectory() as tmp:
         raw = Path(tmp) / "syn.csv"
         synthetic.generate(n_flights=30, seed=3).to_csv(raw, index=False)

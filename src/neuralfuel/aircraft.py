@@ -29,7 +29,7 @@ overrides the aerox value. A model file holds its own aircraft settings, and a l
 model uses them, not aerox.
 
 Shared weights use .pt and ONNX exports use .onnx. For example, the A320 recorder
-model is nf-a320-cfm56_5b.pt and its ACARS counterpart is nf-a320-cfm56_5b-osint.pt.
+model is nf-a320-cfm56_5b.pt and its ACARS counterpart is nf-a320-osint.pt.
 A model without an engine family is the generic model of
 the type, trained on all its engine variants. The name is a convention: the type,
 engine family, tier and size of a model come from the metadata of its file.

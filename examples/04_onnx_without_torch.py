@@ -1,13 +1,12 @@
 # Run: uv run examples/04_onnx_without_torch.py
-"""Use the A320 recorder model with onnxruntime and numpy only.
+"""Use the pooled A320 ACARS model with onnxruntime and numpy only.
 
 This script imports neither torch nor neuralfuel. It shows what a tool in another
 environment needs: the ISA pressure ratio, the order of the six inputs, the output
 (ln of fuel flow in kg/h), and the aircraft settings and the coverage from the ONNX
 metadata (entry neuralfuel_coverage). The coverage test below follows
-neuralfuel.support.coverage_of: 'data' inside the data coverage (the accuracy
-statement holds), 'model' inside the model coverage only (physically consistent, not
-tested by data), else 'outside'.
+neuralfuel.support.coverage_of. 'data' indicates data coverage, 'model' indicates
+extrapolation within the model envelope and 'outside' indicates an unsupported state.
 
 Run from the repository root:
 
@@ -22,7 +21,7 @@ import math
 import numpy as np
 import onnxruntime as ort
 
-ONNX = "models/a320/nf-a320-cfm56_5b.onnx"
+ONNX = "models/a320/nf-a320-osint.onnx"
 
 # ISA constants (the values of neuralfuel.atmos)
 T0, P0, G0, R, GAMMA = 288.15, 101325.0, 9.80665, 287.05287, 1.4
@@ -136,7 +135,10 @@ def coverage_of(cov, mach, alt_ft, mass_kg, sat_k, vs_fpm=0.0, acc_in=0.0):
     if cr["max_cl"] is not None and data.get("wing_area_m2"):
         cl = 2 * mass_kg * G0 / (GAMMA * P0 * delta * mach**2 * data["wing_area_m2"])
         ok &= ~cruise | (cl <= cr["max_cl"])
-    if cov["data_source"] in ("fuel totals", "ACARS intervals"):
+    if (
+        cov["data_source"] in ("fuel totals", "ACARS intervals")
+        or cov["model"].get("min_vs_fpm") is not None
+    ):
         ok &= in_model  # the fuel totals do not limit sin_gamma and acc_in
     # training data: the data coverage takes precedence
     return np.where(ok, "data", out)

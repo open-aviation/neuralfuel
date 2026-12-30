@@ -124,7 +124,7 @@ The release command trains a 3 × 64 recorder MLP for each seed, keeps the fit w
 uv run neuralfuel release work/prep --out work/models --aircraft a320 --engine cfm56_5b --tier osint --cruise-fuel-error-pct 3 --systematic-uncertainty-pct 2
 ```
 
-This example exports a conventional MLP named `nf-a320-cfm56_5b-osint` with climb and cruise as its valid phases. The shared ACARS models use the interval-training method below.
+This example exports a conventional MLP named `nf-a320-cfm56_5b-osint` with climb and cruise as its valid phases. The shared ACARS models use the fleet training method below.
 
 ### Speed
 
@@ -138,44 +138,13 @@ uv run neuralfuel release work/prep --out work/models --aircraft a320 --engine c
 
 ## Direct ACARS interval training
 
-The shared OSINT fits use measured ACARS interval burn. After initializing the steady-flight surface on cruise observations, climb and cruise losses can update both that surface and the fuel cost of gaining energy. A bounded neural correction adjusts the drag-based estimate. Where available, the training recipe uses engine databank priors. The powered fit integrates eight representative states along matched trajectories or uses three-point Simpson integration over endpoints. Full-batch L-BFGS fits a panel of up to 3,072 sampled intervals per phase. Each of the 20 configurations retains seed 41, which passed the physical checks for every configuration.
+Each default ACARS model uses three hidden layers of 64 Softplus units. Twelve types use instantaneous flow observations with OpenSky dynamics, seven use only fuel-on-board differences and eleven use both. Training integrates predicted flow over interpolated endpoint and midpoint states with Simpson weights. The two sources contribute equally when both are available. Within each source, sampling weights are inversely proportional to the square root of the phase count.
 
-A second stage freezes the powered fit. Twelve configurations fit a negative-energy response on predominantly descending trajectories from at least three training aircraft and 30 intervals. The other eight use a regularized symmetric loss on descent intervals, including endpoints when trajectories are unavailable. Each run record identifies the descent fit. Each configuration ships one checkpoint and one ONNX export. [Model architecture](model.md#network-architectures)
+The starting fits use 19,500 updates for each of three seeds. Validation every 500 steps selects checkpoints. Training penalizes violations of Mach convexity, mass and energy monotonicity and the high-speed range boundary. Where climb or descent has fewer than 100 training or 20 validation samples, an energy penalty guides extrapolation. Its assumed fuel cost is 0.060 kg/(N h) times the additional thrust, with a smooth idle floor. The penalty weight is 0.30 for cruise-only data and 0.06 for sparse data.
 
-### Conventional MLP comparison
+Twenty models with initial warnings received up to 3,500 more updates using automatic differentiation for the four constraints. A separate simulation probe guided selection alongside validation error. Seven types received a second candidate emphasizing the largest violations. The run record stores the original seed and step and, when applicable, a `continuation` entry for the selected update. The inference graph is unchanged.
 
-The following trainer fits a conventional MLP to the same curated dataset. From a source checkout, fit the comparison networks to a separate destination, then check the weights and export ONNX.
-
-```sh
-uv run tools/train_acars.py --intervals "$ACARS_INTERVALS" --out work/interval-models
-uv run tools/check_acars.py work/interval-models
-```
-
-The input is the curated `cruise_intervals` parquet dataset, including its non-cruise rows. The trainer uses the timing, fuel-unit and mass screens. Cruise intervals pass the curated use flag. Moving intervals span 3–20 minutes above 10,000 ft at both ends, with mean vertical speed magnitude 300–4,500 ft/min and mean flow between 0.08 and 4 times the type median. Fuel quantity and time differences give the interval burn and duration. Mass uses load sheets where available and a fleet reference otherwise.
-
-For each shared ACARS configuration the comparison trainer initializes a new network, integrates flow at the start, midpoint and end of each interval with Simpson weights, and fits the log of measured mean flow with Huber loss. The endpoint changes give mean vertical speed and a still-air estimate of acceleration. Equal-sized minibatches from climb, cruise and descent keep cruise from overwhelming the vertical phases. Validation aircraft select the checkpoint over 19,500 updates. Separate test aircraft supply the phase errors in the run record.
-
-The inputs for flight-path angle and acceleration share a first-layer weight and scale. Finite-difference penalties encourage convex fuel flow versus Mach in powered flight, increasing flow with mass and energy, and decreasing specific range at MMO. A soft lower bound limits implausibly low flow in steep descent using the lower tail of the training descent measurements. The standard B744 fit uses a larger Mach curvature margin to pass the same quality check as the other models. The network has no teacher. Use `--control` with a separate output folder to reproduce the standard A320 fit with untied inputs and no descent floor. The A320 control showed that these penalties alone leave substantial pointwise descent error. Descent predictions are experimental.
-
-### Training with a measured trajectory
-
-If you can match an interval to a time-resolved trajectory, pass a local track cache to the direct trainer. Each label still represents the change in measured total fuel quantity. The network predicts fuel flow at points along the path and the loss compares their time average with measured burn divided by elapsed time. This permits training without instantaneous fuel-flow labels.
-
-```sh
-uv run tools/train_acars.py --intervals "$ACARS_INTERVALS" --tracks "$ACARS_TRACKS" --out work/tracked-models
-uv run tools/check_acars.py work/tracked-models
-```
-
-The local cache contains two aligned files.
-
-| File | Contents |
-|---|---|
-| `frame.parquet` | One row per tracked interval. Include its unique curated `interval_id`, `airframe_id`, aircraft `type` and elapsed `dt_min` from the same fuel dataset. |
-| `x.npy` | A finite float32 array of shape `(intervals, time points, 6)`. Each row contains equal-duration midpoint samples in the package's prepared feature order. See [model inputs](model.md). |
-
-The trainer checks the identifiers, aircraft and durations before pairing a trajectory with a fuel label. Use a vetted track with verified altitude, airspeed, time and fuel units. When the number of nodes is divisible by eight, training samples one point in each of eight equal-time strata. Validation and test use every point. Intervals without a track use the endpoint calculation. The eligible interval population, phase sampling and whole-aircraft partitions follow the same rules as the endpoint trainer. The run record lists matched counts by split and phase and reports both observation methods on identical matched test intervals. Keep the cache local.
-
-In a controlled A320 CFM56-5B experiment, training on five-minute measured fuel totals with the full trajectory gave 6.73% mean absolute error in observed descent fuel per flight on the opposite recorder aircraft. Using endpoint-reconstructed trajectories gave 7.97%. Instantaneous descent errors were 12.39% and 14.51%, respectively. This comparison used two aircraft and high-altitude clean flight. See [interpreting phase validation](validation.md#interval-trained-phase-models).
+The fleet fitting pipeline uses private data. The repository's `tools/train_acars.py` is an interval-only research trainer. It does not reproduce the mixed-source fleet. [Validation and limitations](validation.md#interval-trained-phase-models)
 
 ## Python
 

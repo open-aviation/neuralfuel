@@ -15,7 +15,7 @@ from neuralfuel import atmos
 from neuralfuel.inference import fuel_flow, predict
 from neuralfuel.model import load
 
-model = load("a320")  # or the path "models/a320/nf-a320-cfm56_5b.pt"
+model = load("a320", tier="osint")
 fuel_flow(model, mach=0.78, alt_ft=37000, mass_kg=62000, sat_k=225.0)  # kg/h, cruise
 fuel_flow(
     model, mach=0.70, alt_ft=25000, mass_kg=65000, sat_k=250.0, sin_gamma=0.05
@@ -44,7 +44,7 @@ The choice by type:
 
 | argument | `None` | a value |
 |---|---|---|
-| `tier` | the `recorder` model; if the type (with `engine` given: that engine family) has none, the `osint` model with an `OsintTierWarning` | `"recorder"`, `"osint"` or `"acropole"`, no warning |
+| `tier` | pooled ACARS first, then recorder, then engine-specific ACARS. Implicit ACARS selection emits an `OsintTierWarning`. | `"recorder"`, `"osint"` or `"acropole"` |
 | `engine` | the only engine family of the chosen tier and size; with several, the model for all engines of the type (the file has no engine family); `ValueError` if the tier and size have no such model | an engine family such as `"cfm56_5b"`, or `""` for the model for all engines of the type |
 | `size` | the shared architecture for the selected tier | `"standard"` for recorder and ACARS, `"custom"` for the packaged Acropole architecture |
 
@@ -65,28 +65,30 @@ using the OSINT-tier model for TYPE ENGINE (FILE): estimated cruise fuel error u
 ```python
 from neuralfuel.model import list_models
 
-recorder = load("a320")  # CFM56-5B recorder model
-v2500 = load("a320", tier="osint", engine="v2500")  # an OSINT-tier model, no warning
+recorder = load("a320", tier="recorder")  # CFM56-5B recorder model
+acars = load("a320", tier="osint")
 [(m["engine"], m["tier"], m["size"]) for m in list_models(type_="a320")]
 ```
 
-Select an experimental distilled model with `load("A320", tier="acropole")`. This tier is always selected explicitly, including for types such as E190 that have only an Acropole model. The package also includes 20 ACARS models for 16 aircraft types. Use `tier="osint"` to select an ACARS model.
+Select experimental distilled models explicitly with `tier="acropole"`. The [30 default models](../models/README.md) each pool engine families. Engine-specific ACARS checkpoints have been retired. For the A320 CFM56-5B recorder fit, use `tier="recorder"`.
 
-For the A320, `load("a320")` selects the standard CFM56-5B recorder model. With `tier="osint"`, the A320 and A20N each default to a fit across all engines. Pass an engine family when you know it. Each of the other ACARS-covered types has one ACARS model. [Aircraft and engine catalogue](../models/README.md)
-
-The example prints cruise fuel flow and coverage for four ACARS models. For the A320 CFM56-5B it compares cruise predictions within both models’ data coverage, then varies the energy rate from descent through climb at constant speed. In the difference panels, positive values mean the ACARS model predicts more fuel flow than the recorder model. Dotted lines mark extrapolation. The model card reports errors against measured flow. [Runnable example](../examples/10_osint_tier.py) · [Comparison figure](img/osint_tier.png) · [A320 validation](../models/a320/README.md#independent-a320-cfm56-5b-recorder-comparison)
+The [ACARS example](../examples/10_osint_tier.py) compares pooled A320 predictions with the CFM56-5B recorder fit. [Comparison figure](img/osint_tier.png)
 
 ## Cruise performance
 
-Specific air range (SAR) is true airspeed / fuel flow. [`examples/02_cruise_performance.py`](../examples/02_cruise_performance.py) computes it against Mach for the A320 recorder model at three masses and three altitudes, and the altitude of the largest SAR against mass. It uses level flight at ISA +10 K; with the fixed temperature rule, SAR at a fixed Mach does not depend on the temperature.
+Specific air range (SAR) is true airspeed divided by total fuel flow. The [cruise example](../examples/02_cruise_performance.py) evaluates the pooled A320 ACARS model in level flight at ISA +10 K. It samples Mach 0.600 to 0.820 in steps of 0.002.
 
-![Specific air range against Mach of the A320 recorder model at 31,000, 35,000 and 37,000 ft for 56, 62 and 68 t. Each curve is solid inside the data coverage and thin dashed inside the model coverage only, up to the MMO of 0.82, which a vertical line marks. A circle marks the largest specific air range of each curve. At 37,000 ft and 68 t the whole curve is dashed.](img/sar_mach.png)
+![Specific air range at 31,000, 35,000 and 37,000 ft for masses of 56, 62 and 68 tonnes. Circles mark the grid maxima.](img/sar_mach.png)
 
-Solid lines are inside the data coverage, thin dashed lines inside the model coverage only. At 37,000 ft and 68 t no state is in the data coverage: W/delta is 318.0 t, above the 99 % quantile of the level-flight blocks (317.4 t). The dashed parts are physically consistent, but no data tests them.
+Solid lines show states within data coverage. Dashed lines show extrapolation within the model envelope. All nine maxima lie at Mach 0.600, the lower grid boundary, outside data coverage. **This sweep cannot identify a recommended cruise speed.** At fixed temperature, SAR is proportional to Mach divided by fuel flow. It increases when a 1% increase in Mach raises fuel flow by less than 1%. The pooled model predicts a larger increase throughout this sweep. The constraint at maximum operating Mach only checks the high-speed end.
 
-![Pressure altitude of the largest specific air range against mass. One line is the best altitude inside the data coverage, one the best altitude inside the model coverage. Horizontal lines mark the altitude limit of the data coverage (39,014 ft) and of the model coverage (39,800 ft); a sloped dashed line marks the W/delta limit of the data coverage (317 t).](img/best_altitude.png)
+For an engine-specific comparison, run `uv run examples/02_cruise_performance.py --tier recorder`. At 35,000 ft and 62 t, the CFM56-5B recorder model peaks at Mach 0.762. The two models predict nearly identical fuel flow at Mach 0.76 but differ in how quickly it changes with speed.
 
-Inside the data coverage, the best state lies on a limit of the data coverage: the altitude limit of level flight for the light masses and the W/delta limit for the heavy masses. Its Mach (0.766 to 0.782) is below the Mach limit of level flight in the data (0.786). Inside the model coverage the best altitude is 500 to 1,500 ft higher, at the top of the search grid (39,500 ft) for the light masses. There the model is physically consistent, but not tested by data; above Mach 0.786 the shape of the curves comes from the drag-rise term P7 (aerox drag model and the assumption on TSFC), not from data. The figures come from `uv run --group examples examples/02_cruise_performance.py --plot --out-dir docs/img`.
+![Altitude of maximum sampled specific air range by mass, with separate searches inside data coverage and the full model envelope.](img/best_altitude.png)
+
+The altitude search samples 25,000 to 39,500 ft in 500 ft steps. At 52 t no sampled state falls within data coverage. From 54 to 64 t the maximum within data coverage occurs at 39,000 ft. It falls to 38,500 ft at 66 t and 37,500 ft at 68 t as the mass divided by pressure ratio approaches its 332.4 t limit. All these points are at Mach 0.676.
+
+Extending the search to the full model envelope gives 39,500 ft and Mach 0.604 at every sampled mass. These predictions are extrapolations at the highest sampled altitude.
 
 ## Inputs from ADS-B or Mode S data
 
@@ -118,7 +120,7 @@ inputs = surveillance_inputs(
 fuel_flow_kgh = predict(model, inputs)
 ```
 
-Do not train on surveillance-quality inputs. The surveillance-input test of the validation report shows the effect of Mode S resolution on the accuracy (see [validation.md](validation.md)). A trajectory with a mass update along the flight and the trip fuel: [`examples/03_trajectory_fuel.py`](../examples/03_trajectory_fuel.py).
+Do not train on surveillance-quality inputs. The surveillance-input test of the validation report shows the effect of Mode S resolution on the accuracy (see [validation.md](validation.md)). The full trajectory example uses the recorder model to include descent and updates mass as fuel burns in [`examples/03_trajectory_fuel.py`](../examples/03_trajectory_fuel.py).
 
 ## ONNX
 
@@ -129,7 +131,7 @@ import json
 
 import onnxruntime as ort
 
-sess = ort.InferenceSession("models/a320/nf-a320-cfm56_5b.onnx")
+sess = ort.InferenceSession("models/a320/nf-a320-osint.onnx")
 delta = atmos.isa_delta(37000.0)  # 0.2138
 x32 = np.array(
     [[0.78, np.log(delta), np.log(62000), 0.0, 0.0, np.log(225.0 / atmos.T0)]],
@@ -147,7 +149,7 @@ With neuralfuel installed, `neuralfuel.inference.onnx_metadata(path)` returns th
 
 ## CasADi
 
-`neuralfuel.inference.casadi_function(onnx_file)` imports the exported ONNX file into CasADi as a symbolic function of the six inputs (1, 6) to ln of fuel flow (1, 1). It reads the file without external data and raises ValueError for a graph with tensors in an external file, before CasADi reads the graph; the files of `export_onnx` are self-contained. The CasADi importer has no Softplus and no Squeeze operator: the export has no Squeeze node, and the function rewrites Softplus as log(1 + exp(x)) before the import. `export --casadi` writes this form into the file for other importers without Softplus; `casadi_function` does not need it. The form is smooth for an optimizer, but exp overflows in float32 above about 88.7: the export with `--casadi` is refused when the largest hidden pre-activation at states inside the model coverage is above 80 (`MAX_PREACTIVATION`). These states (`neuralfuel.inference.guard_inputs`) are still-air states, states with sin_gamma and acc_in drawn separately, and states with sin_gamma and acc_in of opposite extremes, because the network takes them as two inputs. The shipped models stay below 31. The batch dimension is 1; use `Function.map` for many states. `expand=True` converts the graph to scalar expressions (SX); for these dense layers the matrix graph (MX, the default) evaluated faster in the tests of the package.
+`neuralfuel.inference.casadi_function(onnx_file)` imports the exported ONNX file into CasADi as a symbolic function of the six inputs (1, 6) to ln of fuel flow (1, 1). It reads the file without external data and raises ValueError for a graph with tensors in an external file, before CasADi reads the graph; the files of `export_onnx` are self-contained. The CasADi importer has no Softplus and no Squeeze operator: the export has no Squeeze node, and the function rewrites Softplus as log(1 + exp(x)) before the import. `export --casadi` writes this form into the file for other importers without Softplus; `casadi_function` does not need it. The form is smooth for an optimizer, but exp overflows in float32 above about 88.7: the export with `--casadi` is refused when the largest hidden pre-activation at states inside the model coverage is above 80 (`MAX_PREACTIVATION`). These states (`neuralfuel.inference.guard_inputs`) are still-air states, states with sin_gamma and acc_in drawn separately, and states with sin_gamma and acc_in of opposite extremes, because the network takes them as two inputs. The batch dimension is 1; use `Function.map` for many states. `expand=True` converts the graph to scalar expressions (SX); for these dense layers the matrix graph (MX, the default) evaluated faster in the tests of the package.
 
 CasADi is not a dependency of the package; it is in the optional dependency group `casadi` (`uv sync --group casadi`).
 
@@ -156,7 +158,7 @@ import casadi as ca
 
 from neuralfuel.inference import casadi_function
 
-f = casadi_function("models/a320/nf-a320-cfm56_5b.onnx")  # x (1, 6) -> ln fuel flow
+f = casadi_function("models/a320/nf-a320-osint.onnx")  # x (1, 6) -> ln fuel flow
 state_sym = ca.MX.sym("x", 1, 6)
 fuel = ca.Function("fuel", [state_sym], [ca.exp(f(state_sym))])
 float(fuel(x))  # kg/h at the state x above
@@ -179,14 +181,14 @@ Recorder and ACARS models provide coverage labels. Acropole model cards and JSON
 Each model file stores its coverage (`model.coverage`, `neuralfuel.support`): two regions of flight states.
 
 - **Data coverage**: the region supported by measurements. The accuracy statement of the model (cruise fuel error, systematic uncertainty) refers to this region.
-- **Model coverage**: the region where the physics supports the model. The physical constraints of the training hold there, and the aircraft limits bound it. The model is physically consistent there, but no data tests it.
+- **Model coverage**: the envelope defined by the aircraft limits and training settings. Training penalizes physical violations at sampled states. The checks cannot guarantee consistent behavior everywhere within the envelope.
 
 `coverage_of(coverage, x)` gives one code per state:
 
 | code | meaning | what it means for a user |
 |---|---|---|
 | `data` | within the measured ranges for this phase and tier | consult the model card for the errors measured in this region |
-| `model` | inside the model coverage only | physically consistent, not tested by data: use with care and report it |
+| `model` | inside the model coverage only | extrapolation within the model envelope. Report it separately |
 | `outside` | outside the supported region for this tier | treat the prediction as extrapolation |
 
 For recorder models, measured coverage takes precedence. A climb below 10,000 ft can receive `data` if it falls within the recorder training ranges. For ACARS models, `data` requires both a match to the measured ranges and a state inside the model envelope. Any ACARS state outside that envelope receives `outside`.
@@ -194,7 +196,7 @@ For recorder models, measured coverage takes precedence. A climb below 10,000 ft
 The coverage is stored in the model file, the run record, the validation report and the ONNX metadata (`neuralfuel_coverage`, JSON), so a tool such as a trajectory optimizer can read it without the package. It holds:
 
 - `data`: the data coverage, or null. For all blocks and per phase (climb, level, descent): the number of blocks and the range from the 1 % to the 99 % quantile of Mach, pressure altitude, mass, W/delta, ISA deviation, sin_gamma and acc_in. For the cruise: the largest W/delta and the largest lift coefficient CL = 2 m g / (gamma p0 delta M² S), with gamma = 1.4 and S the wing area of the aircraft settings (only with a wing area). The phase rule: climb above +300 ft/min and descent below -300 ft/min geometric vertical speed, else level; cruise is level flight above 25,000 ft.
-- `data_source`: `training data` identifies recorder training blocks. `ACARS intervals` identifies training interval midpoints. The ACARS run record includes descent observations, while the supported phases are climb and cruise.
+- `data_source` is `training data` for recorder and snapshot-based fits, including mixed fits. Interval-only fits use `ACARS intervals`. Use the run record for source details.
 - `model`: the model coverage, a range `[low, high]` of Mach (from 0.45 to the MMO), CAS (from 180 kt to the VMO), pressure altitude and mass (the ranges of the aircraft settings), ISA deviation (-15 to +25 K), energy rate eps = sin_gamma + acc_in (-0.08 to 0.08; for an OSINT-tier model from -0.005, because descent remains experimental) and each of sin_gamma and acc_in (the eps range extended to 0, -0.08 to 0.08: the network takes them as two inputs, so each is bounded). `min_vs_fpm` is the lowest geometric vertical speed: -300 ft/min for an OSINT-tier model, so that its model coverage has no descent, and null (no limit) for a recorder model. `support.model_region` derives it from the aircraft settings and the constraint settings of the model, the same region as the collocation states of the constraints.
 
 A state is inside the data coverage if every variable lies inside the range of the phase of the state, and in cruise W/delta and CL are not above the cruise maxima. A variable without a recorded range sets no limit. A state with an input that is not finite (NaN or infinite) is `outside`. The ranges are 1 % to 99 % quantiles per variable, so several per cent of the training blocks themselves are outside. `predict(model, x, coverage=True)` returns the fuel flow and the code of each state. For a recorder model, the code `data` can be given to a state outside the model coverage (the data coverage takes precedence). For an OSINT-tier model, a state with the code `data` is always inside the model coverage. For the bounds of a search or an optimizer, use `neuralfuel.support.in_model_coverage(model.coverage, x)`: True for the states inside the model coverage, whatever their code.
@@ -204,7 +206,7 @@ from neuralfuel.inference import onnx_metadata
 from neuralfuel.support import coverage_of
 
 ff, code = predict(model, x, coverage=True)
-coverage = onnx_metadata("models/a320/nf-a320-cfm56_5b.onnx")["coverage"]
+coverage = onnx_metadata("models/a320/nf-a320-osint.onnx")["coverage"]
 coverage_of(coverage, x)  # array(['data'], ...)
 ```
 
@@ -213,7 +215,7 @@ For a model that was continued from shared weights, the data coverage is the uni
 How a tool should use the coverage:
 
 - In fuel estimation, report the shares of states in the data coverage, in the model coverage only and outside with the result, as [`examples/03_trajectory_fuel.py`](../examples/03_trajectory_fuel.py) does.
-- In an optimizer, use the model coverage as bounds, and tell whether the optimum is inside the data coverage, as [`examples/05_casadi_optimize.py`](../examples/05_casadi_optimize.py) does. An optimum outside the data coverage is physically consistent, but no data tests it.
+- In an optimizer, use the model coverage as bounds, and tell whether the optimum is inside the data coverage, as [`examples/05_casadi_optimize.py`](../examples/05_casadi_optimize.py) does. Treat an optimum outside data coverage as extrapolation.
 - Read coverage bounds directly from the checkpoint or its ONNX metadata.
 
 ## Private local offsets
@@ -224,7 +226,7 @@ Private local offsets (see "Private local correction" in [federated.md](federate
 from neuralfuel.local import offsets_for, read_offsets
 
 offsets = offsets_for(read_offsets("work/private/offsets.json"), "all")
-ff_local = predict(model, x, offsets=offsets)  # "all": the data has no tail column
+ff_local = predict(recorder, x, offsets=offsets)  # "all": the data has no tail column
 ```
 
 Example with two aircraft: [`examples/08_local_offsets.py`](../examples/08_local_offsets.py).

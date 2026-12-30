@@ -1,16 +1,14 @@
 # Run: uv run --group casadi examples/05_casadi_optimize.py
-r"""Import the A320 recorder model into CasADi and solve a small optimization.
+r"""Import the pooled A320 ACARS model into CasADi and solve a small optimization.
 
 The ONNX model becomes a symbolic CasADi function (neuralfuel.inference.
 casadi_function). The script finds the Mach and the pressure altitude of maximum
 specific air range (true airspeed / fuel flow) in steady level flight at a given mass,
 with IPOPT. The bounds come from the model coverage in the ONNX metadata (entry
 neuralfuel_coverage): the Mach and CAS ranges, and the altitude range from the cruise
-altitude CRUISE_ALT_FT up. The model there is physically consistent, not tested by
-data. The fixed inputs (mass, ISA deviation, zero energy rate) are checked against
-the model coverage first; a mass outside it gives no optimum. For each optimum the
-script tells whether it is inside the data coverage, where the accuracy statement
-holds. The result is compared with a grid search with the PyTorch model.
+altitude CRUISE_ALT_FT up. The script checks mass, ISA deviation and zero energy
+rate against the envelope before optimizing. It reports whether each solution lies
+within data coverage and compares it with a grid search using PyTorch.
 
 The first part checks the import: it draws --states random states inside the model
 coverage and prints the largest differences of ln fuel flow, its gradient and its
@@ -142,8 +140,8 @@ def grid_best(model, mass_kg, cov):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--model", default="models/a320/nf-a320-cfm56_5b.pt")
-    ap.add_argument("--onnx", default="models/a320/nf-a320-cfm56_5b.onnx")
+    ap.add_argument("--model", default="models/a320/nf-a320-osint.pt")
+    ap.add_argument("--onnx", default="models/a320/nf-a320-osint.onnx")
     ap.add_argument("--states", type=int, default=1000, help="states of the check")
     ap.add_argument("--seed", type=int, default=0, help="seed of the check states")
     ap.add_argument("--expand", action="store_true", help="check as SX expressions")
@@ -178,9 +176,7 @@ def main():
         )
     print(
         "  SAR in NM per 1000 kg. The bounds come from the model coverage. coverage:\n"
-        "  'data' = the optimum is inside the data coverage (the accuracy statement\n"
-        "  holds); 'model' = inside the model coverage only (physically consistent,\n"
-        "  not tested by data)"
+        "'data' = within data coverage. 'model' = extrapolation within the envelope."
     )
 
 

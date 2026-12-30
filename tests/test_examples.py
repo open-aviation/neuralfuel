@@ -49,6 +49,16 @@ def test_example_runs(path):
     assert r.stdout.strip()
 
 
+def test_cruise_search_boundaries():
+    script = "examples/02_cruise_performance.py"
+    pooled = run([script])
+    recorder = run([script, "--tier", "recorder"])
+    assert pooled.returncode == recorder.returncode == 0
+    assert "search boundary" in pooled.stdout
+    assert "CFM56-5B recorder" in recorder.stdout
+    assert "search boundary" not in recorder.stdout
+
+
 def test_cruise_example_plots(tmp_path):
     if importlib.util.find_spec("matplotlib") is None:
         pytest.skip("matplotlib is not installed")
@@ -72,7 +82,7 @@ def test_osint_tier_example_plots(tmp_path):
     assert {p.name for p in tmp_path.glob("*.png")} == {"osint_tier.png"}
 
 
-@pytest.mark.parametrize("name", ["model", "federated_round"])
+@pytest.mark.parametrize("name", ["model", "federated_round", "fleet_accuracy"])
 def test_diagram_scripts(tmp_path, name):
     if importlib.util.find_spec("matplotlib") is None:
         pytest.skip("matplotlib is not installed")
@@ -112,7 +122,11 @@ def test_onnx_example_coverage_agrees_with_the_package():
     )
     ex = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(ex)
-    for name in ("a320/nf-a320-cfm56_5b.onnx", "b789/nf-b789-osint.onnx"):
+    for name in (
+        "a320/nf-a320-cfm56_5b.onnx",
+        "a320/nf-a320-osint.onnx",
+        "b789/nf-b789-osint.onnx",
+    ):
         cov = onnx_metadata(ROOT / "models" / name)["coverage"]
         reg = dict(cov["model"])
         wide = {

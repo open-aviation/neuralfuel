@@ -96,3 +96,17 @@ def test_tracked_quadrature_and_missing_intervals(tmp_path):
 
     with pytest.raises(ValueError, match="unique"):
         trainer.TrackedIntervals(tmp_path)
+
+
+def test_interval_trainer_skips_types_missing_moving_phases():
+    data = pd.DataFrame(
+        [
+            (t, p, a)
+            for t in ("A", "B")
+            for a in range(3)
+            for p in trainer.PHASES
+            if t == "A" or p == "cruise"
+        ],
+        columns=["type", "phase", "airframe_id"],
+    )
+    assert trainer.eligible_types(data) == {"A"}

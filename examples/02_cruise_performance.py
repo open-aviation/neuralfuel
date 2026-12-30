@@ -1,19 +1,19 @@
 # Run: uv run examples/02_cruise_performance.py
 # Figures: uv run --group examples examples/02_cruise_performance.py --plot
-"""Specific air range of the A320 recorder model in steady cruise.
+"""Specific air range of the A320 in steady cruise.
+
+Use --tier recorder for the CFM56-5B model. The pooled ACARS model is the
+default. Boundary maxima cannot identify an interior best-range speed.
 
 Specific air range (SAR) is the distance flown through the air per fuel mass:
 true airspeed / fuel flow, here in NM per 1000 kg. The script computes SAR against
-Mach at several masses and altitudes, the Mach of maximum SAR (best-range Mach), and
+Mach at several masses and altitudes, the Mach of maximum sampled SAR, and
 the altitude of maximum SAR against mass. Each state has a coverage code
-(neuralfuel.support.coverage_of): 'data' inside the data coverage of the model, where
-the accuracy statement holds, 'model' inside the model coverage only (physically
-consistent, not tested by data), else 'outside'. The best altitude is searched inside
-the data coverage and inside the whole model coverage (the search bounds of an
-optimizer, neuralfuel.support.in_model_coverage); the code of the chosen state labels
-it.
+(neuralfuel.support.coverage_of). The script searches separately within data
+coverage and the full model envelope. A 'model' result is an extrapolation.
+A grid maximum at a boundary does not establish a best-range speed.
 
-With the fixed temperature rule of the recorder model, fuel flow and true airspeed
+With the fixed temperature rule of both models, fuel flow and true airspeed
 both scale with the square root of theta at a fixed Mach, so SAR and the best-range
 Mach do not depend on the temperature. The script uses ISA +10 K, inside the
 temperature range of the data coverage.
@@ -165,7 +165,7 @@ def titles(ax, title, subtitle, above=0.0):
         )
 
 
-def plot(curves, rows, wide, cov, out_dir):
+def plot(curves, rows, wide, cov, out_dir, label):
     import matplotlib
 
     matplotlib.use("Agg")
@@ -217,9 +217,9 @@ def plot(curves, rows, wide, cov, out_dir):
         axes[-1].legend(loc="upper left", bbox_to_anchor=(1.0, 1.0), handlelength=1.5)
         titles(
             axes[0],
-            "Specific air range of the A320 recorder model against Mach",
-            f"Level flight, ISA {DT_ISA:+.0f} K. Solid: data coverage. Thin dashed: "
-            "model coverage only (physics, not tested by data). Circle: largest SAR.",
+            f"Specific air range by Mach · A320 {label}",
+            f"Level flight, ISA {DT_ISA:+.0f} K. Solid lines show data coverage. "
+            "Dashed lines show extrapolation. Circles mark grid maxima.",
             above=18,
         )
         p1 = out_dir / "sar_mach.png"
@@ -282,10 +282,9 @@ def plot(curves, rows, wide, cov, out_dir):
         ax.set_ylim(top=reg["alt_ft"][1] + 500)
         titles(
             ax,
-            "Altitude of the largest SAR against mass",
-            "A320 recorder model, over Mach and altitude in 500 ft steps. Solid: "
-            "inside the data coverage;\nthin dashed: inside the model coverage "
-            "(physics, not tested by data).",
+            f"Altitude of maximum specific air range · A320 {label}",
+            "Altitude grid spacing is 500 ft. Solid lines show results "
+            "within data coverage.\nDashed blue shows the wider envelope.",
         )
         p2 = out_dir / "best_altitude.png"
         fig.savefig(p2, **save)
@@ -297,15 +296,19 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--plot", action="store_true", help="write two PNG figures")
     ap.add_argument("--out-dir", default="examples/output", help="folder of the PNGs")
+    ap.add_argument("--tier", choices=["osint", "recorder"], default="osint")
     args = ap.parse_args()
+    label = "ACARS" if args.tier == "osint" else "CFM56-5B recorder"
 
-    model = load(MODEL)
+    model = load(MODEL, tier=args.tier)
     curves = sar_curves(model)
-    print(f"best-range Mach, level flight, ISA {DT_ISA:+.0f} K ({MODEL})")
+    print(f"grid maximum SAR, level flight, ISA {DT_ISA:+.0f} K ({MODEL} {label})")
     print(f"  {'altitude ft':>11s} {'mass kg':>8s} {'Mach':>6s} {'SAR':>6s}  coverage")
     for (a, w), (_, sar, code) in curves.items():
         i = int(np.argmax(np.where(code != "outside", sar, -np.inf)))
-        print(f"  {a:11.0f} {w:8.0f} {MACH[i]:6.3f} {sar[i]:6.1f}  {code[i]}")
+        valid = np.flatnonzero(code != "outside")
+        flag = " (search boundary)" if i in (valid[0], valid[-1]) else ""
+        print(f"  {a:11.0f} {w:8.0f} {MACH[i]:6.3f} {sar[i]:6.1f}  {code[i]}{flag}")
     print("  SAR in NM per 1000 kg")
 
     masses = np.arange(52000.0, 68001.0, 2000.0)
@@ -344,7 +347,7 @@ def main():
         except ImportError:
             print("\n--plot needs matplotlib: uv run --group examples ...")
             return
-        for p in plot(curves, rows, wide, model.coverage, args.out_dir):
+        for p in plot(curves, rows, wide, model.coverage, args.out_dir, label):
             print(f"wrote {p}")
 
 

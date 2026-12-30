@@ -20,7 +20,7 @@ DT_ISA = 10.0  # K
 
 
 def main():
-    model = load(MODEL)
+    model = load(MODEL, tier="recorder")
     ref = aerox_reference(model.aircraft.type, model.aircraft.engine)
     rows = []  # (phase, Mach, altitude ft, mass kg, vertical speed ft/min)
     for alt in (31000.0, 35000.0, 37000.0):

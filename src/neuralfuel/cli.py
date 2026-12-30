@@ -215,7 +215,7 @@ def load_prepared(d):
 
 def load_weights(path):
     """The model of a weights file or of an ICAO type designator (neuralfuel.model.
-    load with the defaults: recorder tier first, the only engine family, the
+    load with the defaults: pooled OSINT first, the only engine family, the
     standard size)."""
     from .model import load
 

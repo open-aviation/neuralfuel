@@ -8,7 +8,6 @@ On 110 held-out flights from two A320 CFM56-5B aircraft, the Acropole-distilled 
 | Acropole-distilled NeuralFuel | 2.59% | 3.72% | 14.59% |
 | Acropole with the student's still-air inputs | 2.71% | 7.68% | 16.27% |
 | NeuralFuel recorder | 1.23% | 1.76% | 7.03% |
-| NeuralFuel ACARS | 6.30% | 1.96% | 22.81% |
 | AeroX CFM56-5B4 | 1.98% | 2.13% | 42.96% |
 
 The distilled model underestimated measured flow by 1.72% on average in climb, 3.31% in cruise and 4.73% in descent. Summing fuel over each flight's observed phase blocks gave mean absolute percentage errors of 2.14%, 3.01% and 10.27%, respectively. The synthetic training envelope contained 89.8% of climb, 96.5% of cruise and 82.3% of descent blocks. [Recorder results, including errors inside the envelope](nf-a320-acropole.recorder.json)

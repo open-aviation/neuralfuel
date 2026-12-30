@@ -9,7 +9,7 @@ without the package:
                phase (see below), or None. The accuracy statement of a model holds
                here.
   data_source  'ACARS intervals' (midpoints of directly fitted flight intervals),
-               'training data' (the training split of a recorder model) or 'fuel
+               'training data' (recorder or snapshot-based training) or 'fuel
                totals' (the cruise fuel totals that the level of an OSINT-tier model
                was fitted to)
   model        the model coverage: the region where the physical constraints of the
@@ -443,13 +443,16 @@ def _in_model(region: dict, x, s=None) -> np.ndarray:
 
 def _in_data_coverage(coverage: dict, x, s=None, in_model=None) -> np.ndarray:
     """True for the model inputs x that have the code 'data' of coverage_of: inside
-    the data coverage and, for interval or fuel-total data, also inside the model
-    coverage (`in_model`, computed if None). All False without a data coverage."""
+    the data coverage and, for models with a vertical speed floor or interval
+    or fuel-total data, also inside the model coverage. False without data."""
     s = input_states(x) if s is None else s
     if coverage.get("data") is None:
         return np.zeros(len(s["finite"]), bool)
     ok = _in_data(coverage["data"], x, s)
-    if coverage.get("data_source") in ("fuel totals", "ACARS intervals"):
+    if (
+        coverage.get("data_source") in ("fuel totals", "ACARS intervals")
+        or coverage["model"].get("min_vs_fpm") is not None
+    ):
         ok &= _in_model(coverage["model"], x, s) if in_model is None else in_model
     return ok
 
@@ -458,7 +461,8 @@ def coverage_of(coverage: dict, x) -> np.ndarray:
     """For each model input of x (an (n, 6) array in the order of FEATURES, or a
     DataFrame with these columns): 'data' inside the data coverage, else 'model'
     inside the model coverage, else 'outside'. For the data source 'training data'
-    the data coverage takes precedence. For interval or fuel-total data a state is
+    the data coverage takes precedence for recorder models. With a
+    vertical speed floor or interval or fuel-total data a state is
     'data' only if it is also inside the model coverage. A state with a non-finite
     input is 'outside'."""
     if coverage is None:

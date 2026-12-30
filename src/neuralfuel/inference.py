@@ -12,7 +12,6 @@ from scipy.signal import savgol_filter
 
 from . import atmos
 from .atmos import FT, KT, T0
-from .joint import JointFuelFlowNet
 from .model import FuelFlowNet, state_hash
 from .prep import FEATURES, energy_inputs
 from .privacy import dumps
@@ -222,8 +221,6 @@ class _ExportNet(torch.nn.Module):
 
     def forward(self, x):
         m = self.m
-        if isinstance(m, JointFuelFlowNet):
-            return m.log_flow_column(x)
         if m.temperature == "free":
             return m.y_mean + m.y_std * m.net((x - m.x_mean) / m.x_std)
         z = m.net((x @ self.sel_net - m.x_mean) / m.x_std)
@@ -289,9 +286,7 @@ def guard_inputs(region, n=4096, seed=0):
 
 
 def max_preactivation(model: FuelFlowNet, x) -> float:
-    """Largest hidden Softplus pre-activation, or -inf for a tanh residual network."""
-    if isinstance(model, JointFuelFlowNet):
-        return -np.inf
+    """Largest hidden Softplus pre-activation."""
     m = model.cpu().float().eval()
     x = torch.as_tensor(np.asarray(x, dtype=np.float32))
     z = (x if m.temperature == "free" else x[:, :-1]) - m.x_mean
@@ -338,7 +333,7 @@ def export_onnx(model: FuelFlowNet, path, casadi=False, opset=17, n_check=1000, 
         sd = torch.cat([sd, torch.tensor([0.05])])
     x = mean + sd * torch.randn(n_check, len(FEATURES), generator=gen)
     info = {}
-    if casadi and not isinstance(model, JointFuelFlowNet):
+    if casadi:
         states = [x.numpy()]
         if model.coverage is not None:
             states.append(guard_inputs(model.coverage["model"], 4096, seed))
@@ -366,8 +361,6 @@ def export_onnx(model: FuelFlowNet, path, casadi=False, opset=17, n_check=1000, 
     if casadi:
         m = _softplus_to_log1pexp(m)
     props = {"neuralfuel_tier": dumps(model.tier, indent=None)}
-    if isinstance(model, JointFuelFlowNet):
-        props["neuralfuel_architecture"] = model.architecture
     if model.aircraft is not None:
         props["neuralfuel_aircraft"] = dumps(model.aircraft.as_dict(), indent=None)
     if model.coverage is not None:

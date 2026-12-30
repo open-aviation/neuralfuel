@@ -1,8 +1,8 @@
 # neuralfuel documentation
 
-neuralfuel trains, validates and shares small neural-network models of aircraft fuel flow. A model gives the total fuel flow of one aircraft type from Mach, pressure altitude, mass, two energy-rate inputs and the static air temperature. It is trained on flight data with accurate airspeed, mass and fuel flow, with physical constraints. Quick access recorder (QAR) data is one example of suitable data; any source with these quantities at 1 Hz can be used through an adapter.
+NeuralFuel estimates total aircraft fuel flow in kg/h from Mach, pressure altitude, mass, vertical motion, acceleration and static air temperature. The [30 default models](../models/README.md) each pool engine families for one aircraft type. They learn from ACARS fuel flow, fuel burn between reports, or both. Check the aircraft card for supported phases.
 
-The training is federated. A user continues the training of a public shared model on local data and shares only the model and aggregate records. A maintainer combines the contributions of several users into the next shared model without flight data. The shared models are in [`models/`](../models/README.md): `recorder` models of the A320, trained on flight-recorder data, and `osint` models of 16 types, trained jointly on climb and cruise burn between public ACARS reports, and experimental `acropole` models distilled for eight types.
+The A320 CFM56-5B recorder model supports [federated training](federated.md) on local flight data. Contributors share weights and aggregate records while keeping flight data private. Eight experimental [Acropole models](acropole.md) are available by explicit selection.
 
 ## Who it is for
 
@@ -15,10 +15,10 @@ The training is federated. A user continues the training of a public shared mode
 | page | content |
 |---|---|
 | [quickstart.md](quickstart.md) | install, the synthetic quick start, run times |
-| [model.md](model.md) | model selection, shared inputs, recorder and direct ACARS architectures, phase coverage and accuracy, physical constraints, file formats and the AeroX baseline |
+| [model.md](model.md) | model selection, shared inputs, shared MLP architecture, phase coverage and accuracy, physical constraints, file formats and the AeroX baseline |
 | [acropole.md](acropole.md) | experimental students of the Acropole QAR-trained model, physical constraints and measured A320 results |
 | [data.md](data.md) | suitable data, the schema, adapters, the checks, privacy rules |
-| [training.md](training.md) | prepare, train from scratch and continued, settings, run record, `release`, direct ACARS interval training |
+| [training.md](training.md) | prepare, train from scratch and continued, settings, run record, `release`, ACARS flow and interval training |
 | [validation.md](validation.md) | every test of the validation report and how to read it |
 | [federated.md](federated.md) | user and maintainer workflow, protection against forgetting, aggregation, quality check, checks of a model of a new type, flight data for a type with an OSINT-tier model, comparison with reference models, private local correction |
 | [use.md](use.md) | Python, ONNX, CasADi, inputs from ADS-B or Mode S data, the coverage (data coverage and model coverage) |

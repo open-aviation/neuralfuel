@@ -1,23 +1,22 @@
 # Aircraft fuel-flow models
 
-NeuralFuel predicts **total fuel flow across all engines, in kg/h**, for an aircraft in clean flight with flaps, slats, speed brakes and landing gear retracted. Choose the aircraft and engine family first. The model tier tells you which measurements support its predictions.
+NeuralFuel predicts **total fuel flow across all engines, in kg/h**, for an aircraft in clean flight with flaps, slats, speed brakes and landing gear retracted. Choose the aircraft type first. The default ACARS model pools engine families within that type. The model tier tells you which measurements support its predictions.
 
 ## Tiers
 
 | Shared model | Training data | Flight phases |
 |---|---|---|
 | `recorder` · A320 with CFM56-5B engines | Fuel flow measured on board, averaged over 10-second blocks and steady cruise windows | Climb, cruise and descent within the documented coverage |
-| `osint` · 20 configurations across 16 aircraft types | Fuel consumed between public ACARS reports | Climb and cruise within the documented coverage. Descent estimates are experimental. |
+| `osint` · 30 pooled aircraft types | Matched ACARS flow observations, fuel burn between reports, or both | Cruise and, where supported, climb. Descent is experimental. |
 | `acropole` · eight aircraft types | Acropole predictions on synthetic states | Experimental estimates for climb, near-level flight and descent |
 
-For the A320, the following selectors give three different fits. An explicit engine family matters when comparing the ACARS and recorder models on the same aircraft. [Model catalogue](../models/README.md)
+The pooled ACARS network is the default for all 30 types. [Catalogue](../models/README.md)
 
 ```python
 from neuralfuel.model import load
 
-recorder = load("a320")  # CFM56-5B recorder fit
-acars = load("a320", tier="osint", engine="cfm56_5b")  # CFM56-5B ACARS fit
-pooled = load("a320", tier="osint")  # ACARS fit across engines
+acars = load("a320")
+recorder = load("a320", tier="recorder")
 ```
 
 To select the packaged Acropole fit, use `load("a320", tier="acropole")`. It accepts the same six flight-state inputs. [Acropole experiment](acropole.md)
@@ -41,37 +40,25 @@ Recorder training requires accurate on-board airspeed, temperature and mass. Whe
 
 ## Network architectures
 
-![A. Five flight inputs feed the recorder MLP. Temperature supplies a separate correction. Five sketches show the recorder training penalties. B. The ACARS neural network corrects the drag-based fuel estimate used in climb, cruise and descent.](img/model.png)
+![Five standardized inputs feed a 3 × 64 Softplus MLP. A separate temperature term adjusts log fuel flow. Four constraints apply to ACARS and the recorder adds drag rise.](img/model.png)
 
 ### Recorder network
 
-In panel A, five inputs feed the recorder MLP: Mach number, log pressure ratio, log mass, geometric vertical speed divided by true airspeed, and the inertial acceleration term. The model standardizes these inputs and passes them through three hidden layers of 64 softplus units each (8,769 fitted parameters). It restores the output scale, adds the fixed temperature correction (0.5 × ln θ), and returns log fuel flow.
+Five inputs feed the recorder MLP: Mach number, log pressure ratio, log mass, geometric vertical speed divided by true airspeed, and the inertial acceleration term. The model standardizes these inputs and passes them through three hidden layers of 64 softplus units each (8,769 fitted parameters). It restores the output scale, adds the fixed temperature correction (0.5 × ln θ), and returns log fuel flow.
 
 ### Direct ACARS network
 
-**The neural network in panel B corrects the fuel flow estimated from drag.** Its two inputs are Mach and the log of mass divided by pressure ratio. They feed a hidden layer of 12 tanh units and one output. The model adds this correction to its estimate of log fuel flow. This gives the fuel flow for holding altitude and speed.
-
-Cruise and climb measurements tell the model how much fuel it takes to hold steady flight and how much extra fuel it takes to climb or accelerate. Training starts with cruise, then fits both quantities using cruise and climb together. Descent training keeps that fit fixed and uses measured descent burn to learn how far fuel flow drops as the aircraft loses energy. The training target in each case is the fuel burned between ACARS reports. [Direct ACARS interval training](training.md#direct-acars-interval-training)
-
-At every flight state, the model runs the same small network and then adjusts steady-flight fuel flow according to the energy rate, `ε = sin_gamma + acc_in`.
-
-| Energy rate | How the network computes flow |
-|---|---|
-| **Zero** | Returns the steady-flight estimate at this Mach, pressure, mass and temperature. |
-| **Positive** | Adds the fuel cost of supplying extra thrust, with thrust demand proportional to mass × g × ε. At constant speed, climbing costs fuel because the aircraft gains potential energy. Acceleration also raises demand. |
-| **Negative** | Starts from the same steady estimate and reduces flow toward a fitted idle floor as energy loss increases. In a constant-speed descent, gravity supplies part of the power needed to overcome drag. |
-
-A descending aircraft that accelerates can have ε close to zero. Its predicted fuel flow can therefore be close to steady-flight flow even though the report labels the aircraft as descending. Each aircraft and engine configuration has one 81-parameter model (`joint-energy-v1`). Load the ACARS model with `tier="osint"` and omit `size`. [Phase validation](validation.md#interval-trained-phase-models)
+The default ACARS models use the same five standardized inputs, three hidden layers of 64 Softplus units, linear output and temperature correction as the recorder model. Each aircraft type has independent weights pooled across engines. Both energy inputs enter the MLP separately. Fuel burn integration and energy regularization apply during training only. [Training](training.md#direct-acars-interval-training) · [Validation](validation.md#interval-trained-phase-models)
 
 ### Temperature rule
 
-Both shared architectures scale fuel flow with the square root of the temperature ratio θ = SAT / 288.15 K when the other five inputs are held fixed. At fixed Mach, true airspeed also scales with √θ. Specific air range (true airspeed divided by fuel flow) and the Mach that maximizes it are therefore independent of temperature under this rule.
+The ACARS and recorder models scale fuel flow with the square root of the temperature ratio θ = SAT / 288.15 K when the other five inputs are held fixed. At fixed Mach, true airspeed also scales with √θ. Specific air range (true airspeed divided by fuel flow) and the Mach that maximizes it are therefore independent of temperature under this rule.
 
 For recorder training, `temperature="fixed"` uses a constant exponent (default 0.5), `"learn"` fits the exponent, and `"free"` feeds log temperature into the network. The shared A320 recorder fit uses the fixed rule because the training observations cover a narrow temperature range at each altitude. Its temperature sensitivity remains provisional. [A320 model card](../models/a320/README.md)
 
 ## Coverage
 
-Use `predict(model, x, coverage=True)` to get a coverage label for each prediction. Two regions determine the label. **Data coverage** describes the range of training measurements by phase. For the direct ACARS fits it describes interval midpoints. **Model coverage** describes the envelope defined by the aircraft limits and physical constraint settings.
+Use `predict(model, x, coverage=True)` to get a coverage label for each prediction. Two regions determine the label. **Data coverage** describes the range of training measurements by phase. For the direct ACARS fits it includes direct observations and interval midpoints as available. **Model coverage** describes the envelope defined by the aircraft limits and physical constraint settings.
 
 | Label | Interpretation |
 |---|---|
@@ -83,13 +70,13 @@ The default phase rule uses geometric vertical speed. Above +300 ft/min is climb
 
 ### Reading accuracy
 
-ACARS model cards report errors on **interval-average flow** for aircraft held out of training and checkpoint selection. Two predictions can give the same burn over an interval while assigning different flow to a climb, level-off or descent within it. For the A320 CFM56-5B, a separate comparison uses independent recorder measurements on ten-second blocks above 10,000 ft. The recorder dataset covers two aircraft. [A320 recorder comparison](../models/a320/README.md#independent-a320-cfm56-5b-recorder-comparison)
+ACARS model cards separate instantaneous flow error from interval fuel-burn error. Two predictions can give the same total burn while assigning different flow within the interval.
 
-Each OSINT checkpoint carries an `accuracy` statement with `valid_phases`, `cruise_fuel_error_pct` (estimated pointwise cruise error) and `systematic_uncertainty_pct` (uncertainty in the fuel-flow level). Both numeric fields are null for the direct fleet because interval measurements alone cannot quantify them. A recorder checkpoint may have a null accuracy statement. Its validation report and model card give the measured errors.
+Each OSINT checkpoint carries an `accuracy` statement with `valid_phases`, `cruise_fuel_error_pct` (estimated pointwise cruise error) and `systematic_uncertainty_pct` (uncertainty in the fuel-flow level). The cruise error is null for interval-only models. Systematic uncertainty is unmeasured. A recorder checkpoint may have a null accuracy statement. Its validation report and model card give the measured errors.
 
 ## Loss and physical constraints
 
-The following defaults apply to **recorder training**. The direct ACARS model has its own interval loss and physical checks. Recorder training minimizes errors in log fuel flow on 10-second blocks (weight 1) and steady 300-second cruise windows (weight 0.1). The windows help identify the dependence on speed. The usual budget is 19,500 update steps. When training continues from existing recorder weights, a separate penalty (weight 10) keeps predictions close to the base network outside the local training region. [Training settings](training.md#settings) · [Protection against forgetting](federated.md#protection-against-forgetting)
+The following defaults apply to **recorder training**. The direct ACARS model has its own data losses and physical checks. Recorder training minimizes errors in log fuel flow on 10-second blocks (weight 1) and steady 300-second cruise windows (weight 0.1). The windows help identify the dependence on speed. The usual budget is 19,500 update steps. When training continues from existing recorder weights, a separate penalty (weight 10) keeps predictions close to the base network outside the local training region. [Training settings](training.md#settings) · [Protection against forgetting](federated.md#protection-against-forgetting)
 
 The shape penalties act on sampled states. In the table, F is total flow, f = ln F, M is Mach and D is drag. Each penalty measures the squared violation of its condition. The validation report gives observed violation rates. [Constraint tests](validation.md#tests)
 
@@ -113,7 +100,7 @@ For example, the A320 CFM56-5B checkpoints store MMO 0.82, VMO 350 kt, mass 42,6
 
 ## File names
 
-Shared ACARS checkpoints use `nf-<type>[-<engine family>]-osint.pt`, for example `nf-a320-cfm56_5b-osint.pt`. The A320 recorder checkpoint is `nf-a320-cfm56_5b.pt`. Each ONNX export uses the same stem as its checkpoint. The loader reads the aircraft, engine, tier and size from file metadata. It accepts a type designator or a path to a `neuralfuel-weights-1` file. [Model selection](use.md#load-a-model)
+Shared ACARS checkpoints use `nf-<type>-osint.pt`, for example `nf-a320-osint.pt`. The A320 recorder checkpoint is `nf-a320-cfm56_5b.pt`. Each ONNX export uses the same stem as its checkpoint. The loader reads the aircraft, engine, tier and size from file metadata. It accepts a type designator or a path to a `neuralfuel-weights-1` file. [Model selection](use.md#load-a-model)
 
 The weights file carries the constants needed for inference. Shared files also carry aircraft settings and coverage. A custom network built with `FuelFlowNet.from_data` can be saved before training supplies this metadata. Validation then needs an aircraft type if the file omits it.
 

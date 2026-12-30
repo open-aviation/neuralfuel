@@ -1,4 +1,4 @@
-"""Fit the shared OSINT networks to measured fuel changes in public ACARS intervals.
+"""Fit interval-only research MLPs to measured fuel changes in public ACARS intervals.
 
 Run with package/.venv/bin/python. The curated data stay local. Each checkpoint
 is selected on validation aircraft and evaluated on separate test aircraft.
@@ -462,6 +462,13 @@ def train_one(task):
     return stem
 
 
+def eligible_types(data):
+    # Snapshot-only defaults have no interval training cohort.
+    support = data.groupby(["type", "phase"], observed=True).airframe_id.nunique()
+    eligible = support.unstack(fill_value=0).reindex(columns=PHASES, fill_value=0)
+    return set(eligible.index[eligible.min(axis=1) >= 3])
+
+
 def main():
     global DATA, TRACKS
     parser = argparse.ArgumentParser(description=__doc__)
@@ -474,7 +481,7 @@ def main():
     parser.add_argument(
         "--control",
         action="store_true",
-        help="A320 without the descent floor and tied energy inputs",
+        help="Pooled A320 without the descent floor",
     )
     parser.add_argument(
         "--mach-curvature-margin",
@@ -487,6 +494,7 @@ def main():
     TRACKS = TrackedIntervals(args.tracks) if args.tracks else None
     DATA = read_intervals(args.intervals, with_interval_id=TRACKS is not None)
     inventory = list_models(PACKAGE / "models")
+    eligible = eligible_types(DATA)
     tasks = [
         (
             i["type"],
@@ -498,16 +506,19 @@ def main():
         )
         for i in inventory
         if i["tier"] == "osint"
+        and i["type"].upper() in eligible
         and (
             not args.control
-            or (i["type"], i["engine"], i["size"]) == ("a320", "cfm56_5b", "standard")
+            or (i["type"], i["engine"], i["size"]) == ("a320", "", "standard")
         )
     ]
     if args.names:
         tasks = [t for t in tasks if model_name(*t[:3], "osint") in args.names]
         if len(tasks) != len(set(args.names)):
             parser.error("unknown model name")
-    tasks.sort(key=lambda t: t[:3] != ("a320", "cfm56_5b", "standard"))
+    if not tasks:
+        parser.error("no eligible aircraft with interval coverage")
+    tasks.sort(key=lambda t: t[:3] != ("a320", "", "standard"))
     with ProcessPoolExecutor(
         max_workers=args.jobs, mp_context=multiprocessing.get_context("fork")
     ) as pool:

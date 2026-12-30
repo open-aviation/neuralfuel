@@ -2,6 +2,8 @@
 
 Run each script from the repository root. The first comment line of each script gives the command. The examples use only the shared models in [`../models/`](../models/README.md) and the synthetic data generator (`neuralfuel.synthetic`). The synthetic data is not real flight data, so the numbers of examples 6 to 8 only show how the steps work.
 
+Examples 01, 02, 04 and 05 use the pooled A320 ACARS model. Examples 03, 08 and 09 use the CFM56-5B recorder model. Example 10 compares the two. The cruise searches in 02 and 05 can reach the edge of the model envelope. Check [data coverage](../docs/use.md#cruise-performance) before interpreting a maximum.
+
 | script | shows | dependency group | run time |
 |---|---|---|---|
 | [`01_predict.py`](01_predict.py) | fuel flow at one flight state from altitude, Mach, mass and temperature; climb and descent with `sin_gamma` and `acc_in`; the coverage code of a state: data coverage, model coverage only, outside | none | about 3 s |
@@ -13,7 +15,7 @@ Run each script from the repository root. The first comment line of each script 
 | [`07_federated_round.py`](07_federated_round.py) | one federated round: base model, two users with different coverage, protection, quality check, merge, error table | none | about 80 s |
 | [`08_local_offsets.py`](08_local_offsets.py) | private per-aircraft phase offsets: fit, apply, bias before and after | none | about 7 s |
 | [`09_compare_aerox.py`](09_compare_aerox.py) | the A320 recorder model against the AeroX CFM56-5B fuel model on a small grid | none | about 3 s |
-| [`10_osint_tier.py`](10_osint_tier.py) | Cruise fuel flow and coverage for four ACARS models. For the A320 CFM56-5B, compare ACARS and recorder predictions across cruise Mach and from descent to climb at constant speed. | none for tables, `examples` for `--plot` | about 3 s |
+| [`10_osint_tier.py`](10_osint_tier.py) | Cruise fuel flow and coverage for four ACARS models. Compare pooled A320 ACARS and CFM56-5B recorder predictions across cruise Mach and from descent to climb at constant speed. | none for tables, `examples` for `--plot` | about 3 s |
 
 Run times on 16 CPU cores with the default options. A script with a dependency group runs with `uv run --group NAME examples/SCRIPT.py`, for example:
 
@@ -33,6 +35,7 @@ The figures in [`../docs/img/`](../docs/img/) come from these commands (run from
 |---|---|
 | `model.png` | `uv run --group examples docs/figures/model.py` |
 | `federated_round.png` | `uv run --group examples docs/figures/federated_round.py` |
+| `fleet_accuracy.png` | `uv run --group examples docs/figures/fleet_accuracy.py` |
 | `accuracy.png` | No script in the repository. The maintainers make this figure from the test split of the flight-recorder data of the published validation report. This data is not public. |
 | `sar_mach.png`, `best_altitude.png` | `uv run --group examples examples/02_cruise_performance.py --plot --out-dir docs/img` |
 | `osint_tier.png` | `uv run --group examples examples/10_osint_tier.py --plot --out-dir docs/img` |

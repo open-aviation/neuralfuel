@@ -1,11 +1,11 @@
 # Run: uv run examples/01_predict.py
-"""Fuel flow of the A320 recorder model at single flight states.
+"""Fuel flow of the pooled A320 ACARS model at single flight states.
 
 Shows how to build the six model inputs from altitude, Mach, mass and temperature,
 how climb and descent enter through sin_gamma and acc_in, and the coverage code of
-each state: 'data' inside the data coverage (the accuracy statement holds there),
-'model' inside the model coverage only (physically consistent, not tested by data)
-and 'outside'.
+each state. 'data' indicates data coverage, 'model' indicates extrapolation
+within the model envelope and 'outside' indicates an unsupported state.
+ACARS descent predictions are experimental.
 
 Run from the repository root:
 
@@ -43,7 +43,7 @@ def inputs(mach, alt_ft, mass_kg, dT_isa_k, vs_fpm=0.0, dgs_dt=0.0, gs_over_tas=
 
 
 def main():
-    model = load(MODEL)
+    model = load(MODEL, tier="osint")
     print(f"model {MODEL}: size {model.size}, aircraft {model.aircraft.type}")
 
     # 1. steady cruise from flight conditions
@@ -67,7 +67,8 @@ def main():
     }
     x = np.array(list(states.values()))
     ff, code = predict(model, x, coverage=True)
-    print("\nMach 0.70, 25000 ft, 65000 kg, ISA +12 K:")
+    print("\nACARS descent predictions are experimental.")
+    print("Mach 0.70, 25000 ft, 65000 kg, ISA +12 K:")
     print(f"  {'state':32s} {'sin_gamma':>9s} {'acc_in':>8s} {'kg/h':>7s}  coverage")
     for (name, row), f, c in zip(states.items(), ff, code, strict=True):
         print(f"  {name:32s} {row[3]:9.4f} {row[4]:8.4f} {f:7.0f}  {c}")
@@ -85,9 +86,8 @@ def main():
     for name, f, c in zip(test, ff, code, strict=True):
         print(f"  {name:40s} {f:6.0f} kg/h  {c}")
     print(
-        "  data: inside the data coverage, the accuracy statement holds\n"
-        "  model: inside the model coverage only, physically consistent, not tested "
-        "by data\n"
+        "  data: inside the data coverage\n"
+        "  model: extrapolation within the model envelope\n"
         "  outside: the model still returns a number, but nothing supports it"
     )
 

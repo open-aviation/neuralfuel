@@ -2,7 +2,9 @@
 
 Detailed flight data with fuel information is hard to share, but a trained model is not. In neuralfuel the shared model is a file, and each user improves it with data that never leaves their own computer. A maintainer combines the contributions of several users into the next shared model.
 
-![One federated round: users train on private data and share only the model weights, the run record and the validation report](img/federated_round.png)
+For continued training, pass a recorder checkpoint such as `models/a320/nf-a320-cfm56_5b.pt` to `train --init`. The pooled ACARS models share the MLP architecture but cannot initialize a federated round.
+
+![One federated round with a recorder MLP. Users train on private data and share only the model weights, the run record and the validation report](img/federated_round.png)
 
 Users with different operations cover different parts of the flight envelope, such as other temperatures, speeds and weights. A shared model can therefore cover a wider range than the data of one user.
 
@@ -168,7 +170,7 @@ This is a quality check for honest mistakes: wrong units, missing protection, di
 A model trained from scratch has no base model. `check-model` without `--base` (Python: `neuralfuel.quality.check_new`) runs the checks that need no base:
 
 ```sh
-uv run neuralfuel check-model work/osint/nf-a320-cfm56_5b-osint.pt
+uv run neuralfuel check-model models/a320/nf-a320-osint.pt
 ```
 
 The run record is optional: `--run`, or `run.json` next to a file named `model.pt`, else `<stem>.run.json`. A run record of other weights, and a run record or a meta entry of the model file that names a base model (`init_weights_sha256`: a contribution), are bad input (exit code 2), also without a run record: check a contribution against its base with `--base`. Exit code 1 means a check failed. A violation rate counts a NaN or infinite derivative as a violation.

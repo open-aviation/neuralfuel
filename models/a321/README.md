@@ -1,29 +1,20 @@
-# A321 fuel-flow models
+# A321 models
 
-Each ACARS model uses measured fuel burn to learn how much fuel an aircraft needs to maintain steady flight and how much extra it needs to climb or accelerate. Clean climb and cruise are supported within the model’s coverage. Descent is experimental. Below −300 ft/min the model returns a fuel-flow estimate with the coverage label `outside`. [Training method](../../docs/training.md#direct-acars-interval-training)
+## Default ACARS model
 
-Training, validation and test sets contain different aircraft. Counts in parentheses are aircraft per phase. Load-sheet share is the fraction of training intervals with a reported zero-fuel weight. The error tables give mean absolute percentage error (MAPE) against measured burn, weighting either each test interval or each test aircraft equally.
+`load("a321")` selects the pooled 3 × 64 MLP. Use `tier="osint"` to select it explicitly. Supported phases within the model envelope are **climb, cruise**. Descent is experimental.
 
-## All engines
+[PyTorch](nf-a321-osint.pt) · [ONNX](nf-a321-osint.onnx) · [Training record](nf-a321-osint.run.json) · [Physical checks](nf-a321-osint.check.json)
 
-Load this model with `load("a321", tier="osint")`.
+### Held-out accuracy
 
-| Phase | Train intervals (aircraft) | Validation intervals (aircraft) | Test intervals (aircraft) | Load-sheet share |
-|---|---:|---:|---:|---:|
-| Climb | 884 (17) | 234 (4) | 148 (4) | 0.1% |
-| Cruise | 2,723 (22) | 569 (4) | 729 (4) | 0.0% |
-| Descent | 908 (17) | 212 (4) | 182 (4) | 0.0% |
+| Measurement | Phase | Samples | Aircraft | Mean absolute percentage error | Mean signed percentage error |
+|---|---|---:|---:|---:|---:|
+| Direct flow | climb | 295 | 12 | 1.49% | -0.35% |
+| Direct flow | cruise | 3,703 | 52 | 2.85% | -0.35% |
+| Direct flow | descent | 81 | 11 | 14.79% | +4.67% |
+| Interval burn | climb | 148 | 4 | 7.24% | +4.22% |
+| Interval burn | cruise | 729 | 4 | 7.05% | -0.49% |
+| Interval burn | descent | 182 | 4 | 9.20% | -2.93% |
 
-| Phase | Interval-weighted MAPE | Aircraft-weighted MAPE |
-|---|---:|---:|
-| Climb | 8.5% | 6.3% |
-| Cruise | 7.3% | 7.4% |
-| Descent (experimental) | 11.1% | 8.6% |
-
-[PyTorch](nf-a321-osint.pt) · [ONNX](nf-a321-osint.onnx) · [Training record](nf-a321-osint.run.json) · [Model checks](nf-a321-osint.check.json)
-
-## Interpreting coverage
-
-The run record reports the central 98% of training interval midpoints for each input and phase. Temperature can be reconstructed from ISA when a report lacks it. Cruise inputs use zero vertical speed and acceleration. Climb and descent use endpoint differences, which can hide changes in thrust or level segments between reports. Held-out burn is integrated along the observed path where available and from the report endpoints otherwise.
-
-The check record includes the observed shape-constraint violations and the ONNX comparison. The model metadata leaves pointwise cruise error and systematic uncertainty unquantified. [Coverage and inference](../../docs/use.md#coverage)
+Whole aircraft were held out across sources. Interval burn measures accumulated fuel use and cannot establish instantaneous flow accuracy. [Training and validation](../../docs/training.md#direct-acars-interval-training)

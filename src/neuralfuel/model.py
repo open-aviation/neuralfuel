@@ -49,8 +49,8 @@ statement.
 the models folder (`models_dir`): the folder `models/<type>/` holds the model files
 of the type. The tier, the engine family and the size come from the metadata of each
 file, not from its name; `list_models` lists them. With `tier=None`, `load` takes the
-recorder model first, then an available OSINT fit with an OsintTierWarning once per
-file. Acropole models require explicit selection.
+pooled OSINT model first, then recorder, then engine-specific OSINT.
+Implicit OSINT selection warns once per file. Select Acropole explicitly.
 
 `load` reads only files of WEIGHTS_FORMAT. It refuses a file larger than
 MAX_FILE_BYTES, an architecture outside MAX_LAYERS and MAX_HIDDEN and a coverage that
@@ -320,11 +320,6 @@ def save(model: FuelFlowNet, path, meta=None):
     torch.save(
         {
             "format": WEIGHTS_FORMAT,
-            **(
-                {"architecture": model.architecture, "size": model.size}
-                if hasattr(model, "architecture")
-                else {}
-            ),
             "features": model.features,
             "hidden": model.hidden,
             "layers": model.layers,
@@ -359,16 +354,7 @@ def _read(path) -> dict:
     if fmt != WEIGHTS_FORMAT:
         raise ValueError(f"{path}: format '{fmt}' is not {WEIGHTS_FORMAT}")
     if "architecture" in ck:
-        from .joint import JointFuelFlowNet
-
-        if (
-            ck["architecture"] != JointFuelFlowNet.architecture
-            or not isinstance(ck.get("size"), str)
-            or ck["size"] not in SIZES
-            or (ck.get("hidden"), ck.get("layers"), ck.get("temperature"))
-            != (12, 1, "fixed")
-        ):
-            raise ValueError(f"{path}: invalid structured architecture or size")
+        raise ValueError(f"{path}: unsupported checkpoint architecture")
     problems = accuracy_problems(ck.get("tier", "recorder"), ck.get("accuracy"))
     if ck.get("teacher") is not None:
         problems += teacher_problems(ck["teacher"])
@@ -400,14 +386,9 @@ def _load_file(path, device="cpu") -> FuelFlowNet:
     n = len(FEATURES) - (rule != "free")
     try:
         ac = from_dict(ck.get("aircraft"))
-        if "architecture" in ck:
-            from .joint import JointFuelFlowNet
-
-            model = JointFuelFlowNet(ck["size"], ac)
-        else:
-            model = FuelFlowNet(
-                np.zeros(n), np.ones(n), 0.0, 1.0, hidden, layers, rule, 0.5, ac
-            )
+        model = FuelFlowNet(
+            np.zeros(n), np.ones(n), 0.0, 1.0, hidden, layers, rule, 0.5, ac
+        )
         model.load_state_dict(ck["state"])
     except (KeyError, TypeError, RuntimeError) as e:
         raise ValueError(f"{path}: invalid {WEIGHTS_FORMAT} file ({e})") from e
@@ -447,7 +428,7 @@ def read_info(path) -> dict:
         "type": t,
         "engine": e,
         "tier": ck.get("tier", "recorder"),
-        "size": ck["size"] if "architecture" in ck else size_of(hidden, layers),
+        "size": size_of(hidden, layers),
         "accuracy": ck.get("accuracy"),
         "data_source": (ck.get("coverage") or {}).get("data_source"),
         "path": str(path),
@@ -544,7 +525,12 @@ def find(name, tier=None, engine=None, size=None, models=None) -> dict:
             raise ValueError(
                 f"{t.upper()} has an experimental student; give tier='acropole'"
             )
-        tier = "recorder" if any(i["tier"] == "recorder" for i in found) else "osint"
+        pooled = any(i["tier"] == "osint" and not i["engine"] for i in found)
+        tier = (
+            "osint"
+            if pooled or not any(i["tier"] == "recorder" for i in found)
+            else "recorder"
+        )
     found = [i for i in found if i["tier"] == tier]
     if not found:
         raise ValueError(
@@ -605,7 +591,8 @@ def load(
     the models folder (models_dir: `models`, else NEURALFUEL_MODELS, else the
     shared models of the package)
     by their metadata:
-      tier    None: the recorder model, else the OSINT-tier model with an
+      tier    None: pooled OSINT first, then recorder, then engine-specific OSINT.
+              Implicit OSINT selection emits an
               OsintTierWarning once per file. Select experimental Acropole students
               explicitly with tier='acropole' or by checkpoint path.
       engine  None: the only engine family of the chosen tier; with several, the

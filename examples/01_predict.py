@@ -43,7 +43,7 @@ def inputs(mach, alt_ft, mass_kg, dT_isa_k, vs_fpm=0.0, dgs_dt=0.0, gs_over_tas=
 
 
 def main():
-    model = load(MODEL, tier="osint")
+    model = load(MODEL)
     print(f"model {MODEL}: size {model.size}, aircraft {model.aircraft.type}")
 
     # 1. steady cruise from flight conditions

@@ -250,13 +250,17 @@ def best_mach(model64, ac, alt, mass, dT, sg=0.0, acc=0.0):
     return mg[i], i == len(mg) - 1, i == 0
 
 
-def _grid():
+def _grid(ac, lc):
     """States of the library constraint grid (the whole grid, no support flag)."""
     cols = ["mach", "alt_ft", "mass_kg", "sin_gamma", "acc_in", "dT_isa"]
-    return pd.DataFrame({c: np.zeros(0) for c in cols})
+    empty = pd.DataFrame({c: np.zeros(0) for c in cols})
+    states, _ = constraint_grid(empty, ValidationConfig(), envelope(ac, lc))
+    return states
 
 
-def _violations(model64, p, h, g, ac, lc, drag=None):
+def _physical_checks(model64, p, ac, lc, drag):
+    """Evaluate the same derivatives and violation rates for both quality gates."""
+    f, g, h = hessian(model64, p)
     c = constraints(
         model64,
         p,
@@ -275,7 +279,7 @@ def _violations(model64, p, h, g, ac, lc, drag=None):
     out["range_boundary"] = c["range_boundary"]["violation_pct"]
     if drag:
         out["drag_rise"] = c["drag_rise"]["violation_pct"]
-    return out
+    return f, g, h, out
 
 
 def region_type_share(region, ac, n=N_REGION, fill=None):
@@ -533,11 +537,9 @@ def check_model(
     drag = bd
 
     # constraint grid: violations and smoothness
-    p, _ = constraint_grid(_grid(), ValidationConfig(), envelope(ac, lc))
-    _, gc, hc = hessian(c64, p)
-    _, gs, hs = of_base("hessian", lambda: hessian(s64, p))
-    vc = _violations(c64, p, hc, gc, ac, lc, drag)
-    vs = of_base("violations", lambda: _violations(s64, p, hs, gs, ac, lc, drag))
+    p = _grid(ac, lc)
+    _, _, hc, vc = _physical_checks(c64, p, ac, lc, drag)
+    _, _, hs, vs = of_base("physical", lambda: _physical_checks(s64, p, ac, lc, drag))
     d = {k: vc[k] - vs[k] for k in vc}
     rows.append(
         _row(
@@ -679,7 +681,7 @@ CONSTRAINT_NAMES = {
 
 
 def check_new(model: FuelFlowNet, run_record=None, meta=None) -> dict:
-    """Check the neural network itself. Archived teacher comparisons are unavailable."""
+    """Check the neural network itself."""
     rows, skipped = [], []
     out = {
         "weights_sha256": state_hash(model),
@@ -720,15 +722,6 @@ def check_new(model: FuelFlowNet, run_record=None, meta=None) -> dict:
     rows.append(_flag("coverage", not cov_problems, "; ".join(cov_problems)))
     box = cov["data"] if not cov_problems else None
     fill = cov["model"] if not cov_problems else None
-    if model.teacher is not None:
-        out["complete"] = False
-        rows.append(
-            _flag(
-                "archived_teacher",
-                False,
-                "Use the original NeuralFuel version to reproduce teacher comparisons.",
-            )
-        )
     if box is not None:
         rows.append(
             _row(
@@ -755,9 +748,8 @@ def check_new(model: FuelFlowNet, run_record=None, meta=None) -> dict:
         out["ok"], out["warnings"] = False, 0
         return out
     m64 = _m64(model)
-    p, _ = constraint_grid(_grid(), ValidationConfig(), envelope(ac, lc))
-    f, g, h = hessian(m64, p)
-    v = _violations(m64, p, h, g, ac, lc, d)
+    p = _grid(ac, lc)
+    f, g, h, v = _physical_checks(m64, p, ac, lc, d)
     # outputs and derivatives on the check grids
     finite_out = all(np.isfinite(a).all() for a in (f, g, h))
     rows.append(

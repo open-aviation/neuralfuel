@@ -75,7 +75,7 @@ def test_continue_keeps_standardization(syn_prepared):
     init = small_model(blocks)
     init.x_mean += 0.5  # constants differ from the ones the data would give
     xm = init.x_mean.clone()
-    cfg = TrainConfig(max_epochs=1, device="cpu", threads=2)
+    cfg = TrainConfig(max_steps=2, device="cpu", threads=2)
     cfg.loss.n_colloc = 256
     model, rec = train(blocks, windows, cfg, init=init, log=lambda s: None)
     assert torch.equal(model.x_mean, xm)
@@ -84,7 +84,7 @@ def test_continue_keeps_standardization(syn_prepared):
 
 def test_training_is_seeded(syn_prepared):
     blocks, windows, _ = syn_prepared
-    cfg = TrainConfig(max_epochs=1, device="cpu", threads=2)
+    cfg = TrainConfig(max_steps=2, device="cpu", threads=2)
     cfg.loss.n_colloc = 256
     a = train(blocks, windows, cfg, log=lambda s: None)[0]
     b = train(blocks, windows, cfg, log=lambda s: None)[0]

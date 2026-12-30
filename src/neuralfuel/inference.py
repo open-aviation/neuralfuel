@@ -12,7 +12,7 @@ from scipy.signal import savgol_filter
 
 from . import atmos
 from .atmos import FT, KT, T0
-from .model import FuelFlowNet, state_hash
+from .model import TIERS, FuelFlowNet, state_hash
 from .prep import FEATURES, energy_inputs
 from .privacy import dumps
 from .support import _in_model, coverage_of, random_model_inputs
@@ -310,8 +310,7 @@ def export_onnx(model: FuelFlowNet, path, casadi=False, opset=17, n_check=1000, 
     aircraft settings of the model in 'neuralfuel_aircraft', the coverage
     (neuralfuel.support) in 'neuralfuel_coverage' if the model has one, the tier
     (neuralfuel.model) in 'neuralfuel_tier', the accuracy statement in
-    'neuralfuel_accuracy' and the settings of the grey-box teacher
-    from archived checkpoints in 'neuralfuel_teacher' if the model has them.
+    'neuralfuel_accuracy' if available.
     casadi=True also writes Softplus as Log(1 + Exp(x)), which the CasADi ONNX importer
     can read. This form is smooth for an optimizer, but exp overflows in float32 for a
     large pre-activation: casadi=True raises ValueError (before it writes a file) when
@@ -324,6 +323,8 @@ def export_onnx(model: FuelFlowNet, path, casadi=False, opset=17, n_check=1000, 
     import onnx
     import onnxruntime as ort
 
+    if getattr(model, "tier", None) not in TIERS:
+        raise ValueError(f"{path}: missing or invalid neuralfuel_tier")
     model = model.cpu().float().eval()
     path = Path(path)
     gen = torch.Generator().manual_seed(seed)
@@ -367,8 +368,6 @@ def export_onnx(model: FuelFlowNet, path, casadi=False, opset=17, n_check=1000, 
         props["neuralfuel_coverage"] = dumps(model.coverage, indent=None)
     if model.accuracy is not None:
         props["neuralfuel_accuracy"] = dumps(model.accuracy, indent=None)
-    if getattr(model, "teacher", None) is not None:
-        props["neuralfuel_teacher"] = dumps(model.teacher, indent=None)
     onnx.helper.set_model_props(m, props)
     onnx.save(m, str(path))
     onnx.checker.check_model(m)
@@ -390,18 +389,17 @@ def export_onnx(model: FuelFlowNet, path, casadi=False, opset=17, n_check=1000, 
 
 
 def onnx_metadata(path) -> dict:
-    """The aircraft settings, the coverage, the tier, the accuracy statement and the
-    teacher settings stored in an exported ONNX file (None for an entry that the file
-    does not have; the tier of a file without one is 'recorder')."""
+    """Read model metadata from an ONNX file with an explicit tier."""
     import onnx
 
     m = onnx.load(str(path), load_external_data=False)
     props = {p.key: p.value for p in m.metadata_props}
     out = {
         k: json.loads(props[f"neuralfuel_{k}"]) if f"neuralfuel_{k}" in props else None
-        for k in ("aircraft", "coverage", "tier", "accuracy", "teacher")
+        for k in ("aircraft", "coverage", "tier", "accuracy")
     }
-    out["tier"] = out["tier"] or "recorder"
+    if out["tier"] not in TIERS:
+        raise ValueError(f"{path}: missing or invalid neuralfuel_tier")
     return out
 
 

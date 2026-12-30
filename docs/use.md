@@ -15,7 +15,7 @@ from neuralfuel import atmos
 from neuralfuel.inference import fuel_flow, predict
 from neuralfuel.model import load
 
-model = load("a320", tier="osint")
+model = load("a320")
 fuel_flow(model, mach=0.78, alt_ft=37000, mass_kg=62000, sat_k=225.0)  # kg/h, cruise
 fuel_flow(
     model, mach=0.70, alt_ft=25000, mass_kg=65000, sat_k=250.0, sin_gamma=0.05
@@ -33,9 +33,9 @@ ff, code = predict(model, x, coverage=True)  # kg/h and 'data', 'model' or 'outs
 
 ## Load a model
 
-`neuralfuel.model.load(name, tier=None, engine=None, size=None, models=None, device="cpu")` takes the path of a model file or an ICAO type designator.
+`neuralfuel.model.load(name, tier=None, engine=None, *, models=None, device="cpu")` takes the path of a model file or an ICAO type designator.
 
-- A path of an existing file loads that file. `tier`, `engine` and `size` are then checks: a given value that differs from the file raises `ValueError`.
+- For a file path, any supplied `tier` and `engine` must match the file or `load` raises `ValueError`.
 - Another name is a type designator, case-insensitive (`"a320"`, `"A320"`). `load` reads the metadata of the files `<models folder>/<type>/*.pt` and chooses one by it, not by the file name.
 
 The models folder is the argument `models`, else the environment variable `NEURALFUEL_MODELS`, else the shared models. The package holds the shared models as `neuralfuel/models`. In a clone (an editable install) they are the folder `models/` of the repository. The folder does not depend on the current working directory. A models folder that does not exist raises `FileNotFoundError`.
@@ -44,21 +44,14 @@ The choice by type:
 
 | argument | `None` | a value |
 |---|---|---|
-| `tier` | pooled ACARS first, then recorder, then engine-specific ACARS. Implicit ACARS selection emits an `OsintTierWarning`. | `"recorder"`, `"osint"` or `"acropole"` |
-| `engine` | the only engine family of the chosen tier and size; with several, the model for all engines of the type (the file has no engine family); `ValueError` if the tier and size have no such model | an engine family such as `"cfm56_5b"`, or `""` for the model for all engines of the type |
-| `size` | the shared architecture for the selected tier | `"standard"` for recorder and ACARS, `"custom"` for the packaged Acropole architecture |
+| `tier` | pooled ACARS first, then recorder, then engine-specific ACARS. | `"recorder"`, `"osint"` or `"acropole"` |
+| `engine` | Select the pooled model if available, otherwise the only engine family in the tier. If several families remain, specify one. | An engine family such as `"cfm56_5b"`, or `""` for the pooled model |
 
-`load` chooses in this order: the engine family (if given), the tier, the size, then the engine family among the models of that tier and size.
+An explicit engine filters the candidates before tier selection. NeuralFuel reads the network architecture from the selected file. If multiple files match the same type, tier and engine, pass the desired file path.
 
 The **main model** of a type is the model that `load("<type>")` gives with the default arguments.
 
-A tier, engine family or size that the type does not have raises `ValueError` with the list of the available models. `load` does not fall back to another tier, engine family or size.
-
-`neuralfuel.OsintTierWarning` is a `UserWarning`. `load` gives it once per model file (if a warnings filter turns it into an error, each such `load` raises it), with the estimated cruise fuel error, the systematic uncertainty (the uncertainty of the fuel-flow level) and the valid phases from the file (see "Tiers" in [model.md](model.md)):
-
-```text
-using the OSINT-tier model for TYPE ENGINE (FILE): estimated cruise fuel error unmeasured, systematic uncertainty not given, valid phases: climb, cruise; not valid: descent. Give tier='osint' to load it without this warning.
-```
+An unavailable tier or engine raises `ValueError` with the available choices. Check `model.accuracy` for supported flight phases before using the model.
 
 `model.tier` and `model.accuracy` hold the tier and the accuracy statement of a loaded model. `neuralfuel.model.list_models(models=None, type_=None)` lists the type, engine family, tier, size, accuracy statement, data source of the data coverage and path of every model in the folder; `uv run neuralfuel models` prints the same list.
 
@@ -124,7 +117,7 @@ Do not train on surveillance-quality inputs. The surveillance-input test of the 
 
 ## ONNX
 
-The `.onnx` file takes the input `x`, float32 of shape (n, 6), in the order of the inputs, ln theta included, for every temperature rule. It returns `ln_fuel_flow`, shape (n, 1), ln of the fuel flow in kg/h. The graph applies the temperature rule inside and has no Squeeze node. The metadata entries hold JSON: `neuralfuel_aircraft` the aircraft settings, `neuralfuel_coverage` the coverage (see "Coverage" below), `neuralfuel_tier` the tier and `neuralfuel_accuracy` the accuracy statement (only for a model that has one). A file without `neuralfuel_tier` is a `recorder` model. At 37,000 ft pressure altitude the ISA pressure ratio delta is 0.2138 (`neuralfuel.atmos.isa_delta(37000)`).
+The `.onnx` file takes the input `x`, float32 of shape (n, 6), in the order of the inputs, ln theta included, for every temperature rule. It returns `ln_fuel_flow`, shape (n, 1), ln of the fuel flow in kg/h. The graph applies the temperature rule inside and has no Squeeze node. The metadata entries hold JSON: `neuralfuel_aircraft` the aircraft settings, `neuralfuel_coverage` the coverage (see "Coverage" below), `neuralfuel_tier` the tier and `neuralfuel_accuracy` the accuracy statement (only for a model that has one). Every export must specify `neuralfuel_tier`. At 37,000 ft pressure altitude the ISA pressure ratio delta is 0.2138 (`neuralfuel.atmos.isa_delta(37000)`).
 
 ```python
 import json
@@ -145,7 +138,7 @@ aircraft = json.loads(meta["neuralfuel_aircraft"])
 coverage = json.loads(meta["neuralfuel_coverage"])
 ```
 
-With neuralfuel installed, `neuralfuel.inference.onnx_metadata(path)` returns the four entries (`tier` is `recorder` for a file without it). A script with only `onnxruntime` and `numpy`, without torch and neuralfuel, including the ISA pressure ratio and the coverage test: [`examples/04_onnx_without_torch.py`](../examples/04_onnx_without_torch.py).
+With neuralfuel installed, `neuralfuel.inference.onnx_metadata(path)` returns the four entries and raises `ValueError` if the tier is missing or invalid. A script with only `onnxruntime` and `numpy`, without torch and neuralfuel, including the ISA pressure ratio and the coverage test: [`examples/04_onnx_without_torch.py`](../examples/04_onnx_without_torch.py).
 
 ## CasADi
 

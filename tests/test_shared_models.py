@@ -114,7 +114,7 @@ def test_shared_model_coverage(path):
     assert cov["data_source"] == (
         "ACARS intervals" if rec["method"] == "interval" else "training data"
     )
-    assert model.teacher is None and rec["method"] in {
+    assert rec["method"] in {
         "snapshot",
         "interval",
         "snapshot+interval",
@@ -191,14 +191,7 @@ def test_pooled_mlp_catalogue():
         m = load(path)
         assert type(m) is FuelFlowNet and m.hidden == 64 and m.layers == 3
         assert m.size == "standard"
-        with pytest.raises(ValueError, match="size 'custom'"):
-            load(
-                m.aircraft.type,
-                tier="osint",
-                engine=m.aircraft.engine,
-                size="custom",
-                models=models,
-            )
+        assert load(m.aircraft.type, models=models).tier == "osint"
 
 
 def test_reject_unsupported_architecture(tmp_path):

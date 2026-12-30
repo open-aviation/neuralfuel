@@ -1,18 +1,11 @@
 """Check interval integration and aircraft-disjoint phase coverage on synthetic data."""
 
-import importlib.util
-from pathlib import Path
-
 import numpy as np
 import pandas as pd
 import pytest
 import torch
 
-spec = importlib.util.spec_from_file_location(
-    "train_acars", Path(__file__).parents[1] / "tools/train_acars.py"
-)
-trainer = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(trainer)
+from neuralfuel import acars as trainer
 
 
 def test_interval_burn_and_vertical_rate():

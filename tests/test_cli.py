@@ -31,7 +31,7 @@ def cycle(tmp_path_factory, syn_csv):
     prep, run = work / "prep", work / "run"
     ok("prep", str(syn_csv), "--adapter", "synthetic", "--out", str(prep))
     train = ["train", str(prep), "--out", str(run), "--device", "cpu"]
-    ok(*train, "--epochs", "2", "--threads", "2", "--set", "loss.n_colloc=512")
+    ok(*train, "--steps", "2", "--threads", "2", "--set", "loss.n_colloc=512")
     report = ["validate", str(prep), "--model", str(run / "model.pt")]
     ok(*report, "--out", str(run / "validation.json"), "--threads", "2")
     return work
@@ -100,7 +100,7 @@ def test_cycle(capsys, cycle):
     summary = json.loads((prep / "prep.json").read_text())
     assert summary["blocks"]["train"]["blocks"] > 0 and summary["windows"]["train"] > 0
     rec = json.loads((run / "run.json").read_text())
-    assert rec["epochs_run"] == 2 and rec["config"]["loss"]["n_colloc"] == 512
+    assert rec["steps_run"] == 2 and rec["config"]["loss"]["n_colloc"] == 512
     assert rec["prep"] == summary["config"]
     # P7 is on by default for the A320 (aerox has its drag model)
     assert rec["drag_rise"]["weight"] == 0.01 and "drag_rise_note" not in rec
@@ -113,7 +113,7 @@ def test_cycle(capsys, cycle):
         str(prep),
         "--out",
         str(work / "run2"),
-        "--epochs",
+        "--steps",
         "1",
         "--device",
         "cpu",
@@ -543,3 +543,9 @@ def test_onnx_difference_must_be_finite(capsys, cycle, tmp_path, monkeypatch):
     code, out = contribute(capsys, run, run / "validation.json", tmp_path / "share")
     assert code == 1 and not (tmp_path / "share").exists()
     assert out["onnx_max_rel_diff_ff"] is None
+
+
+@pytest.mark.parametrize("flag", ["--patience", "--epochs"])
+def test_train_rejects_pass_budgets(capsys, flag):
+    code, out = run_cli(capsys, "train", "prep", "--out", "run", flag, "1")
+    assert code == 2 and "unrecognized arguments" in out["error"]

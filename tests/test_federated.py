@@ -731,7 +731,7 @@ def test_cli_check_model(capsys, tmp_path, base, fuel_run, monkeypatch):
         code, out = run_cli(capsys, "check-model", solo, "--base", bp)
         assert code == 2 and words in out["error"], (words, out)
     (tmp_path / "solo" / "run.json").write_text(json.dumps(rec))
-    monkeypatch.setattr("neuralfuel.cli.MAX_JSON_BYTES", 100)
+    monkeypatch.setattr("neuralfuel.cli_inputs.MAX_JSON_BYTES", 100)
     code, out = run_cli(capsys, "check-model", solo, "--base", bp)
     assert code == 2 and "larger than 100 bytes" in out["error"]
 

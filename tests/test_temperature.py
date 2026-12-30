@@ -26,8 +26,8 @@ def quiet(_):
     pass
 
 
-def small_cfg(rule, epochs=2):
-    cfg = TrainConfig(max_epochs=epochs, device="cpu", threads=2, temperature=rule)
+def small_cfg(rule, steps=2):
+    cfg = TrainConfig(max_steps=steps, device="cpu", threads=2, temperature=rule)
     cfg.loss.n_colloc = 256
     return cfg
 
@@ -61,7 +61,7 @@ def test_continue_keeps_rule(trained, syn_prepared, rule):
     blocks, windows, _ = syn_prepared
     init = trained[rule]
     c0 = init.exponent()
-    cfg = small_cfg("free" if rule != "free" else "fixed", epochs=1)
+    cfg = small_cfg("free" if rule != "free" else "fixed", steps=1)
     model, rec = train(blocks, windows, cfg, init=init, log=quiet)
     assert (
         model.temperature == rule == rec["temperature"] == rec["config"]["temperature"]

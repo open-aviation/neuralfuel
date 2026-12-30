@@ -209,7 +209,7 @@ def test_validate_cli_surveillance_flag(capsys, syn_prepared, syn_csv, tmp_path)
 
 def test_report_format_and_splits(report, syn_prepared):
     from neuralfuel.privacy import allowed
-    from neuralfuel.validate import REPORT
+    from neuralfuel.validation_report import REPORT
 
     assert allowed(report, REPORT)[1] == []  # every key of the report is in REPORT
     blocks, windows, _ = syn_prepared

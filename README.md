@@ -26,11 +26,11 @@ For an A320, `load("a320")` selects the pooled ACARS model. This example estimat
 from neuralfuel.inference import fuel_flow
 from neuralfuel.model import load
 
-a320 = load("a320", tier="osint")
+a320 = load("a320")
 flow_kgh = fuel_flow(a320, mach=0.78, alt_ft=37000, mass_kg=62000, sat_k=225.0)
 ```
 
-Calling `load(type_code)` selects the pooled ACARS model and emits an `OsintTierWarning` once per file. Use `tier="osint"` to select it explicitly. The A320 recorder model remains available with `load("a320", tier="recorder")`. [Model selection and inputs](docs/use.md)
+Use `load("a320", tier="recorder")` for the CFM56-5B QAR model or `load("a320", tier="acropole")` for the experimental Acropole model. [Model selection and inputs](docs/use.md)
 
 ## Models
 

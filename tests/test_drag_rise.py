@@ -26,8 +26,9 @@ from neuralfuel.privacy import allowed, clean_json
 from neuralfuel.quality import check_model
 from neuralfuel.support import union_data
 from neuralfuel.train import RUN_RECORD, TrainConfig, train, write_run
-from neuralfuel.validate import REPORT, drag_rise_test, validate
 from neuralfuel.validate import drag_rise_states as vdrag_states
+from neuralfuel.validate import drag_rise_test, validate
+from neuralfuel.validation_report import REPORT
 
 ENV = {"cruise": {"max_cl": 0.678}}
 

@@ -10,7 +10,7 @@ Run every command from the repository root with `uv run neuralfuel COMMAND`. `uv
 - The JSON files that the commands read (run records, validation reports, `prep.json`) must be at most 16 MiB and must have an object at the root; otherwise the exit code is 2.
 - An exception raised while the raw file is read or while the adapter converts it gives exit code 2 (exit code 3 for an unexpected error of `profile`, `check`, `prep` or `validate --surveillance`). The message gives the operation, the class of the exception and the function and line in the adapter, for example `adapter 'local/my_fleet.py' failed: ValueError in load, line 31 of the adapter (...)`. It does not give the message of the exception, because that message can hold a value of the data. A `KeyError` for a missing column names the column (`column` field) if the name is a schema column or is written in the adapter file.
 - Without `--json`, a command prints text: on stdout for exit code 0, on stderr otherwise.
-- An option that takes a model (`--model`, `--base`, `--init`, `--against`, and the model of `check-model`) takes the path of a weights file or an ICAO type designator such as `a320`. A type designator loads the model of the models folder with the defaults of `neuralfuel.model.load`, the main model of the type: pooled `osint` first, then `recorder`, then engine-specific `osint` (implicit ACARS selection warns on stderr), the only engine family of that tier (with several, the model for all engines) and the standard size (see "Load a model" in [use.md](use.md)). The models folder is `NEURALFUEL_MODELS`, else the shared models of the package (`models/` of the repository in a clone). A type, tier, engine family or size that is not available gives exit code 2. `check-model` reads the run record next to the file of the contribution, so give the contribution as a path.
+- Options that accept a model take a weights file or ICAO type. A type uses the [default model selection](use.md#load-a-model). Set `NEURALFUEL_MODELS` to override the bundled models directory. An unavailable or ambiguous choice gives exit code 2. For `check-model`, pass the contribution path so the command can read the adjacent run record.
 - The data commands (`profile`, `check`, `prep`) take the data file as the optional argument `DATA`. Without it, the path comes from the environment variable `NEURALFUEL_DATA` or from `local.toml`. `--adapter` gives the adapter; without it, the adapter comes from `NEURALFUEL_ADAPTER`, from `local.toml` or is `canonical` (see [data.md](data.md)).
 
 Exit codes:
@@ -95,15 +95,13 @@ Trains from scratch, or from `--init model.pt`. Writes `model.pt` and `run.json`
 | `--engine` | | engine family, for example `cfm56_5b` |
 | `--steps` | 19500 | budget in update steps |
 | `--patience-steps` | 3900 | early stopping: steps without a better validation loss |
-| `--epochs` | | budget in passes over the data instead of steps |
-| `--patience` | 30 | with `--epochs`: patience in passes |
 | `--device` | `auto` | `auto`, `cpu`, `cuda` or `cuda:N` |
 | `--threads` | 4 | CPU threads |
 | `--set KEY=VALUE` | | other settings, for example `loss.window=0.1`, `lr=0.001`, `temperature=free` or `aircraft.mmo=0.86`; repeat for several. `aircraft.*` is refused with `--init`, because the aircraft settings come from the given model. The drag-rise term P7 is on by default where aerox has a drag model with wave drag for the type; elsewhere the training runs without it and `notes` says so. `loss.drag_rise=0` switches it off (settings: [training.md](training.md)) |
 
-`--steps`, `--patience-steps`, `--epochs`, `--patience` and `--threads` must be 1 or more. The loss weights (`loss.points`, `loss.window`, `loss.mach_convexity`, `loss.mass_monotone`, `loss.energy_monotone`, `loss.range_boundary`, `loss.drag_rise`, `loss.teacher`) must be finite and 0 or more. The run record gives the device as `cpu` or `cuda` (`device`, and `config.device` as `auto`, `cpu` or `cuda`), without a product name or an index.
+`--steps`, `--patience-steps` and `--threads` must be 1 or more. The loss weights (`loss.points`, `loss.window`, `loss.mach_convexity`, `loss.mass_monotone`, `loss.energy_monotone`, `loss.range_boundary`, `loss.drag_rise`, `loss.teacher`) must be finite and 0 or more. The run record gives the device as `cpu` or `cuda` (`device`, and `config.device` as `auto`, `cpu` or `cuda`), without a product name or an index.
 
-Exit codes: 0, 2 (no prepared data or no `prep.json`, a missing or invalid weights file, `--init` in the folder `--out`, `--patience` without `--epochs`, missing aircraft settings, a negative loss weight, an unknown setting, a value of the wrong type or out of range, a non-finite loss, a P7 table of the `--init` model that the installed aerox does not reproduce, an OSINT-tier `--init` model).
+Exit codes: 0, 2 (no prepared data or no `prep.json`, a missing or invalid weights file, `--init` in the folder `--out`, missing aircraft settings, a negative loss weight, an unknown setting, a value of the wrong type or out of range, a non-finite loss, a P7 table of the `--init` model that the installed aerox does not reproduce, an OSINT-tier `--init` model).
 
 ### release
 
@@ -121,8 +119,6 @@ Trains conventional MLPs from prepared flight data. The shared ACARS models use 
 | `--engine` | | engine family, for example `cfm56_5b` |
 | `--steps` | 19500 | budget in update steps |
 | `--patience-steps` | 3900 | early stopping: steps without a better validation loss |
-| `--epochs` | | budget in passes over the data instead of steps |
-| `--patience` | 30 | with `--epochs`: patience in passes |
 | `--device` | `auto` | `auto`, `cpu`, `cuda` or `cuda:N` |
 | `--threads` | 4 | CPU threads |
 | `--set KEY=VALUE` | | other settings as for `train`; `--set hidden=...` and `--set layers=...` are refused |
@@ -178,7 +174,7 @@ Assembles a contribution in a new folder: the weights `model.pt`, the ONNX file 
 
 - `DIR` must not exist or must be an empty folder. The files are written into a temporary folder next to `DIR`, which is renamed to `DIR` at the end, so `DIR` holds only these five files.
 - `model.pt` is a new file, written from the typed fields of the given weights; its meta entry holds only `weights_sha256` and `init_weights_sha256`. `model.onnx` is exported from it and checked against PyTorch.
-- `run.json` and `validation.json` are copies with only the keys of their current formats (`RUN_RECORD` in `neuralfuel.train`, `REPORT` in `neuralfuel.validate`). Each kept value must have the shape that the format declares: a number, a bool, a list of numbers of bounded length, or a string that matches a fixed set or a strict pattern (a version, a SHA-256, a type or engine code, a size name, a sentence that the package writes from numbers). Free text does not enter the folder. The run record gives the device only as `cpu` or `cuda`, with no product name and no index. An unknown key, and a value of another shape, is dropped. The output (text and `--json`) lists the paths of the dropped fields in `dropped_fields`; this list stays on the computer of the user, because a key can itself be private. `MANIFEST.json` holds only their number (`dropped_field_count`).
+- `run.json` and `validation.json` are copies with only the keys of their current formats (`RUN_RECORD` in `neuralfuel.train`, `REPORT` in `neuralfuel.validation_report`). Each kept value must have the shape that the format declares: a number, a bool, a list of numbers of bounded length, or a string that matches a fixed set or a strict pattern (a version, a SHA-256, a type or engine code, a size name, a sentence that the package writes from numbers). Free text does not enter the folder. The run record gives the device only as `cpu` or `cuda`, with no product name and no index. An unknown key, and a value of another shape, is dropped. The output (text and `--json`) lists the paths of the dropped fields in `dropped_fields`; this list stays on the computer of the user, because a key can itself be private. `MANIFEST.json` holds only their number (`dropped_field_count`).
 - The report must be of the test split only (`validate --splits test`, the default).
 - The run record is checked as in `check-model` and `merge` (see "Quality check of a contribution" in [federated.md](federated.md)): the weights hash, the base hash of the run record and of the meta entry, the declared region of a continued model and the data coverage of the weights.
 

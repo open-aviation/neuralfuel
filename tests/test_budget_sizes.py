@@ -104,7 +104,7 @@ def test_step_budget(syn_prepared):
     assert [h["step"] for h in rec["history"]] == [10, 20, 30]
     assert rec["epochs_run"] == pytest.approx(30 / spe)
     assert rec["best_step"] in (10, 20, 30)
-    assert rec["config"]["max_steps"] == 30 and rec["config"]["max_epochs"] is None
+    assert rec["config"]["max_steps"] == 30
     # the budget is in steps: with a smaller batch the same steps are fewer passes
     _, rec2 = train(
         blocks, windows, cfg(max_steps=30, eval_every=10, batch=1024), log=quiet
@@ -122,16 +122,6 @@ def test_step_patience(syn_prepared):
     )
     # with lr 0 the validation loss never improves after the first evaluation
     assert rec["best_step"] == 5 and rec["steps_run"] == 15
-
-
-def test_epoch_budget_kept(syn_prepared):
-    blocks, windows, _ = syn_prepared
-    n = int((blocks.split == "train").sum())
-    spe = math.ceil(n / 1024)
-    _, rec = train(blocks, windows, cfg(max_epochs=2, batch=1024), log=quiet)
-    assert rec["budget"] == "epochs" and rec["epochs_run"] == 2
-    assert rec["steps_run"] == 2 * spe
-    assert [h["step"] for h in rec["history"]] == [spe, 2 * spe]
 
 
 def test_lr_schedule(syn_prepared):

@@ -45,7 +45,7 @@ The budget is a number of update steps (default 19,500, batch 4,096). This is th
 - Training stops early after 3,900 steps without a better validation loss (`patience_steps`, option `--patience-steps`).
 - The model with the lowest validation loss is kept.
 
-To set the budget in full passes over the data, use `--epochs`. In this mode, `--patience` defaults to 30 passes and the run record reports `budget` as `epochs`.
+Use `--steps` to set the training budget. The progress log and run record also show epochs as a measure of how many times training has passed through the data.
 
 A short step count (for example `--steps 2000`) is allowed only to test the workflow, for example on the synthetic data. Never use it for a contribution or a release. Run times are in [quickstart.md](quickstart.md).
 
@@ -146,7 +146,7 @@ The starting fits use 19,500 updates for each of three seeds. Validation every 5
 
 Nineteen models with initial warnings received up to 3,500 more updates using automatic differentiation for the four constraints. A separate simulation probe guided selection alongside validation error. A second candidate can emphasize the largest violations. The five refits also considered the initial checkpoint when it passed all checks without warnings. The run record stores the original seed and step and, when applicable, a `continuation` entry for the selected update. The inference graph is unchanged.
 
-The fleet fitting pipeline uses private data. The repository's `tools/train_acars.py` is an interval-only research trainer. It does not reproduce the mixed-source fleet. [Validation and limitations](validation.md#interval-trained-phase-models)
+The fleet fitting pipeline uses private data. [neuralfuel.acars](../src/neuralfuel/acars.py) provides interval screening, aircraft splits, and integration along estimated or observed trajectories. [Validation and limitations](validation.md#interval-trained-phase-models)
 
 ## Python
 

@@ -4,10 +4,7 @@ The training budget is a number of update steps (default 19,500, the number that
 full A320 dataset gets in about 150 passes at batch 4096), so a small dataset gets as
 many updates as a large one. The cosine schedule runs over the steps, the validation
 loss is computed every `eval_every` steps and training stops early after
-`patience_steps` steps without a better validation loss. The older budget in passes
-over the data (epochs) is kept for the run records written with it: `max_epochs`
-replaces the step settings by max_epochs passes, with the schedule stepped once per
-pass, validation after each pass and `patience` in passes.
+`patience_steps` steps without a better validation loss.
 
 Protection against forgetting: when training continues from given weights (`init`),
 a frozen copy of these weights is the teacher of the loss term `teacher`
@@ -61,7 +58,6 @@ from .model import (
     ACCURACY,
     MAX_HIDDEN,
     MAX_LAYERS,
-    TEACHER,
     TEMPERATURE_RULES,
     TIERS,
     FuelFlowNet,
@@ -72,12 +68,10 @@ from .prep import FEATURES, PrepConfig
 from .privacy import (
     CODE,
     CODE_OR_EMPTY,
-    MAX_SETTING_LIST,
     NUM,
     NUM_KEY,
     SHA256,
     VERSION,
-    Nums,
     Text,
     dumps,
     enum,
@@ -100,8 +94,6 @@ class TrainConfig:
     max_steps: int = 19500  # budget in update steps
     patience_steps: int = 3900  # early stopping: steps without a better val loss
     eval_every: int = 130  # steps between validation losses
-    max_epochs: int | None = None  # budget in passes instead of steps (older runs)
-    patience: int | None = None  # with max_epochs: patience in passes (default 30)
     lr: float = 2e-3
     batch: int = 4096
     weight_decay: float = 1e-6
@@ -131,10 +123,6 @@ def check_config(cfg: TrainConfig) -> None:
     for k in ("max_steps", "patience_steps", "eval_every", "batch", "threads"):
         v = getattr(cfg, k)
         if not isinstance(v, int) or isinstance(v, bool) or v < 1:
-            raise ValueError(f"{k} must be an integer of 1 or more, got {v!r}")
-    for k in ("max_epochs", "patience"):
-        v = getattr(cfg, k)
-        if v is not None and (not isinstance(v, int) or isinstance(v, bool) or v < 1):
             raise ValueError(f"{k} must be an integer of 1 or more, got {v!r}")
     if not 1 <= cfg.hidden <= MAX_HIDDEN or not 1 <= cfg.layers <= MAX_LAYERS:
         raise ValueError(
@@ -169,7 +157,6 @@ def check_config(cfg: TrainConfig) -> None:
 INIT_TEXT = (
     "from scratch",
     "continued from given weights",
-    "distilled from a teacher",
 )
 NO_DATA_WARNING = (
     "the given weights have no data coverage; the protection uses only points over "
@@ -181,16 +168,6 @@ def pick_device(name: str) -> torch.device:
     if name == "auto":
         return torch.device("cuda" if torch.cuda.is_available() else "cpu")
     return torch.device(name)
-
-
-def budget(cfg: TrainConfig, steps_per_epoch: int):
-    """(total steps, validation interval, patience in steps, schedule length,
-    steps per schedule unit) of the step or the epoch budget."""
-    if cfg.max_epochs is not None:
-        pat = 30 if cfg.patience is None else cfg.patience
-        spe = steps_per_epoch
-        return cfg.max_epochs * spe, spe, pat * spe, cfg.max_epochs, spe
-    return cfg.max_steps, cfg.eval_every, cfg.patience_steps, cfg.max_steps, 1
 
 
 def train(
@@ -358,12 +335,12 @@ def train(
     gen.manual_seed(1000 + cfg.seed)
     n = len(xtr)
     spe = math.ceil(n / cfg.batch)
-    total, every, patience, t_max, unit = budget(cfg, spe)
+    total, every, patience = cfg.max_steps, cfg.eval_every, cfg.patience_steps
     lr_min = 0.01
 
-    def lr_factor(k):  # cosine from 1 to lr_min over t_max schedule units
-        t = min(k // unit, t_max)
-        return lr_min + (1 - lr_min) * 0.5 * (1 + math.cos(math.pi * t / t_max))
+    def lr_factor(k):
+        t = min(k, total)
+        return lr_min + (1 - lr_min) * 0.5 * (1 + math.cos(math.pi * t / total))
 
     opt = torch.optim.AdamW(
         model.parameters(), lr=cfg.lr, weight_decay=cfg.weight_decay
@@ -489,7 +466,7 @@ def train(
         "n_val_blocks": len(va),
         "n_train_windows": len(wtr),
         "n_val_windows": len(wva),
-        "budget": "epochs" if cfg.max_epochs is not None else "steps",
+        "budget": "steps",
         "steps_per_epoch": spe,
         "val_loss": best,
         "best_step": best_step,
@@ -623,7 +600,7 @@ RUN_RECORD = {
     "n_val_blocks": NUM,
     "n_train_windows": NUM,
     "n_val_windows": NUM,
-    "budget": enum("steps", "epochs"),
+    "budget": enum("steps"),
     "steps_per_epoch": NUM,
     "val_loss": NUM,
     "best_step": NUM,
@@ -636,7 +613,6 @@ RUN_RECORD = {
     "python": VERSION,
     "coverage": COVERAGE,
     "local_data_coverage": DATA,
-    "distil_operation": DATA,
     "prep": settings_spec(PrepConfig),
     "train_loss": NUM,
     "val_window_loss": NUM,
@@ -648,31 +624,4 @@ RUN_RECORD = {
         | dict.fromkeys(HISTORY_TERMS, NUM)
     ],
     "seed_val_losses": {NUM_KEY: NUM},
-    # Metadata of archived distillation run records.
-    "distillation": dict.fromkeys(
-        (
-            "teacher",
-            "floor",
-            "floor_slope",
-            "constraint_scale",
-            "energy_scale",
-            "margin_mass",
-            "margin_energy",
-            "margin_range",
-            "margin_drag_rise",
-            "pool",
-            "teacher_batch",
-            "floor_batch",
-            "pool_acc_in",
-            "low_alt_ft",
-            "low_mach_min",
-            "n_val",
-        ),
-        NUM,
-    )
-    | {"pool_eps": Nums(MAX_SETTING_LIST)},
-    "teacher": TEACHER,
-    "pool": dict.fromkeys(
-        ("states", "teacher_states", "floor_states", "validation_states"), NUM
-    ),
 }

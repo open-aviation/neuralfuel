@@ -35,7 +35,7 @@ Run the [A320 prediction example](../examples/01_predict.py) from the repository
 uv run python examples/01_predict.py
 ```
 
-`load("a320")` selects the pooled ACARS model and issues a coverage warning. The example requests the same model explicitly with `tier="osint"`. Use `tier="recorder"` for the separate CFM56-5B recorder model. See [model selection](use.md#load-a-model) for details.
+`load("a320")` selects the pooled ACARS model. Use `tier="recorder"` for the separate CFM56-5B recorder model. See [model selection](use.md#load-a-model) for details.
 
 ## Quick start with synthetic data
 

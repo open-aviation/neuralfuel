@@ -1,6 +1,6 @@
 [project]
 name = "neuralfuel"
-version = "0.2.1"
+version = "0.3"
 description = "Federated learning of neural aircraft fuel-flow models: train on local flight data with fuel records, share only the model"
 dynamic = ["readme"]
 license = "GPL-3.0-only"

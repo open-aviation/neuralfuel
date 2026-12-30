@@ -78,7 +78,6 @@ def test_osint_tier_example_plots(tmp_path):
         + ["--out-dir", str(tmp_path)]
     )
     assert r.returncode == 0, r.stderr[-2000:]
-    assert "OsintTierWarning" not in r.stderr
     assert {p.name for p in tmp_path.glob("*.png")} == {"osint_tier.png"}
 
 

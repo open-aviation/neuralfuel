@@ -5,8 +5,6 @@
   "max_steps": 19500,
   "patience_steps": 3900,
   "eval_every": 130,
-  "max_epochs": null,
-  "patience": null,
   "lr": 0.002,
   "batch": 4096,
   "weight_decay": 1e-06,

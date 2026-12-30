@@ -1,4 +1,4 @@
-"""Checks of standalone neural models and compatibility with archived weights."""
+"""Standalone model quality, contributions and export."""
 
 import copy
 import math
@@ -9,10 +9,8 @@ import torch
 from conftest import run_cli, write_prep
 
 from neuralfuel.aircraft import aircraft
-from neuralfuel.inference import export_onnx, onnx_metadata
 from neuralfuel.losses import (
     LossConfig,
-    model_loss_config,
     sample_collocation,
     shape_penalties,
 )
@@ -24,7 +22,7 @@ from neuralfuel.quality import (
     _mach_rows,
     check_new,
 )
-from neuralfuel.support import _in_data, model_region
+from neuralfuel.support import _in_data
 from neuralfuel.train import TrainConfig, train
 
 SHARED_RECORDER = Path(__file__).parent.parent / "models/a320/nf-a320-cfm56_5b.pt"
@@ -224,47 +222,3 @@ def test_check_new_needs_the_declared_region_and_no_base(capsys, tmp_path):
     res = check_new(m, {"weights_sha256": h})
     row = next(r for r in res["checks"] if r["check"] == "declared_region")
     assert row["status"] == "fail" and "local_data_coverage" in row["note"]
-
-
-def test_archived_distilled_weights(tmp_path):
-    # The archived MLP format carries these public constants alongside its weights.
-    teacher = dict(
-        format="neuralfuel-greybox-1",
-        type="a320",
-        aerox_version="0.7.1",
-        n_engines=2,
-        tsfc_cruise=0.0000154,
-        cruise_thrust_n=22241.0,
-        cruise_mach=0.78,
-        cruise_alt_ft=35000.0,
-        idle_ff_kgs=0.107,
-        level=0.2,
-        mach_exp=0.47,
-        thrust_exp=0.0,
-        drag_scale=1.0,
-    )
-    net = load(SHARED_RECORDER)
-    net.tier = "osint"
-    net.accuracy = dict(
-        cruise_fuel_error_pct=None,
-        systematic_uncertainty_pct=None,
-        valid_phases=["climb", "cruise"],
-    )
-    net.teacher = teacher
-
-    net.coverage["model"] = model_region(net.aircraft, model_loss_config(net), net.tier)
-    path = tmp_path / "archived.pt"
-    save(net, path)
-    restored = load(path)
-    assert restored.teacher == teacher
-    x = torch.tensor([[0.78, -1.2, 11.0, 0.0, 0.0, -0.22]])
-    torch.testing.assert_close(restored(x), net(x))
-    out = tmp_path / "archived.onnx"
-    export_onnx(restored, out, n_check=16)
-    assert onnx_metadata(out)["teacher"] == teacher
-    check = check_new(restored)
-    assert not check["complete"] and not check["ok"]
-    assert any(r["check"] == "archived_teacher" for r in check["checks"])
-    restored.teacher["n_engines"] = False
-    with pytest.raises(ValueError, match="n_engines"):
-        save(restored, path)

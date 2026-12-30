@@ -2,9 +2,8 @@
 
 `clean_json` and `dumps` give standard JSON (no NaN or Infinity; a missing value is
 null). `allowed` keeps only the keys of a record format whose values have the declared
-shape; the formats of the run record and the validation report are defined next to
-the code that writes them (neuralfuel.train.RUN_RECORD, neuralfuel.validate.REPORT). A
-format (spec) is
+shape. See neuralfuel.train.RUN_RECORD and neuralfuel.validation_report.REPORT.
+A format (spec) is
 
   NUM        a number, a bool or null (not a list)
   Nums(n)    a list of at most n numbers (exactly n with exact=True), or null; an
